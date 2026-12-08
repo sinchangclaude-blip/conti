@@ -1,5 +1,5 @@
 // 악보 라이브러리: 목록·검색·필터(키/빠르기/주제/가사), 업로드, 곡 정보 입력, 가사 인식(OCR)
-import { $, $$, h, esc, icons, toast, modal, confirmDialog, parseYouTube, KEYS, KEY_LABEL, keyName, TEMPOS, tempoLabel, tempoFromBpm, THEMES, textMatch, lyricSnippet, normalizeImage, makeThumb, uid, loadScript, blobToImage } from './util.js';
+import { $, $$, h, esc, icons, toast, modal, confirmDialog, promptDialog, parseYouTube, KEYS, KEY_LABEL, keyName, TEMPOS, tempoLabel, tempoFromBpm, THEMES, textMatch, lyricSnippet, normalizeImage, makeThumb, uid, loadScript, blobToImage } from './util.js';
 import { listSongs, saveSong, deleteSong, getFile, addFile, trashFiles } from './store.js';
 import { shareDialog } from './shareui.js';
 
@@ -27,8 +27,9 @@ export function fillThumbs(root, songsById) {
 }
 
 /* ---------- 필터 ---------- */
+export const FAV = '즐겨찾기';
 export function newFilter() {
-  return { q: '', scope: 'all', keys: new Set(), mode: '', tempos: new Set(), themes: new Set(), sort: 'title', group: '' };
+  return { folder: '', q: '', scope: 'all', keys: new Set(), mode: '', tempos: new Set(), themes: new Set(), sort: 'title', group: '' };
 }
 
 export function applyFilter(songs, f) {
@@ -45,6 +46,7 @@ export function applyFilter(songs, f) {
     if (f.mode && (s.mode || 'major') !== f.mode) return false;
     if (f.tempos.size && !f.tempos.has(s.tempo)) return false;
     if (f.themes.size && !(s.themes || []).some(t => f.themes.has(t))) return false;
+    if (f.folder && !(s.folders || []).includes(f.folder)) return false;
     return true;
   });
   const by = {
@@ -59,7 +61,7 @@ export function applyFilter(songs, f) {
 
 const activeCount = f => f.keys.size + f.tempos.size + f.themes.size + (f.mode ? 1 : 0);
 
-function filterBar(f, allThemes, onChange, { compact = false } = {}) {
+function filterBar(f, allThemes, onChange, { compact = false, songs = [], onNewFolder, onManageFolder } = {}) {
   const el = h(`<div class="filters ${compact ? 'compact' : ''}">
     <div class="filter-top">
       <div class="search-box"><i data-lucide="search"></i><input type="search" placeholder="제목·가사·주제 검색 (초성 검색 가능: ㅇㄹㄷ)" value="${esc(f.q)}"></div>
@@ -68,6 +70,7 @@ function filterBar(f, allThemes, onChange, { compact = false } = {}) {
       </div>
       <button class="btn ghost toggle-filters"><i data-lucide="sliders-horizontal"></i>필터 <b class="fcount"></b></button>
     </div>
+    <div class="folder-row chips"></div>
     <div class="filter-panel">
       <div class="frow"><span class="flabel">키(Key)</span><div class="chips keys">
         ${KEYS.map(k => `<button class="chip" data-key="${k}">${KEY_LABEL[k] || k}</button>`).join('')}
@@ -107,6 +110,9 @@ function filterBar(f, allThemes, onChange, { compact = false } = {}) {
   $('input', el).addEventListener('input', e => { f.q = e.target.value; clearTimeout(t); t = setTimeout(onChange, 150); });
   el.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.folder !== undefined) { f.folder = f.folder === b.dataset.folder ? '' : b.dataset.folder; el.setFolders(); onChange(); return; }
+    if (b.classList.contains('add-folder')) { onNewFolder && onNewFolder(); return; }
+    if (b.classList.contains('folder-menu')) { onManageFolder && onManageFolder(f.folder); return; }
     if (b.dataset.scope) f.scope = b.dataset.scope;
     else if (b.dataset.key) toggle(f.keys, b.dataset.key);
     else if (b.dataset.mode) f.mode = f.mode === b.dataset.mode ? '' : b.dataset.mode;
@@ -119,17 +125,38 @@ function filterBar(f, allThemes, onChange, { compact = false } = {}) {
   });
   $('.sort', el).onchange = e => { f.sort = e.target.value; onChange(); };
   if ($('.group', el)) $('.group', el).onchange = e => { f.group = e.target.value; onChange(); };
-  if (!compact && window.innerWidth > 900) el.classList.add('open');
+  // 폴더(즐겨찾기) 줄
+  let lastSongs = songs;
+  el.setFolders = (list = lastSongs) => {
+    lastSongs = list;
+    const folders = allFoldersOf(list);
+    if (f.folder && !folders.includes(f.folder)) f.folder = '';
+    const count = n => list.filter(s => (s.folders || []).includes(n)).length;
+    $('.folder-row', el).innerHTML = `<span class="flabel">폴더</span>
+      <button class="chip fchip ${!f.folder ? 'on' : ''}" data-folder="">전체 <small>${list.length}</small></button>` +
+      folders.map(n => `<button class="chip fchip ${f.folder === n ? 'on' : ''}" data-folder="${esc(n)}">${n === FAV ? '★' : '📁'} ${esc(n)} <small>${count(n)}</small></button>`).join('') +
+      (compact ? '' : `<button class="chip add-folder"><i data-lucide="folder-plus"></i>새 폴더</button>`) +
+      (!compact && f.folder ? `<button class="chip folder-menu"><i data-lucide="settings-2"></i>폴더 관리</button>` : '');
+    icons();
+  };
+  el.setFolders(songs);
   sync();
   return el;
 }
 
-export const filterBarFor = (f, themes, onChange) => filterBar(f, themes, onChange, { compact: true });
+export const filterBarFor = (f, themes, onChange, songs = []) => filterBar(f, themes, onChange, { compact: true, songs });
+
+export function allFoldersOf(songs) {
+  const set = new Set();
+  songs.forEach(s => (s.folders || []).forEach(x => set.add(x)));
+  set.delete(FAV);
+  return [FAV, ...[...set].sort((a, b) => a.localeCompare(b, 'ko'))];
+}
 
 export function songCard(s, f, { pick = false, inConti = false } = {}) {
   const snip = f && f.q && f.scope !== 'title' ? lyricSnippet(s.lyrics, f.q) : '';
   return `<div class="song-card" data-id="${esc(s.id)}">
-    <div class="thumb"><img data-thumb="${esc(s.id)}" alt=""><span class="pages">${(s.pages || []).length > 1 ? (s.pages.length + '장') : ''}</span>${parseYouTube(s.youtube) ? '<span class="yt-mark" title="레퍼런스 영상 있음">▶</span>' : ''}</div>
+    <div class="thumb"><img data-thumb="${esc(s.id)}" alt="">${pick ? ((s.folders || []).includes(FAV) ? '<span class="fav-mark">★</span>' : '') : `<button class="star ${(s.folders || []).includes(FAV) ? 'on' : ''}" title="즐겨찾기(★)">★</button>`}<span class="pages">${(s.pages || []).length > 1 ? (s.pages.length + '장') : ''}</span>${parseYouTube(s.youtube) ? '<span class="yt-mark" title="레퍼런스 영상 있음">▶</span>' : ''}</div>
     <div class="info">
       <div class="title">${esc(s.title)}</div>
       <div class="artist">${esc(s.artist || '')}</div>
@@ -177,8 +204,9 @@ export function createLibrary({ onOpen }) {
       const themes = await allThemesOf(songs);
       filterWrap.dataset.themes = themes.length;
       filterWrap.innerHTML = '';
-      filterWrap.appendChild(filterBar(f, themes, draw));
+      filterWrap.appendChild(filterBar(f, themes, draw, { songs, onNewFolder: newFolder, onManageFolder: manageFolder }));
     }
+    filterWrap.firstChild.setFolders(songs);
     draw();
   }
   function draw() {
@@ -188,7 +216,7 @@ export function createLibrary({ onOpen }) {
       icons(); return;
     }
     const groups = groupSongs(list, f.group);
-    const filtering = f.q.trim() || activeCount(f);
+    const filtering = f.q.trim() || activeCount(f) || f.folder;
     const recentAdd = [...songs].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 10);
     const recentUse = songs.filter(s => s.lastUsedAt).sort((a, b) => b.lastUsedAt - a.lastUsedAt).slice(0, 10);
     const strip = (title, icon, arr, dateOf) => arr.length ? `<section class="recent">
@@ -211,9 +239,81 @@ export function createLibrary({ onOpen }) {
   listEl.addEventListener('click', async e => {
     const card = e.target.closest('.song-card'); if (!card) return;
     const s = songs.find(x => x.id === card.dataset.id); if (!s) return;
+    if (e.target.closest('.star')) {
+      const fs = new Set(s.folders || []);
+      fs.has(FAV) ? fs.delete(FAV) : fs.add(FAV);
+      s.folders = [...fs]; await saveSong(s);
+      toast(fs.has(FAV) ? `★ 즐겨찾기에 넣었어요: ${s.title}` : '즐겨찾기에서 뺐어요');
+      render(); return;
+    }
     if (e.target.closest('.more')) { await editSongInfo(s); render(); }
     else onOpen(s);
   });
+  // ---- 폴더 만들기·관리 ----
+  async function newFolder() {
+    const name = (await promptDialog('새 폴더 이름 (예: 인도자 이름 김현호, 성탄절, 청년부)', '', { title: '새 즐겨찾기 폴더', ok: '다음' }) || '').trim().replace(/^[★📁]\s*/, '');
+    if (!name) return;
+    if (name === FAV || allFoldersOf(songs).includes(name)) { toast('이미 있는 폴더예요. 그 폴더를 골라 "폴더 관리"에서 곡을 넣으세요', 'error'); return; }
+    if (await pickSongsFor(name)) { f.folder = name; render(); }
+  }
+  async function manageFolder(name) {
+    const body = h(`<div class="menu-list">
+      <button class="btn ghost" data-m="pick"><i data-lucide="list-checks"></i>곡 넣기 / 빼기</button>
+      ${name === FAV ? '' : `<button class="btn ghost" data-m="rename"><i data-lucide="pencil"></i>폴더 이름 바꾸기</button>
+      <button class="btn ghost danger" data-m="delete"><i data-lucide="folder-x"></i>폴더 지우기 (곡은 그대로)</button>`}
+    </div>`);
+    const m = modal({ title: `${name === FAV ? '★' : '📁'} ${name}`, body });
+    body.addEventListener('click', async e => {
+      const b = e.target.closest('[data-m]'); if (!b) return;
+      m.close();
+      if (b.dataset.m === 'pick') { await pickSongsFor(name); render(); }
+      else if (b.dataset.m === 'rename') {
+        const nn = (await promptDialog('새 이름', name, { title: '폴더 이름 바꾸기' }) || '').trim();
+        if (!nn || nn === name) return;
+        for (const s of songs.filter(x => (x.folders || []).includes(name))) { s.folders = [...new Set(s.folders.map(x => x === name ? nn : x))]; await saveSong(s); }
+        f.folder = nn; toast('이름을 바꿨어요'); render();
+      } else if (b.dataset.m === 'delete') {
+        if (!(await confirmDialog(`"${name}" 폴더를 지울까요?\n폴더만 없어지고 악보는 그대로 남아요.`, { ok: '지우기', danger: true }))) return;
+        for (const s of songs.filter(x => (x.folders || []).includes(name))) { s.folders = s.folders.filter(x => x !== name); await saveSong(s); }
+        f.folder = ''; toast('폴더를 지웠어요'); render();
+      }
+    });
+  }
+  // 폴더에 넣을 곡 고르기(체크)
+  function pickSongsFor(name) {
+    return new Promise(res => {
+      const chosen = new Set(songs.filter(s => (s.folders || []).includes(name)).map(s => s.id));
+      const pf = newFilter();
+      const body = h(`<div class="picker folder-picker"><div class="pf"></div><p class="muted small fp-count"></p><div class="plist"></div></div>`);
+      const draw2 = () => {
+        const list = applyFilter(songs, pf);
+        $('.fp-count', body).textContent = `${chosen.size}곡 선택됨 · 눌러서 넣거나 빼세요`;
+        $('.plist', body).innerHTML = `<div class="song-grid">${list.map(s => `<div class="song-card pickable ${chosen.has(s.id) ? 'chosen' : ''}" data-id="${esc(s.id)}">
+          <div class="thumb"><img data-thumb="${esc(s.id)}" alt=""><span class="check">✓</span></div>
+          <div class="info"><div class="title">${esc(s.title)}</div><div class="badges"><span class="badge key">${esc(keyName(s.key, s.mode))}</span></div></div></div>`).join('')}</div>`;
+        fillThumbs(body, new Map(songs.map(s => [s.id, s])));
+      };
+      allThemesOf(songs).then(th => { $('.pf', body).appendChild(filterBarFor(pf, th, draw2, songs)); draw2(); });
+      body.addEventListener('click', e => {
+        const c = e.target.closest('.song-card.pickable'); if (!c) return;
+        chosen.has(c.dataset.id) ? chosen.delete(c.dataset.id) : chosen.add(c.dataset.id);
+        c.classList.toggle('chosen'); $('.fp-count', body).textContent = `${chosen.size}곡 선택됨 · 눌러서 넣거나 빼세요`;
+      });
+      let saved = false;
+      modal({ title: `${name === FAV ? '★' : '📁'} ${name} — 곡 고르기`, body, wide: true, className: 'picker-modal', actions: [
+        { label: '취소', cls: 'ghost' },
+        { label: '저장', cls: 'primary', icon: 'check', onClick: async () => {
+          for (const s of songs) {
+            const has = (s.folders || []).includes(name), want = chosen.has(s.id);
+            if (has === want) continue;
+            s.folders = want ? [...(s.folders || []), name] : s.folders.filter(x => x !== name);
+            await saveSong(s);
+          }
+          saved = true; toast(`"${name}" 폴더에 ${chosen.size}곡`, 'ok');
+        } }
+      ], onClose: () => res(saved) });
+    });
+  }
 
   // 업로드
   const fileInput = $('#fileInput');
@@ -286,7 +386,10 @@ export async function editSongInfo(song) {
 /* ---------- 곡 정보 입력 ---------- */
 async function songForm(song, { isNew, step }) {
   const origPages = (song.pages || []).map(p => p.id);
-  const allThemes = await allThemesOf(await listSongs());
+  const allSongs0 = await listSongs();
+  const allThemes = await allThemesOf(allSongs0);
+  const allFolders = allFoldersOf(allSongs0);
+  const folders = new Set(song.folders || []);
   const body = h(`<form class="song-form" onsubmit="return false">
     <div class="sf-pages"></div>
     <div class="sf-fields">
@@ -300,6 +403,10 @@ async function songForm(song, { isNew, step }) {
       </div>
       <div class="field"><span>빠르기 BPM</span><input name="bpm" type="number" min="30" max="250" inputmode="numeric" value="${song.bpm || ''}" placeholder="예) 72"></div>
       <div class="field"><span>빠르기 분류</span><div class="seg tempopick">${TEMPOS.map(t => `<button type="button" data-t="${t.id}">${t.label}</button>`).join('')}</div></div>
+      <div class="field full"><span>즐겨찾기 폴더</span>
+        <div class="chips folderpick">${allFolders.map(n => `<button type="button" class="chip" data-fo="${esc(n)}">${n === FAV ? '★' : '📁'} ${esc(n)}</button>`).join('')}
+          <button type="button" class="chip add-fo"><i data-lucide="folder-plus"></i>새 폴더</button></div>
+      </div>
       <div class="field full"><span>주제 (여러 개 선택)</span>
         <div class="chips themepick">${allThemes.map(t => `<button type="button" class="chip" data-th="${esc(t)}">${esc(t)}</button>`).join('')}
           <button type="button" class="chip add-theme"><i data-lucide="plus"></i>직접 추가</button></div>
@@ -315,6 +422,7 @@ async function songForm(song, { isNew, step }) {
     $$('[data-m]', body).forEach(b => b.classList.toggle('on', b.dataset.m === (song.mode || 'major')));
     $$('[data-t]', body).forEach(b => b.classList.toggle('on', b.dataset.t === song.tempo));
     $$('[data-th]', body).forEach(b => b.classList.toggle('on', themes.has(b.dataset.th)));
+    $$('[data-fo]', body).forEach(b => b.classList.toggle('on', folders.has(b.dataset.fo)));
   };
   body.addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -322,6 +430,11 @@ async function songForm(song, { isNew, step }) {
     else if (b.dataset.m) song.mode = b.dataset.m;
     else if (b.dataset.t) song.tempo = song.tempo === b.dataset.t ? '' : b.dataset.t;
     else if (b.dataset.th) themes.has(b.dataset.th) ? themes.delete(b.dataset.th) : themes.add(b.dataset.th);
+    else if (b.dataset.fo) folders.has(b.dataset.fo) ? folders.delete(b.dataset.fo) : folders.add(b.dataset.fo);
+    else if (b.classList.contains('add-fo')) {
+      const n = (await promptDialog('새 폴더 이름 (예: 김현호, 최문창)', '', { title: '새 폴더' }) || '').trim();
+      if (n) { folders.add(n); if (!$(`[data-fo="${CSS.escape(n)}"]`, body)) b.before(h(`<button type="button" class="chip" data-fo="${esc(n)}">📁 ${esc(n)}</button>`)); }
+    }
     else if (b.classList.contains('add-theme')) {
       const v = prompt('추가할 주제를 입력하세요 (예: 어린이, 결혼식)');
       if (v && v.trim()) {
@@ -385,6 +498,7 @@ async function songForm(song, { isNew, step }) {
       song.bpm = Number($('[name=bpm]', body).value) || null;
       song.lyrics = $('[name=lyrics]', body).value.trim();
       song.themes = [...themes];
+      song.folders = [...folders];
       const firstChanged = !song.thumbId || (song.pages[0] && song.pages[0].id !== origPages[0]);
       for (const p of song.pages) {
         if (p._blob) { await addFile(p._blob, p.id); if (firstChanged && p === song.pages[0]) song._thumbSrc = p._blob; delete p._blob; delete p._name; }

@@ -79,6 +79,7 @@ export function openEditor(song, { annoId } = {}) {
     document.body.appendChild(el);
     document.body.classList.add('no-scroll');
     icons();
+    if (!matchMedia('(any-pointer: coarse)').matches) el.classList.add('no-touch'); // 터치 화면이 없는 PC: 손가락/펜 선택 숨김
 
     const stage = $('.ed-stage', el);
     const canvas = new fabric.Canvas($('canvas', el), {

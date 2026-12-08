@@ -182,7 +182,7 @@ async function openPicker() {
     $('.plist', body).innerHTML = list.length ? `<div class="song-grid">${list.map(s => songCard(s, f, { pick: true, inConti: cur.items.some(x => x.songId === s.id) })).join('')}</div>` : '<div class="empty small"><p>조건에 맞는 곡이 없어요</p></div>';
     icons(); fillThumbs(body, new Map(songs.map(s => [s.id, s])));
   };
-  $('.pf', body).appendChild(filterBarFor(f, themes, draw));
+  $('.pf', body).appendChild(filterBarFor(f, themes, draw, songs));
   draw();
   body.addEventListener('click', e => {
     const card = e.target.closest('.song-card'); if (!card) return;
