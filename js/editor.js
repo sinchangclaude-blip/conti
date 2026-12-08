@@ -4,6 +4,7 @@ import { $, $$, h, esc, icons, toast, modal, confirmDialog, promptDialog, keyNam
 import { listAnnos, saveAnnoMeta, saveAnnoContent, getAnnoContent, deleteAnno, saveSong, getSong, pageAnno } from './store.js';
 import { loadPageImage } from './render.js';
 import { shareDialog } from './shareui.js';
+import { pretty, diatonic, openChordBuilder } from './chords.js';
 import { findBase, findOwn, partIcon, underLayers, layerPicker, getLayers, viewLabel, chooseSaveTarget } from './parts.js';
 
 const FONT_SIZES = [16, 22, 30, 40, 54, 72]; // 원본 사진 폭 1000 기준 글자 크기
@@ -17,7 +18,7 @@ const SF_PARTS = ['Intro', 'V1', 'V2', 'V3', 'Pre', 'C', 'C2', 'B', 'Interlude',
 const PEN_COLORS = ['#111111', '#e03131', '#1c64f2', '#2b8a3e', '#f08c00', '#7048e8'];
 const HL_COLORS = ['#ffd43b', '#8ce99a', '#faa2c1', '#74c0fc'];
 const TOOLS = [
-  ['select', 'mouse-pointer-2', '선택·이동'], ['pen', 'pen-line', '펜'], ['hl', 'highlighter', '형광펜'], ['text', 'type', '텍스트'],
+  ['select', 'mouse-pointer-2', '선택·이동'], ['pen', 'pen-line', '펜'], ['hl', 'highlighter', '형광펜'], ['text', 'type', '텍스트'], ['stamp', 'list-music', '송폼 기호'], ['chord', 'music-2', '코드'],
   ['line', 'minus', '직선'], ['arrow', 'move-up-right', '화살표'], ['circle', 'circle', '동그라미'], ['rect', 'square', '네모'],
   ['eraser', 'eraser', '지우개'], ['objEraser', 'x-circle', '선 지우기'], ['hand', 'hand', '화면 이동']
 ];
@@ -58,8 +59,15 @@ export function openEditor(song, { annoId } = {}) {
           <select class="fs-select" title="글자 크기">${FONT_SIZES.map((v, i) => `<option value="${i}">${['아주 작게', '작게', '보통', '크게', '아주 크게', '제목'][i]}</option>`).join('')}</select>
           <button class="icon-btn fs-up" title="글자 크게"><b>가</b><small>+</small></button>
         </div>
+        <div class="tool-group chords" title="코드를 골라 악보에 바로 넣기">
+          <span class="im-label">코드 <small class="ck"></small></span>
+          <div class="chord-row diat"></div>
+          <div class="chord-row recent"></div>
+          <button class="btn ghost sm seven-toggle" title="3화음 / 7th 코드">7th</button>
+          <button class="btn primary-soft sm chord-more"><i data-lucide="music-2"></i>코드 만들기</button>
+        </div>
         <div class="tool-group stamps" title="자주 쓰는 송폼 기호·글자를 바로 넣기">
-          <span class="im-label">빠른 입력</span>
+          <span class="im-label">송폼 기호</span>
           <div class="stamp-recent"></div>
           <button class="btn ghost sm stamp-more"><i data-lucide="sparkles"></i>기호 더보기</button>
         </div>
@@ -424,7 +432,7 @@ export function openEditor(song, { annoId } = {}) {
     function setTool(t) {
       if (!visible && t !== 'hand' && t !== 'select') { toast('주석이 숨겨져 있어요. 눈 버튼을 눌러 다시 보이게 하세요'); return; }
       tool = t;
-      if (t !== 'text' && armed) { armed = ''; el.classList.remove('stamp-armed'); drawStamps(); }
+      if (t !== 'stamp' && armed) { armed = ''; el.classList.remove('stamp-armed'); drawStamps(); }
       $$('[data-tool]', el).forEach(b => b.classList.toggle('on', b.dataset.tool === t));
       canvas.isDrawingMode = t === 'pen' || t === 'hl' || t === 'eraser';
       if (t === 'eraser' && !fabric.EraserBrush) {
@@ -446,7 +454,7 @@ export function openEditor(song, { annoId } = {}) {
       }
       canvas.selection = t === 'select';
       canvas.skipTargetFind = !(t === 'select' || t === 'objEraser' || t === 'text');
-      canvas.defaultCursor = t === 'hand' ? 'grab' : t === 'objEraser' ? 'cell' : t === 'text' ? 'text' : (t === 'select' ? 'default' : 'crosshair');
+      canvas.defaultCursor = (t === 'stamp' || t === 'chord') ? 'copy' : t === 'hand' ? 'grab' : t === 'objEraser' ? 'cell' : t === 'text' ? 'text' : (t === 'select' ? 'default' : 'crosshair');
       if (t !== 'select') canvas.discardActiveObject();
       canvas.getObjects().forEach(applyToolToObj);
       canvas.requestRenderAll();
@@ -540,10 +548,47 @@ export function openEditor(song, { annoId } = {}) {
         if (a.hiddenTextarea) { a.hiddenTextarea.value = txt; a.hiddenTextarea.selectionStart = a.hiddenTextarea.selectionEnd = st + t.length; a.hiddenTextarea.focus(); }
         a.initDimensions(); a.setCoords(); canvas.requestRenderAll(); pushRecent(t); drawStamps(); return;
       }
-      if (tool !== 'text') setTool('text');
+      if (tool !== 'stamp') setTool('stamp');
       armed = armed === t ? '' : t;
       el.classList.toggle('stamp-armed', !!armed);
       drawStamps();
+
+    // ---- 코드 넣기 ----
+    let armedChord = '', sevenths = localStorage.getItem('chord7') === '1';
+    const recentChords = () => JSON.parse(localStorage.getItem('recentChords') || '[]').slice(0, 8);
+    function drawChords() {
+      const dia = diatonic(song.key, song.mode, sevenths);
+      $('.chords .ck', el).textContent = song.key ? `키 ${pretty(song.key)}${song.mode === 'minor' ? 'm' : ''}` : '';
+      $('.chord-row.diat', el).innerHTML = dia.length ? dia.map(c => `<button class="chordb ${armedChord === c ? 'on' : ''}" data-chord="${esc(c)}">${esc(pretty(c))}</button>`).join('')
+        : '<span class="muted small">곡 정보에서 키를 정하면 키에 맞는 코드가 나와요</span>';
+      const rc = recentChords().filter(c => !dia.includes(c));
+      $('.chord-row.recent', el).innerHTML = rc.map(c => `<button class="chordb recent ${armedChord === c ? 'on' : ''}" data-chord="${esc(c)}">${esc(pretty(c))}</button>`).join('');
+      $('.seven-toggle', el).classList.toggle('on', sevenths);
+    }
+    function armChord(c) {
+      armedChord = armedChord === c && tool === 'chord' ? '' : c;
+      if (tool !== 'chord') setTool('chord');
+      el.classList.toggle('stamp-armed', !!armedChord);
+      drawChords();
+      if (armedChord) toast(`${pretty(c)} — 악보에서 넣을 곳을 누르세요 (여러 번 가능)`);
+    }
+    function placeChord(p) {
+      const fs = fontSize() * 1.05;
+      const t = new fabric.IText(pretty(armedChord), {
+        fontSize: fs, fill: color, fontFamily: 'Pretendard Variable, Pretendard, sans-serif', fontWeight: '800',
+        stroke: '#ffffff', strokeWidth: fs * 0.14, paintFirst: 'stroke', originX: 'center', originY: 'center', left: p.x, top: p.y
+      });
+      prepObj(t); canvas.add(t); canvas.requestRenderAll();
+      localStorage.setItem('recentChords', JSON.stringify([armedChord, ...recentChords().filter(x => x !== armedChord)].slice(0, 8)));
+      drawChords();
+    }
+    $('.chords', el).addEventListener('click', e => {
+      const b = e.target.closest('[data-chord]');
+      if (b) return armChord(b.dataset.chord);
+      if (e.target.closest('.seven-toggle')) { sevenths = !sevenths; localStorage.setItem('chord7', sevenths ? '1' : '0'); drawChords(); return; }
+      if (e.target.closest('.chord-more')) openChordBuilder(e.target.closest('.chord-more'), { key: song.key, onPick: c => { armedChord = ''; armChord(c); } });
+    });
+    drawChords();
       if (armed) toast(`"${t}" — 악보에서 넣을 곳을 누르세요 (여러 번 가능)`);
     }
     function placeStamp(p) {
@@ -588,6 +633,43 @@ export function openEditor(song, { annoId } = {}) {
       });
     }
     drawStamps();
+
+    // ---- 코드 넣기 ----
+    let armedChord = '', sevenths = localStorage.getItem('chord7') === '1';
+    const recentChords = () => JSON.parse(localStorage.getItem('recentChords') || '[]').slice(0, 8);
+    function drawChords() {
+      const dia = diatonic(song.key, song.mode, sevenths);
+      $('.chords .ck', el).textContent = song.key ? `키 ${pretty(song.key)}${song.mode === 'minor' ? 'm' : ''}` : '';
+      $('.chord-row.diat', el).innerHTML = dia.length ? dia.map(c => `<button class="chordb ${armedChord === c ? 'on' : ''}" data-chord="${esc(c)}">${esc(pretty(c))}</button>`).join('')
+        : '<span class="muted small">곡 정보에서 키를 정하면 키에 맞는 코드가 나와요</span>';
+      const rc = recentChords().filter(c => !dia.includes(c));
+      $('.chord-row.recent', el).innerHTML = rc.map(c => `<button class="chordb recent ${armedChord === c ? 'on' : ''}" data-chord="${esc(c)}">${esc(pretty(c))}</button>`).join('');
+      $('.seven-toggle', el).classList.toggle('on', sevenths);
+    }
+    function armChord(c) {
+      armedChord = armedChord === c && tool === 'chord' ? '' : c;
+      if (tool !== 'chord') setTool('chord');
+      el.classList.toggle('stamp-armed', !!armedChord);
+      drawChords();
+      if (armedChord) toast(`${pretty(c)} — 악보에서 넣을 곳을 누르세요 (여러 번 가능)`);
+    }
+    function placeChord(p) {
+      const fs = fontSize() * 1.05;
+      const t = new fabric.IText(pretty(armedChord), {
+        fontSize: fs, fill: color, fontFamily: 'Pretendard Variable, Pretendard, sans-serif', fontWeight: '800',
+        stroke: '#ffffff', strokeWidth: fs * 0.14, paintFirst: 'stroke', originX: 'center', originY: 'center', left: p.x, top: p.y
+      });
+      prepObj(t); canvas.add(t); canvas.requestRenderAll();
+      localStorage.setItem('recentChords', JSON.stringify([armedChord, ...recentChords().filter(x => x !== armedChord)].slice(0, 8)));
+      drawChords();
+    }
+    $('.chords', el).addEventListener('click', e => {
+      const b = e.target.closest('[data-chord]');
+      if (b) return armChord(b.dataset.chord);
+      if (e.target.closest('.seven-toggle')) { sevenths = !sevenths; localStorage.setItem('chord7', sevenths ? '1' : '0'); drawChords(); return; }
+      if (e.target.closest('.chord-more')) openChordBuilder(e.target.closest('.chord-more'), { key: song.key, onPick: c => { armedChord = ''; armChord(c); } });
+    });
+    drawChords();
 
     // ---- 송폼 ----
     function placeSongForm(o, pos) {
@@ -679,8 +761,9 @@ export function openEditor(song, { annoId } = {}) {
     canvas.on('mouse:down', opt => {
       if (navActive) return;
       const p = canvas.getPointer(opt.e);
+      if (tool === 'stamp') { if (armed) placeStamp(p); else toast('위에서 넣을 송폼 기호를 먼저 고르세요'); return; }
+      if (tool === 'chord') { if (armedChord) placeChord(p); else toast('위에서 넣을 코드를 먼저 고르세요'); return; }
       if (tool === 'text') {
-        if (armed) { placeStamp(p); return; }
         if (opt.target && (opt.target.type === 'i-text' || opt.target.type === 'textbox')) return;
         const t = new fabric.IText('', { left: p.x, top: p.y - fontSize() / 2, fontSize: fontSize(), fill: color, fontFamily: 'Pretendard Variable, Pretendard, sans-serif', fontWeight: '600' });
         prepObj(t); t.selectable = true; t.evented = true;

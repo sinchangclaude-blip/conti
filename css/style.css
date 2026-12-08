@@ -787,3 +787,35 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .lp-pick { border-top: 1px dashed var(--line); margin-top: 4px; padding-top: 4px; }
 .lp-row.sub { padding-left: 26px; }
 @media (max-width: 900px) { .ed-top .memo-add span { display: none; } }
+/* ---------- v2.8: 송폼 기호·코드 도구 ---------- */
+.editor[data-tool="text"] .stamps { display: none; }
+.editor[data-tool="stamp"] .stamps { display: flex; }
+.chords { display: none; gap: 4px; align-items: center; flex-wrap: wrap; }
+.editor[data-tool="chord"] .chords { display: flex; }
+.editor[data-tool="stamp"] .text-size, .editor[data-tool="chord"] .text-size { display: flex; }
+.editor[data-tool="stamp"] .widths, .editor[data-tool="chord"] .widths { display: none; }
+.chords .im-label small { color: var(--primary); font-weight: 800; margin-left: 4px; }
+.chord-row { display: flex; gap: 4px; flex-wrap: wrap; }
+.chordb { border: 1px solid var(--line2); background: var(--surface); border-radius: 8px; padding: 4px 9px; min-height: 34px; min-width: 40px; font-weight: 800; font-size: 14px; color: var(--text); }
+.chordb.recent { border-style: dashed; }
+.chordb.on { background: var(--primary); color: #fff; border-color: var(--primary); }
+.seven-toggle.on { background: var(--primary-soft); color: var(--primary); }
+.chord-panel { position: fixed; z-index: 130; width: min(420px, calc(100vw - 16px)); max-height: 78vh; overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 14px 40px rgba(20,10,60,.25); padding: 10px; }
+.cp-head { position: sticky; top: -10px; background: var(--surface); display: flex; align-items: center; gap: 10px; padding: 4px 0 10px; z-index: 1; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+.cp-preview { flex: 1; font-size: 28px; font-weight: 900; color: var(--primary); letter-spacing: -0.02em; }
+.cp-sec { margin-bottom: 10px; }
+.cp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 4px; }
+.cp-grid button { border: 1px solid var(--line2); background: var(--surface); border-radius: 8px; min-height: 36px; font-weight: 700; font-size: 13.5px; color: var(--text); padding: 2px 4px; }
+.cp-grid button.on { background: var(--primary); color: #fff; border-color: var(--primary); }
+.cp-free { display: flex; gap: 6px; margin-bottom: 6px; }
+.cp-free .input { margin: 0; min-height: 38px; }
+@media (orientation: landscape) and (min-width: 640px) {
+  .editor .ed-toolbar .chords { order: 2; flex-direction: column; align-items: stretch; }
+  .editor .chord-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); }
+  .editor .chords .chord-more, .editor .chords .seven-toggle { width: 100%; justify-content: center; }
+}
+@media (orientation: landscape) and (min-width: 640px) {
+  .editor .stamp-recent { grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); }
+  .editor .stamp, .editor .chordb { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; padding: 4px 4px; min-height: 32px; }
+  .editor .chord-row { grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); }
+}
