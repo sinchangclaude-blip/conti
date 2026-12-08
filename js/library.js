@@ -187,7 +187,21 @@ export function createLibrary({ onOpen }) {
       icons(); return;
     }
     const groups = groupSongs(list, f.group);
-    listEl.innerHTML = `<div class="result-count">${list.length}곡${list.length !== songs.length ? ` / 전체 ${songs.length}곡` : ''}</div>` +
+    const filtering = f.q.trim() || activeCount(f);
+    const recentAdd = [...songs].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 10);
+    const recentUse = songs.filter(s => s.lastUsedAt).sort((a, b) => b.lastUsedAt - a.lastUsedAt).slice(0, 10);
+    const strip = (title, icon, arr, dateOf) => arr.length ? `<section class="recent">
+        <h3 class="recent-head"><i data-lucide="${icon}"></i>${title}</h3>
+        <div class="recent-row">${arr.map(s => `<div class="song-card mini" data-id="${esc(s.id)}">
+          <div class="thumb"><img data-thumb="${esc(s.id)}" alt=""></div>
+          <div class="info"><div class="title">${esc(s.title)}</div>
+            <div class="badges"><span class="badge key">${esc(keyName(s.key, s.mode))}</span><small>${esc(dateOf(s))}</small></div></div></div>`).join('')}</div>
+      </section>` : '';
+    const md = t => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}`; };
+    const recents = filtering || songs.length < 3 ? '' :
+      strip('최근에 사용한 곡', 'history', recentUse, s => md(s.lastUsedAt) + ' 사용') +
+      strip('최근에 추가한 곡', 'sparkles', recentAdd, s => s.createdAt ? md(s.createdAt) + ' 추가' : '');
+    listEl.innerHTML = recents + (recents ? '<h3 class="recent-head all-head"><i data-lucide="library"></i>전체 악보</h3>' : '') + `<div class="result-count">${list.length}곡${list.length !== songs.length ? ` / 전체 ${songs.length}곡` : ''}</div>` +
       (list.length ? groups.map(([g, arr]) => `${g ? `<h3 class="group-head">${esc(g)} <small>${arr.length}곡</small></h3>` : ''}<div class="song-grid">${arr.map(s => songCard(s, f)).join('')}</div>`).join('')
         : `<div class="empty small"><p>조건에 맞는 곡이 없어요. 검색어나 필터를 바꿔 보세요.</p></div>`);
     icons();

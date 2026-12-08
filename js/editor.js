@@ -25,10 +25,15 @@ export function openEditor(song, { annoId } = {}) {
           <select class="ver-select" title="주석 버전"></select>
           <button class="icon-btn ver-menu" title="버전 관리"><i data-lucide="more-vertical"></i></button>
         </div>
+        <button class="btn ghost sm toggle-vis" title="주석 보기/숨기기"><i data-lucide="eye"></i><span>주석 보기</span></button>
         <span class="save-state"></span>
         <button class="btn primary save"><i data-lucide="save"></i><span>저장</span></button>
       </header>
       <div class="ed-toolbar">
+        <div class="tool-group input-mode" title="무엇으로 그릴지 고르세요">
+          <span class="im-label">그리기</span>
+          <div class="seg"><button data-im="finger">☝ 손가락</button><button data-im="pen">✍ 펜</button></div>
+        </div>
         <div class="tool-group tools">${TOOLS.map(([id, ic, label]) => `<button class="tool" data-tool="${id}" title="${label}"><i data-lucide="${ic}"></i><span>${label}</span></button>`).join('')}</div>
         <div class="tool-group colors"></div>
         <div class="tool-group text-size">
@@ -49,8 +54,6 @@ export function openEditor(song, { annoId } = {}) {
           <button class="icon-btn zoom-out" title="축소"><i data-lucide="zoom-out"></i></button>
           <button class="icon-btn zoom-fit" title="화면에 맞추기"><i data-lucide="scan"></i></button>
           <button class="icon-btn zoom-in" title="확대"><i data-lucide="zoom-in"></i></button>
-          <button class="icon-btn toggle-vis" title="주석 보기/숨기기"><i data-lucide="eye"></i></button>
-          <button class="chip pen-only" title="켜면 손가락은 화면 이동만, 필기는 펜(애플펜슬·S펜)으로만">펜 전용</button>
         </div>
       </div>
       <div class="ed-stage"><canvas></canvas><div class="ed-loading"><span class="spinner"></span>악보를 불러오는 중…</div></div>
@@ -78,7 +81,7 @@ export function openEditor(song, { annoId } = {}) {
     if (!anno) anno = { songId: song.id, name: '기본' };
     let page = 0, imgW = 1000, imgH = 1400;
     let tool = 'pen', color = PEN_COLORS[1], hlColor = HL_COLORS[0], wLevel = 2;
-    let visible = true, penOnly = localStorage.getItem('penOnly') === '1';
+    let visible = true, penOnly = localStorage.getItem('drawInput') === 'pen'; // 기본: 손가락으로도 그리기
     let dirty = false, restoring = false, hist = [], histPos = -1;
     const fitVpt = () => {
       const W = canvas.getWidth(), H = canvas.getHeight();
@@ -591,9 +594,23 @@ export function openEditor(song, { annoId } = {}) {
     $('.zoom-in', el).onclick = () => zoomBy(1.25);
     $('.zoom-out', el).onclick = () => zoomBy(0.8);
     $('.zoom-fit', el).onclick = () => canvas.setViewportTransform(fitVpt());
-    const po = $('.pen-only', el);
-    po.classList.toggle('on', penOnly);
-    po.onclick = () => { penOnly = !penOnly; localStorage.setItem('penOnly', penOnly ? '1' : '0'); po.classList.toggle('on', penOnly); toast(penOnly ? '펜 전용: 손가락으로는 화면만 움직여요' : '손가락으로도 필기할 수 있어요'); };
+    // 그리기 방법: 손가락(한 손가락 그리기, 두 손가락 이동·확대) / 펜(펜으로만 그리기, 손가락은 이동·확대)
+    const paintIm = () => $$('[data-im]', el).forEach(b => b.classList.toggle('on', (b.dataset.im === 'pen') === penOnly));
+    $('.input-mode', el).onclick = e => {
+      const b = e.target.closest('[data-im]'); if (!b) return;
+      penOnly = b.dataset.im === 'pen';
+      localStorage.setItem('drawInput', penOnly ? 'pen' : 'finger');
+      paintIm();
+      toast(penOnly ? '펜으로 그려요. 손가락으로는 화면을 움직이고 두 손가락으로 확대해요' : '손가락으로 그려요. 두 손가락으로 화면을 움직이고 확대해요');
+    };
+    paintIm();
+    let penHinted = !!localStorage.getItem('penHinted');
+    stage.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'pen' && !penOnly && !penHinted) {
+        penHinted = true; localStorage.setItem('penHinted', '1');
+        toast('펜이 감지됐어요. 위쪽 "그리기"를 ✍ 펜으로 바꾸면 손바닥이 닿아도 그려지지 않아요');
+      }
+    }, true);
 
     // ---- 기타 버튼 ----
     $('.undo', el).onclick = () => { if (histPos > 0) { histPos--; restore(hist[histPos]); } };
@@ -604,7 +621,7 @@ export function openEditor(song, { annoId } = {}) {
       canvas.discardActiveObject();
       canvas.getObjects().forEach(o => { o.visible = visible; applyToolToObj(o); });
       canvas.requestRenderAll();
-      $('.toggle-vis', el).innerHTML = `<i data-lucide="${visible ? 'eye' : 'eye-off'}"></i>`; icons();
+      $('.toggle-vis', el).innerHTML = `<i data-lucide="${visible ? 'eye' : 'eye-off'}"></i><span>${visible ? '주석 보기' : '주석 숨김'}</span>`; icons();
       $('.toggle-vis', el).classList.toggle('on', !visible);
       if (!visible) { setTool('hand'); toast('주석을 숨겼어요(지워지지 않아요)'); } else setTool('pen');
     };

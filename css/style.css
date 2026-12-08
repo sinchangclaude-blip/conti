@@ -278,7 +278,7 @@ pre.code { background: #0f172a; color: #d8e1f3; padding: 14px; border-radius: 10
 .ed-ver { display: flex; align-items: center; gap: 2px; margin-left: auto; }
 .ver-select { border: 1px solid var(--line2); background: var(--surface); border-radius: 10px; padding: 7px 10px; min-height: 40px; max-width: 170px; }
 .save-state { font-size: 12px; color: var(--muted); min-width: 64px; text-align: right; }
-.ed-toolbar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--surface); border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+.ed-toolbar { display: flex; align-items: center; gap: 6px 8px; padding: 6px 10px; background: var(--surface); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .ed-toolbar::-webkit-scrollbar { display: none; }
 .tool-group { display: flex; align-items: center; gap: 2px; padding-right: 8px; border-right: 1px solid var(--line); flex: none; }
 .tool-group:last-child { border: 0; }
@@ -466,3 +466,33 @@ pre.code { background: #0f172a; color: #d8e1f3; padding: 14px; border-radius: 10
 .ss-ph { display: flex; align-items: center; justify-content: center; background: var(--surface2); max-height: 70vh; width: 100%; }
 @media (max-width: 1000px) { .share-layout { grid-template-columns: 1fr; } }
 @media (max-width: 560px) { .share-top-btns .btn span { display: none; } .share-head h1 { font-size: 21px; } }
+
+/* v1.5: 그리기 방법 · 도구 막대 줄바꿈 */
+.input-mode { gap: 6px; }
+.im-label { font-size: 12px; font-weight: 700; color: var(--muted); }
+.input-mode .seg button { min-height: 36px; padding: 6px 10px; font-size: 13px; }
+.input-mode .seg button.on { background: var(--primary); color: #fff; }
+.ed-top .toggle-vis.on { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
+@media (max-width: 900px) {
+  .ed-top .toggle-vis span { display: none; }
+  .ed-top { gap: 6px; }
+  .save-state { display: none; }
+}
+
+/* 최근 추가·사용한 곡 */
+.recent { margin-bottom: 18px; }
+.recent-head { font-size: 15px; display: flex; align-items: center; gap: 7px; margin: 4px 2px 10px; }
+.recent-head svg { color: var(--primary); }
+.recent-row { display: flex; gap: 10px; overflow-x: auto; padding: 2px 2px 8px; scroll-snap-type: x proximity; }
+.song-card.mini { width: 150px; flex: none; scroll-snap-align: start; }
+.song-card.mini .thumb { aspect-ratio: 4 / 3; }
+.song-card.mini .info { padding: 8px 10px 10px; gap: 4px; }
+.song-card.mini .title { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.song-card.mini .badges { align-items: center; }
+.all-head { margin-top: 6px; }
+@media (max-width: 900px) {
+  .ed-toolbar .tool-group { flex: 0 1 auto; max-width: 100%; flex-wrap: wrap; }
+  .ed-toolbar .tools { width: 100%; justify-content: flex-start; gap: 2px; }
+  .tool { width: 42px; height: 42px; }
+  .ver-select { max-width: 110px; }
+}
