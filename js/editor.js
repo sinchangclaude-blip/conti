@@ -6,6 +6,12 @@ import { loadPageImage } from './render.js';
 import { shareDialog } from './shareui.js';
 
 const FONT_SIZES = [16, 22, 30, 40, 54, 72]; // 원본 사진 폭 1000 기준 글자 크기
+const STAMP_SETS = [
+  ['구간', ['Intro', 'V1', 'V2', 'V3', 'Pre', 'C', 'C2', 'B', 'Interlude', 'Outro', 'Tag', 'Ending']],
+  ['반복·기호', ['×2', '×3', '×4', '|:', ':|', 'D.S.', 'D.C.', 'Coda', 'Fine', 'rit.', 'a tempo', 'fermata ⌒', '↗ 전조', '1키 ↑', '반키 ↑', 'Fade out']],
+  ['말', ['반복', '한번 더', '다같이', '남', '여', '솔로', '악기만', '브레이크', '조용히', '점점 크게', '점점 작게', '천천히', '끝']]
+];
+const SECTION_STAMPS = new Set(STAMP_SETS[0][1]);
 const SF_PARTS = ['Intro', 'V1', 'V2', 'V3', 'Pre', 'C', 'C2', 'B', 'Interlude', 'Outro', 'Ending', '×2'];
 const PEN_COLORS = ['#111111', '#e03131', '#1c64f2', '#2b8a3e', '#f08c00', '#7048e8'];
 const HL_COLORS = ['#ffd43b', '#8ce99a', '#faa2c1', '#74c0fc'];
@@ -48,6 +54,11 @@ export function openEditor(song, { annoId } = {}) {
           <button class="icon-btn fs-down" title="글자 작게"><b>가</b><small>−</small></button>
           <select class="fs-select" title="글자 크기">${FONT_SIZES.map((v, i) => `<option value="${i}">${['아주 작게', '작게', '보통', '크게', '아주 크게', '제목'][i]}</option>`).join('')}</select>
           <button class="icon-btn fs-up" title="글자 크게"><b>가</b><small>+</small></button>
+        </div>
+        <div class="tool-group stamps" title="자주 쓰는 송폼 기호·글자를 바로 넣기">
+          <span class="im-label">빠른 입력</span>
+          <div class="stamp-recent"></div>
+          <button class="btn ghost sm stamp-more"><i data-lucide="sparkles"></i>기호 더보기</button>
         </div>
         <div class="tool-group widths">
           <button class="wbtn" data-w="1" title="가늘게"><span style="height:2px"></span></button>
@@ -100,6 +111,7 @@ export function openEditor(song, { annoId } = {}) {
     let content = anno ? await loadContent(anno) : { pages: {} };
     if (!anno) anno = { songId: song.id, name: '기본' };
     let page = 0, imgW = 1000, imgH = 1400;
+    let armed = ''; // 빠른 입력: 누를 준비가 된 기호
     let tool = 'pen', color = PEN_COLORS[1], hlColor = HL_COLORS[0], wLevel = 2;
     // 그리기 방법: 직접 고른 값이 있으면 그대로, 없으면 펜이 있는 기기는 펜 모드(펜 우선), 펜이 없는 기기는 손가락
     const chosenInput = localStorage.getItem('drawInput2');
@@ -327,6 +339,7 @@ export function openEditor(song, { annoId } = {}) {
     function setTool(t) {
       if (!visible && t !== 'hand' && t !== 'select') { toast('주석이 숨겨져 있어요. 눈 버튼을 눌러 다시 보이게 하세요'); return; }
       tool = t;
+      if (t !== 'text' && armed) { armed = ''; el.classList.remove('stamp-armed'); drawStamps(); }
       $$('[data-tool]', el).forEach(b => b.classList.toggle('on', b.dataset.tool === t));
       canvas.isDrawingMode = t === 'pen' || t === 'hl' || t === 'eraser';
       if (t === 'eraser' && !fabric.EraserBrush) {
@@ -423,6 +436,74 @@ export function openEditor(song, { annoId } = {}) {
     canvas.on('selection:created', syncFs); canvas.on('selection:updated', syncFs); canvas.on('selection:cleared', syncFs);
     canvas.on('erasing:end', () => pushHist());
 
+    // ---- 빠른 입력(송폼 기호·자주 쓰는 글자) ----
+    const customStamps = () => JSON.parse(localStorage.getItem('customStamps') || '[]');
+    const recentStamps = () => {
+      const r = JSON.parse(localStorage.getItem('recentStamps') || 'null');
+      return (r && r.length ? r : ['V1', 'C', 'B', '×2', '반복', '다같이']).slice(0, 8);
+    };
+    const pushRecent = t => { const r = [t, ...recentStamps().filter(x => x !== t)].slice(0, 8); localStorage.setItem('recentStamps', JSON.stringify(r)); };
+    function drawStamps() {
+      $('.stamp-recent', el).innerHTML = recentStamps().map(t => `<button class="stamp ${armed === t ? 'on' : ''}" data-stamp="${esc(t)}">${esc(t)}</button>`).join('');
+    }
+    function useStamp(t) {
+      const a = canvas.getActiveObject();
+      if (a && a.isEditing && isText(a)) { // 글 쓰는 중이면 커서 자리에 넣기
+        const st = a.selectionStart, en = a.selectionEnd, txt = a.text.slice(0, st) + t + a.text.slice(en);
+        a.set('text', txt);
+        a.selectionStart = a.selectionEnd = st + t.length;
+        if (a.hiddenTextarea) { a.hiddenTextarea.value = txt; a.hiddenTextarea.selectionStart = a.hiddenTextarea.selectionEnd = st + t.length; a.hiddenTextarea.focus(); }
+        a.initDimensions(); a.setCoords(); canvas.requestRenderAll(); pushRecent(t); drawStamps(); return;
+      }
+      if (tool !== 'text') setTool('text');
+      armed = armed === t ? '' : t;
+      el.classList.toggle('stamp-armed', !!armed);
+      drawStamps();
+      if (armed) toast(`"${t}" — 악보에서 넣을 곳을 누르세요 (여러 번 가능)`);
+    }
+    function placeStamp(p) {
+      const section = SECTION_STAMPS.has(armed);
+      const t = new fabric.IText(armed, {
+        fontSize: fontSize(), fill: color, fontFamily: 'Pretendard Variable, Pretendard, sans-serif', fontWeight: '800',
+        textBackgroundColor: section ? 'rgba(255,255,255,0.88)' : '', originX: 'center', originY: 'center', left: p.x, top: p.y
+      });
+      prepObj(t); canvas.add(t); canvas.requestRenderAll();
+      pushRecent(armed); drawStamps();
+    }
+    $('.stamps', el).addEventListener('pointerdown', e => { if (e.target.closest('[data-stamp]')) e.preventDefault(); }); // 글 쓰는 중 키보드가 닫히지 않게
+    $('.stamps', el).addEventListener('click', e => {
+      const b = e.target.closest('[data-stamp]');
+      if (b) return useStamp(b.dataset.stamp);
+      if (e.target.closest('.stamp-more')) openStampPanel(e.target.closest('.stamp-more'));
+    });
+    function openStampPanel(anchor) {
+      const sets = [...STAMP_SETS, ['내 기호', customStamps()]];
+      const m = h(`<div class="stamp-panel">${sets.map(([name, list]) => `<div class="sp-group"><div class="sp-title">${name}</div><div class="sp-list">${list.map(t => `<button class="stamp" data-stamp="${esc(t)}">${esc(t)}</button>`).join('')}${name === '내 기호' ? '<button class="stamp add" data-add="1">+ 직접 추가</button>' + (list.length ? '<button class="stamp del" data-del="1">지우기</button>' : '') : ''}</div></div>`).join('')}</div>`);
+      el.appendChild(m);
+      const r = anchor.getBoundingClientRect();
+      const left = Math.min(r.left, innerWidth - 340), top = Math.min(r.bottom + 6, innerHeight - m.offsetHeight - 10);
+      m.style.left = Math.max(8, left) + 'px'; m.style.top = Math.max(8, top) + 'px';
+      const off = ev => { if (!m.contains(ev.target)) { m.remove(); document.removeEventListener('pointerdown', off, true); } };
+      setTimeout(() => document.addEventListener('pointerdown', off, true));
+      m.addEventListener('click', async ev => {
+        const b = ev.target.closest('button'); if (!b) return;
+        if (b.dataset.add) {
+          m.remove(); document.removeEventListener('pointerdown', off, true);
+          const t = (await promptDialog('자주 쓰는 글자나 기호 (예: 2절은 여자만, 간주 4마디)', '', { title: '내 기호 추가' }) || '').trim();
+          if (t) { localStorage.setItem('customStamps', JSON.stringify([...new Set([...customStamps(), t])])); useStamp(t); }
+          return;
+        }
+        if (b.dataset.del) {
+          m.remove(); document.removeEventListener('pointerdown', off, true);
+          if (await confirmDialog('내가 추가한 기호를 모두 지울까요?', { ok: '지우기', danger: true })) localStorage.removeItem('customStamps');
+          return;
+        }
+        m.remove(); document.removeEventListener('pointerdown', off, true);
+        useStamp(b.dataset.stamp);
+      });
+    }
+    drawStamps();
+
     // ---- 송폼 ----
     function placeSongForm(o, pos) {
       o.set({ width: imgW * 0.92, left: imgW * 0.04 });
@@ -514,6 +595,7 @@ export function openEditor(song, { annoId } = {}) {
       if (navActive) return;
       const p = canvas.getPointer(opt.e);
       if (tool === 'text') {
+        if (armed) { placeStamp(p); return; }
         if (opt.target && (opt.target.type === 'i-text' || opt.target.type === 'textbox')) return;
         const t = new fabric.IText('', { left: p.x, top: p.y - fontSize() / 2, fontSize: fontSize(), fill: color, fontFamily: 'Pretendard Variable, Pretendard, sans-serif', fontWeight: '600' });
         prepObj(t); t.selectable = true; t.evented = true;

@@ -1,8 +1,9 @@
-// 보기 모드: 예배 중 태블릿 전체화면으로 콘티 넘겨 보기
-import { $, h, esc, icons, toast, keyName, canvasToBlob } from './util.js';
+// 프레젠테이션 모드: 예배 중 콘티를 곡 순서대로 전체화면에 한 장씩
+// 넘기기: 화면 오른쪽/왼쪽 누르기, 밀기(스와이프), 키보드, 블루투스 페이지 터너(화살표·PageUp/Down·스페이스 등)
+import { $, $$, h, esc, icons, toast, keyName, canvasToBlob } from './util.js';
 import { getSong } from './store.js';
-import { openListen, itemVideo } from './media.js';
 import { pageObjects, loadPageImage, renderComposite } from './render.js';
+import { openListen, itemVideo } from './media.js';
 
 export async function resolveItems(conti) {
   const out = [];
@@ -13,43 +14,64 @@ export async function resolveItems(conti) {
   return out;
 }
 
-export async function openViewer(conti, { onExport } = {}) {
+// 페이지 터너·키보드 키 → 동작
+export const NEXT_KEYS = ['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter', 'MediaTrackNext', 'MediaPlayPause', 'n', 'N'];
+export const PREV_KEYS = ['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace', 'MediaTrackPrevious', 'p', 'P'];
+
+const PREF_KEY = 'presentPrefs';
+const loadPrefs = () => ({ fit: 'page', twoUp: false, anno: true, autoHide: true, ...(JSON.parse(localStorage.getItem(PREF_KEY) || '{}')) });
+
+export async function openViewer(conti, { onExport, start = 0 } = {}) {
   const items = await resolveItems(conti);
   if (!items.length) return toast('보여줄 곡이 없어요');
   const pages = [];
   items.forEach((it, idx) => it.song.pages.forEach((p, pi) => pages.push({ it, idx, p, pi })));
-  let i = 0;
+  const prefs = loadPrefs();
+  const save = () => localStorage.setItem(PREF_KEY, JSON.stringify(prefs));
+  let i = Math.min(start, pages.length - 1);
   const cache = new Map();
-  const el = h(`<div class="viewer">
+
+  const el = h(`<div class="viewer present">
     <div class="v-top">
-      <button class="icon-btn v-close" title="닫기"><i data-lucide="x"></i></button>
+      <button class="icon-btn v-close" title="끝내기 (Esc)"><i data-lucide="x"></i></button>
       <div class="v-info"></div>
-      <button class="icon-btn v-listen" title="레퍼런스 영상 듣기"><i data-lucide="headphones"></i></button>
-      <button class="icon-btn v-anno on" title="주석 보기/숨기기"><i data-lucide="pen-line"></i></button>
-      ${onExport ? '<button class="icon-btn v-export" title="인쇄·내보내기"><i data-lucide="printer"></i></button>' : ''}
-      <button class="icon-btn v-full" title="전체 화면"><i data-lucide="maximize"></i></button>
+      <div class="v-tools">
+        <button class="v-btn v-fit" title="화면 맞춤 / 너비 맞춤"><i data-lucide="maximize-2"></i><span></span></button>
+        <button class="v-btn v-two" title="두 쪽씩 보기(가로 화면)"><i data-lucide="book-open"></i><span>두 쪽</span></button>
+        <button class="v-btn v-anno" title="주석 보기/숨기기"><i data-lucide="pen-line"></i><span>주석</span></button>
+        <button class="v-btn v-list" title="곡 목록"><i data-lucide="list-music"></i><span>목록</span></button>
+        <button class="v-btn v-listen" title="레퍼런스 듣기"><i data-lucide="headphones"></i></button>
+        ${onExport ? '<button class="v-btn v-export" title="인쇄"><i data-lucide="printer"></i></button>' : ''}
+        <button class="v-btn v-full" title="전체 화면"><i data-lucide="maximize"></i></button>
+      </div>
     </div>
-    <div class="v-stage"><img alt=""><div class="v-loading"><span class="spinner"></span></div></div>
-    <button class="v-nav prev" aria-label="이전"><i data-lucide="chevron-left"></i></button>
-    <button class="v-nav next" aria-label="다음"><i data-lucide="chevron-right"></i></button>
+    <div class="v-stage"><div class="v-pages"></div><div class="v-loading"><span class="spinner"></span></div></div>
+    <div class="v-next"></div>
     <div class="v-dots"></div>
+    <div class="v-flash"></div>
   </div>`);
   document.body.appendChild(el);
   document.body.classList.add('no-scroll');
   icons();
-  let showAnno = true;
-  const img = $('.v-stage img', el);
+  const stage = $('.v-stage', el), pagesEl = $('.v-pages', el);
 
+  // ---- 화면 꺼짐 방지 ----
+  let wake = null;
+  const lockWake = async () => { try { wake = await navigator.wakeLock?.request('screen'); } catch {} };
+  const onVis = () => { if (document.visibilityState === 'visible') lockWake(); };
+  lockWake(); document.addEventListener('visibilitychange', onVis);
+
+  // ---- 그리기 ----
   async function render(k) {
     const pg = pages[k];
-    const key = k + ':' + showAnno;
+    const key = k + ':' + prefs.anno + ':' + prefs.fit;
     if (cache.has(key)) return cache.get(key);
     const pr = (async () => {
       const { img: im } = await loadPageImage(pg.p);
       const w = pg.p.w || im.naturalWidth, hh = pg.p.h || im.naturalHeight;
-      const target = Math.min(2600, Math.max(innerWidth, innerHeight) * (devicePixelRatio || 1));
+      const target = Math.min(3000, Math.max(innerWidth, innerHeight) * (devicePixelRatio || 1) * (prefs.fit === 'width' ? 1.3 : 1));
       const scale = Math.min(1, target / Math.max(w, hh));
-      const objs = showAnno ? await pageObjects(pg.it.song, pg.it.annoId, pg.pi) : [];
+      const objs = prefs.anno ? await pageObjects(pg.it.song, pg.it.annoId, pg.pi) : [];
       const c = await renderComposite(im, objs, w, hh, scale);
       return URL.createObjectURL(await canvasToBlob(c, 'image/jpeg', 0.9));
     })();
@@ -57,55 +79,125 @@ export async function openViewer(conti, { onExport } = {}) {
     pr.catch(() => cache.delete(key));
     return pr;
   }
-  async function show(k) {
+  const twoUp = () => prefs.twoUp && innerWidth > innerHeight && prefs.fit === 'page';
+  async function show(k, { fromEnd = false } = {}) {
     i = Math.max(0, Math.min(pages.length - 1, k));
     const pg = pages[i], it = pg.it, s = it.song;
-    const pk = it.key ? keyName(it.key, s.mode) : keyName(s.key, s.mode);
-    $('.v-info', el).innerHTML = `<b>${pg.idx + 1}. ${esc(s.title)}</b><span class="badge key">${esc(pk)}</span>${it.key && it.key !== s.key ? `<small>원키 ${esc(keyName(s.key, s.mode))}</small>` : ''}${(it.flow || s.songForm) ? `<span class="flow">${esc(it.flow || s.songForm)}</span>` : ''}${s.pages.length > 1 ? `<small>${pg.pi + 1}/${s.pages.length}쪽</small>` : ''}${it.memo ? `<span class="v-memo">💬 ${esc(it.memo)}</span>` : ''}`;
-    $('.v-dots', el).textContent = `${i + 1} / ${pages.length}`;
-    $('.prev', el).style.visibility = i > 0 ? 'visible' : 'hidden';
-    $('.next', el).style.visibility = i < pages.length - 1 ? 'visible' : 'hidden';
+    const pk = keyName(it.key || s.key, s.mode);
+    const flow = it.flow || s.songForm;
+    $('.v-info', el).innerHTML = `<b><span class="v-num">${pg.idx + 1}</span>${esc(s.title)}</b><span class="badge key">${esc(pk)}</span>${it.key && it.key !== s.key ? `<small>원키 ${esc(keyName(s.key, s.mode))}</small>` : ''}${flow ? `<span class="flow">${esc(flow)}</span>` : ''}${s.pages.length > 1 ? `<small>${pg.pi + 1}/${s.pages.length}쪽</small>` : ''}${it.memo ? `<span class="v-memo">💬 ${esc(it.memo)}</span>` : ''}`;
+    const show2 = twoUp() && i + 1 < pages.length;
+    $('.v-dots', el).textContent = `${i + 1}${show2 ? '–' + (i + 2) : ''} / ${pages.length}`;
+    // 다음 곡 안내
+    const nextIdx = pages.findIndex((x, n) => n > (show2 ? i + 1 : i) && x.idx !== pg.idx && x.pi === 0);
+    const nx = nextIdx >= 0 ? pages[nextIdx].it : null;
+    $('.v-next', el).innerHTML = nx ? `다음 <b>${pages[nextIdx].idx + 1}. ${esc(nx.song.title)}</b> <span>${esc(keyName(nx.key || nx.song.key, nx.song.mode))}</span>` : '마지막 곡이에요';
+    el.classList.toggle('fit-width', prefs.fit === 'width');
+    el.classList.toggle('two-up', show2);
     $('.v-loading', el).style.display = 'flex';
     try {
-      const url = await render(i);
-      if (pages[i] === pg) { img.src = url; $('.v-loading', el).style.display = 'none'; }
+      const urls = await Promise.all([render(i), show2 ? render(i + 1) : null]);
+      if (pages[i] !== pg) return;
+      pagesEl.innerHTML = urls.filter(Boolean).map(u => `<img src="${u}" alt="" draggable="false">`).join('');
+      $('.v-loading', el).style.display = 'none';
+      stage.scrollTop = fromEnd && prefs.fit === 'width' ? stage.scrollHeight : 0;
     } catch (e) { toast(e.message, 'error'); $('.v-loading', el).style.display = 'none'; }
-    if (i + 1 < pages.length) render(i + 1).catch(() => {});
+    for (const n of [i + 1, i + 2, i - 1]) if (n >= 0 && n < pages.length) render(n).catch(() => {});
   }
-  const close = () => {
-    document.removeEventListener('keydown', onKey);
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    cache.forEach(p => p.then(u => URL.revokeObjectURL(u)).catch(() => {}));
-    el.remove(); document.body.classList.remove('no-scroll');
-  };
+
+  // ---- 넘기기(너비 맞춤일 때는 먼저 아래로 스크롤) ----
+  const flash = dir => { const f = $('.v-flash', el); f.className = 'v-flash ' + dir; void f.offsetWidth; f.classList.add('go'); };
+  function next() {
+    if (prefs.fit === 'width' && stage.scrollTop + stage.clientHeight < stage.scrollHeight - 4) {
+      stage.scrollBy({ top: stage.clientHeight * 0.85, behavior: 'smooth' }); return;
+    }
+    if (i < pages.length - 1) { flash('right'); show(i + 1); }
+    else toast('마지막 페이지예요');
+  }
+  function prev() {
+    if (prefs.fit === 'width' && stage.scrollTop > 4) { stage.scrollBy({ top: -stage.clientHeight * 0.85, behavior: 'smooth' }); return; }
+    if (i > 0) { flash('left'); show(i - 1, { fromEnd: true }); }
+  }
+
+  // ---- 위쪽 막대 자동 숨김 ----
+  let hideT;
+  const showUi = () => { el.classList.remove('ui-hidden'); clearTimeout(hideT); if (prefs.autoHide) hideT = setTimeout(() => el.classList.add('ui-hidden'), 3000); };
+  el.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') showUi(); });
+
+  // ---- 키보드·페이지 터너 ----
   const onKey = e => {
-    if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); show(i + 1); }
-    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); show(i - 1); }
+    if (e.target.closest && e.target.closest('input,textarea,select')) return;
+    if (NEXT_KEYS.includes(e.key)) { e.preventDefault(); next(); }
+    else if (PREV_KEYS.includes(e.key)) { e.preventDefault(); prev(); }
+    else if (e.key === 'Home') { e.preventDefault(); show(0); }
+    else if (e.key === 'End') { e.preventDefault(); show(pages.length - 1); }
+    else if (/^[1-9]$/.test(e.key)) { const t = pages.findIndex(x => x.idx === +e.key - 1 && x.pi === 0); if (t >= 0) show(t); }
     else if (e.key === 'Escape' && !document.fullscreenElement) close();
   };
   document.addEventListener('keydown', onKey);
-  $('.v-close', el).onclick = close;
-  $('.prev', el).onclick = () => show(i - 1);
-  $('.next', el).onclick = () => show(i + 1);
-  $('.v-full', el).onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else { if (el.requestFullscreen) el.requestFullscreen().catch(() => toast('이 기기에서는 전체 화면을 지원하지 않아요')); else toast('아이폰은 홈 화면에 앱을 설치하면 주소창 없이 크게 볼 수 있어요'); } };
-  $('.v-anno', el).onclick = e => { showAnno = !showAnno; e.currentTarget.classList.toggle('on', showAnno); show(i); };
+
+  // ---- 터치: 오른쪽 1/3 누르면 다음, 왼쪽 1/3 이전, 가운데는 메뉴 보이기, 밀어서 넘기기 ----
+  let sx = null, sy = 0, st = 0, moved = false;
+  stage.addEventListener('pointerdown', e => { sx = e.clientX; sy = e.clientY; st = Date.now(); moved = false; });
+  stage.addEventListener('pointermove', e => { if (sx !== null && Math.hypot(e.clientX - sx, e.clientY - sy) > 12) moved = true; });
+  stage.addEventListener('pointerup', e => {
+    if (sx === null) return;
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    sx = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.3) { dx < 0 ? next() : prev(); return; }
+    if (moved || Date.now() - st > 600) return;
+    const x = e.clientX / innerWidth;
+    if (x > 0.66) next(); else if (x < 0.33) prev(); else { el.classList.contains('ui-hidden') ? showUi() : el.classList.add('ui-hidden'); }
+  });
+
+  // ---- 버튼 ----
+  const paintBtns = () => {
+    $('.v-fit span', el).textContent = prefs.fit === 'width' ? '너비 맞춤' : '화면 맞춤';
+    $('.v-two', el).classList.toggle('on', prefs.twoUp);
+    $('.v-anno', el).classList.toggle('on', prefs.anno);
+  };
+  $('.v-fit', el).onclick = () => { prefs.fit = prefs.fit === 'page' ? 'width' : 'page'; save(); paintBtns(); show(i); toast(prefs.fit === 'width' ? '너비 맞춤: 악보를 크게, 넘기면 아래로 먼저 내려가요' : '화면 맞춤: 한 장이 화면에 다 보여요'); };
+  $('.v-two', el).onclick = () => { prefs.twoUp = !prefs.twoUp; if (prefs.twoUp) prefs.fit = 'page'; save(); paintBtns(); show(i); if (prefs.twoUp && innerWidth <= innerHeight) toast('기기를 가로로 돌리면 두 쪽씩 보여요'); };
+  $('.v-anno', el).onclick = () => { prefs.anno = !prefs.anno; save(); paintBtns(); show(i); };
+  $('.v-list', el).onclick = () => {
+    const box = h(`<div class="v-songlist">${items.map((it, n) => `<button data-n="${n}" class="${pages[i].idx === n ? 'on' : ''}"><span class="v-num">${n + 1}</span><b>${esc(it.song.title)}</b><small>${esc(keyName(it.key || it.song.key, it.song.mode))}</small></button>`).join('')}</div>`);
+    el.appendChild(box);
+    const off = ev => { if (!box.contains(ev.target)) { box.remove(); document.removeEventListener('pointerdown', off, true); } };
+    setTimeout(() => document.addEventListener('pointerdown', off, true));
+    box.onclick = ev => { const b = ev.target.closest('[data-n]'); if (!b) return; box.remove(); document.removeEventListener('pointerdown', off, true); show(pages.findIndex(x => x.idx === +b.dataset.n)); };
+  };
   if (onExport) $('.v-export', el).onclick = () => onExport();
   const songsById = new Map(items.map(it => [it.song.id, it.song]));
-  const hasVid = items.some(it => itemVideo(it, it.song)) || conti.playlist;
-  if (!hasVid) $('.v-listen', el).remove(); else $('.v-listen', el).onclick = () => openListen(conti, songsById);
-  // 스와이프
-  let sx = null, sy = 0;
-  const stage = $('.v-stage', el);
-  stage.addEventListener('touchstart', e => { if (e.touches.length === 1) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; } else sx = null; }, { passive: true });
-  stage.addEventListener('touchend', e => {
-    if (sx === null) return;
-    const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
-    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) show(i + (dx < 0 ? 1 : -1));
-    sx = null;
-  });
-  stage.addEventListener('click', e => {
-    const x = e.clientX / innerWidth;
-    if (x > 0.75) show(i + 1); else if (x < 0.25) show(i - 1);
-  });
-  show(0);
+  if (!(items.some(it => itemVideo(it, it.song)) || conti.playlist)) $('.v-listen', el).remove();
+  else $('.v-listen', el).onclick = () => openListen(conti, songsById);
+  $('.v-full', el).onclick = () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (el.requestFullscreen) el.requestFullscreen().catch(() => toast('이 기기에서는 전체 화면을 지원하지 않아요'));
+    else toast('아이폰·아이패드는 홈 화면에 앱을 설치하면 주소창 없이 크게 볼 수 있어요');
+  };
+  let rzT;
+  const onResize = () => { clearTimeout(rzT); rzT = setTimeout(() => show(i), 200); };
+  window.addEventListener('resize', onResize);
+
+  function close() {
+    document.removeEventListener('keydown', onKey);
+    document.removeEventListener('visibilitychange', onVis);
+    window.removeEventListener('resize', onResize);
+    clearTimeout(hideT);
+    try { wake && wake.release(); } catch {}
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    cache.forEach(p => p.then(u => URL.revokeObjectURL(u)).catch(() => {}));
+    el.remove(); document.body.classList.remove('no-scroll');
+  }
+  $('.v-close', el).onclick = close;
+
+  paintBtns();
+  // 시작하면 바로 전체 화면(지원하는 기기)
+  if (el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen().catch(() => {});
+  show(i);
+  showUi();
+  if (!localStorage.getItem('presentHint')) {
+    localStorage.setItem('presentHint', '1');
+    toast('오른쪽을 누르거나 밀면 다음, 왼쪽은 이전. 페이지 터너·화살표 키도 돼요');
+  }
 }

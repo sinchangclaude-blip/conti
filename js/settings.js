@@ -1,6 +1,7 @@
 // 설정: 구글 시트 연결, 동기화, 오프라인 준비, 화면, 백업, 저장공간
 import { $, $$, h, esc, icons, toast, modal, confirmDialog, download, fmtDate, isEraseButton } from './util.js';
 import { cfg, api, sync, state, pendingCount, prefetchAll, exportBackup, importBackup, on, db } from './store.js';
+import { NEXT_KEYS, PREV_KEYS } from './viewer.js';
 
 export function applyTheme() {
   const t = localStorage.getItem('theme') || 'auto';
@@ -47,6 +48,14 @@ export async function renderSettings() {
       <div class="pen-test" id="penTest"><span>여기를 펜으로 문질러 보세요</span></div>
       <div class="muted small" id="penTestInfo">아직 신호 없음</div>
       <div class="seg" id="inputSeg"><button data-v="pen">기본 그리기: ✍ 펜</button><button data-v="finger">☝ 손가락</button><button data-v="auto">자동(펜 감지)</button></div>
+    </section>
+
+    <section class="card set-card">
+      <h2><i data-lucide="presentation"></i>프레젠테이션 · 페이지 터너</h2>
+      <p class="muted">블루투스 페이지 터너(발 페달·리모컨)를 기기에 연결한 뒤, 아래 칸을 한 번 누르고 페달을 밟아 보세요. "다음"이나 "이전"이 나오면 프레젠테이션에서도 그대로 넘어가요.</p>
+      <div class="key-test" id="keyTest" tabindex="0"><span>여기를 누른 뒤 페이지 터너를 눌러 보세요</span></div>
+      <div class="muted small" id="keyTestInfo">아직 신호 없음</div>
+      <p class="muted small">· 넘기기: 오른쪽 누르기·왼쪽으로 밀기 / → ↓ PageDown 스페이스 Enter<br>· 이전: 왼쪽 누르기·오른쪽으로 밀기 / ← ↑ PageUp<br>· 숫자 1~9: 그 순서의 곡으로 바로 이동 · 가운데 누르기: 메뉴 보이기/숨기기</p>
     </section>
 
     <section class="card set-card">
@@ -97,6 +106,15 @@ export async function renderSettings() {
   };
   $('#gsSync').onclick = async () => { try { await sync(); toast('동기화 완료', 'ok'); } catch (e) { toast('동기화 오류: ' + e.message, 'error'); } renderSettings(); };
   $('#gsGuide').onclick = showGuide;
+  // 페이지 터너 시험
+  const kt = $('#keyTest'), kti = $('#keyTestInfo');
+  kt.addEventListener('keydown', e => {
+    e.preventDefault();
+    const act = NEXT_KEYS.includes(e.key) ? '▶ 다음' : PREV_KEYS.includes(e.key) ? '◀ 이전' : '알 수 없는 키';
+    kt.querySelector('span').textContent = act;
+    kt.classList.toggle('ok', act !== '알 수 없는 키');
+    kti.textContent = `받은 키: ${e.key === ' ' ? 'Space' : e.key} (code ${e.code || '-'})` + (act === '알 수 없는 키' ? ' — 페이지 터너 설정을 "화살표" 또는 "PageUp/PageDown" 방식으로 바꿔 주세요' : '');
+  });
   // 펜 버튼 시험
   const pt = $('#penTest'), pti = $('#penTestInfo');
   const showPen = e => {
