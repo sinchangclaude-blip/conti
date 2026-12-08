@@ -4,6 +4,7 @@ import { $, $$, h, esc, icons, toast, modal, confirmDialog, promptDialog, keyNam
 import { listAnnos, saveAnnoMeta, saveAnnoContent, getAnnoContent, deleteAnno, saveSong, getSong, pageAnno } from './store.js';
 import { loadPageImage } from './render.js';
 import { shareDialog } from './shareui.js';
+import { ensurePart, partLabel, isLeader, findBase, findOwn, partIcon, partDialog, getPart, underLayers, layerPicker, getLayers } from './parts.js';
 
 const FONT_SIZES = [16, 22, 30, 40, 54, 72]; // 원본 사진 폭 1000 기준 글자 크기
 const STAMP_SETS = [
@@ -39,6 +40,7 @@ export function openEditor(song, { annoId } = {}) {
         <span class="save-state"></span>
         <button class="btn primary save"><i data-lucide="save"></i><span>저장</span></button>
       </header>
+      <div class="ed-banner" hidden></div>
       <div class="ed-toolbar">
         <div class="tool-group input-mode" title="무엇으로 그릴지 고르세요">
           <span class="im-label">그리기</span>
@@ -102,14 +104,26 @@ export function openEditor(song, { annoId } = {}) {
 
     // ---- 상태 ----
     let annos = await listAnnos(song.id);
-    let anno = annos.find(a => a.id === annoId) || annos.find(a => a.id === song.activeAnnoId) || annos[0] || null;
+    // 파트별 주석: 인도자는 기본 주석을, 다른 파트는 자기 이름의 주석을 고침(기본 주석은 아래에 흐리게 겹쳐 보임)
+    await ensurePart();
+    const part = partLabel(), leader = isLeader();
+    const base0 = findBase(annos, song);
+    let anno = leader
+      ? (annos.find(a => a.id === annoId) || base0 || annos[0] || null)
+      : (findOwn(annos, part) || { songId: song.id, name: part, owner: part, withBase: true });
+    const viewOnlyFor = a => !leader && a.owner !== part;
+    let refContents = []; // 밑에 겹쳐 보이는 다른 레이어들(고칠 수 없음)
+    const loadRef = async () => {
+      refContents = await Promise.all(underLayers(annos, song, anno).map(a => getAnnoContent(a)));
+    };
     let loadFailed = false;
     const loadContent = async a => {
       try { const c = await getAnnoContent(a, { strict: true }); loadFailed = false; return c; }
       catch (e) { loadFailed = true; toast('주석을 불러오지 못했어요(인터넷 확인). 지금은 보기만 할 수 있어요', 'error'); return { pages: {} }; }
     };
-    let content = anno ? await loadContent(anno) : { pages: {} };
+    let content = anno && anno.id ? await loadContent(anno) : { pages: {} };
     if (!anno) anno = { songId: song.id, name: '기본' };
+    await loadRef();
     let page = 0, imgW = 1000, imgH = 1400;
     let armed = ''; // 빠른 입력: 누를 준비가 된 기호
     let tool = 'pen', color = PEN_COLORS[1], hlColor = HL_COLORS[0], wLevel = 2;
@@ -126,8 +140,9 @@ export function openEditor(song, { annoId } = {}) {
     // ---- 저장 ----
     const setState = t => $('.save-state', el).textContent = t;
     const markDirty = () => { dirty = true; setState('저장 안 됨'); };
-    const snapshot = () => canvas.getObjects().filter(o => !o._temp).map(o => o.toObject(['hl', 'sf', 'sfPos', 'fillMode']));
+    const snapshot = () => canvas.getObjects().filter(o => !o._temp && !o._ref).map(o => o.toObject(['hl', 'sf', 'sfPos', 'fillMode']));
     async function save(silent) {
+      if (viewOnlyFor(anno)) { dirty = false; return; }
       if (loadFailed) { if (!silent) toast('주석을 불러오지 못한 상태라 저장하지 않았어요. 인터넷 연결 후 다시 열어 주세요', 'error'); dirty = false; return; }
       if (pageLoaded) content.pages[song.pages[page].id] = snapshot();
       Object.keys(content.pages).forEach(k => { if (!content.pages[k] || !content.pages[k].length) delete content.pages[k]; });
@@ -136,7 +151,7 @@ export function openEditor(song, { annoId } = {}) {
       await saveAnnoContent(anno, content);
       if (isNew) { annos.push(anno); drawVersions(); }
       const fresh = await getSong(song.id);
-      if (fresh && fresh.activeAnnoId !== anno.id) { fresh.activeAnnoId = anno.id; await saveSong(fresh); song.activeAnnoId = anno.id; }
+      if (!anno.owner && leader && fresh && fresh.activeAnnoId !== anno.id) { fresh.activeAnnoId = anno.id; await saveSong(fresh); song.activeAnnoId = anno.id; }
       dirty = false;
       setState('저장됨 ' + new Date().toTimeString().slice(0, 5));
       if (!silent) toast('주석을 저장했어요', 'ok');
@@ -156,7 +171,7 @@ export function openEditor(song, { annoId } = {}) {
     async function restore(json) {
       restoring = true;
       canvas.discardActiveObject();
-      canvas.getObjects().slice().forEach(o => canvas.remove(o));
+      canvas.getObjects().filter(o => !o._ref).forEach(o => canvas.remove(o));
       const objs = await new Promise(r => fabric.util.enlivenObjects(JSON.parse(json), r));
       objs.forEach(o => { prepObj(o); canvas.add(o); });
       canvas.requestRenderAll();
@@ -177,6 +192,7 @@ export function openEditor(song, { annoId } = {}) {
       applyToolToObj(o);
     }
     function applyToolToObj(o) {
+      if (o._ref) { o.selectable = false; o.evented = false; o.erasable = false; return; }
       const sel = tool === 'select' || (tool === 'text' && (o.type === 'i-text' || o.type === 'textbox'));
       o.selectable = sel && visible;
       o.evented = (sel || tool === 'objEraser') && visible;
@@ -201,6 +217,10 @@ export function openEditor(song, { annoId } = {}) {
         const bg = new fabric.Image(img, { scaleX: imgW / img.naturalWidth, scaleY: imgH / img.naturalHeight, objectCaching: false, erasable: false });
         canvas.setBackgroundImage(bg, () => {});
         canvas.backgroundColor = '#ffffff';
+        for (const rc of refContents) {
+          const refs = await new Promise(r => fabric.util.enlivenObjects(pageAnno(rc, p), r));
+          refs.forEach(o => { o._ref = true; o.opacity = (o.opacity ?? 1) * 0.55; o.visible = visible; applyToolToObj(o); canvas.add(o); });
+        }
         const objs = await new Promise(r => fabric.util.enlivenObjects(pageAnno(content, p), r));
         objs.forEach(o => { prepObj(o); canvas.add(o); });
         restoring = false;
@@ -224,18 +244,54 @@ export function openEditor(song, { annoId } = {}) {
     function drawVersions() {
       const sel = $('.ver-select', el);
       const list = anno.id ? annos : [...annos, anno];
-      sel.innerHTML = list.map(a => `<option value="${a.id || ''}" ${a === anno ? 'selected' : ''}>${esc(a.name || '이름 없음')}${a.id === song.activeAnnoId ? ' ★' : ''}</option>`).join('');
+      const base = findBase(annos, song);
+      const label = a => a.owner ? `${partIcon(a.owner)} ${a.name || a.owner}${a.owner === part ? ' (내 주석)' : ''}` : `${a.name || '이름 없음'}${a === base ? ' · 기본' : ''}`;
+      if (!leader && !findOwn(list, part)) list.push({ songId: song.id, name: part, owner: part, withBase: true, _virtual: true });
+      sel.innerHTML = list.map(a => `<option value="${a.id || (a._virtual ? '__mine' : '')}" ${a === anno || (a._virtual && !anno.id && anno.owner === part) ? 'selected' : ''}>${esc(label(a))}</option>`).join('');
+      applyViewOnly();
+    }
+    function applyViewOnly() {
+      const vo = viewOnlyFor(anno);
+      el.classList.toggle('view-only', vo);
+      const bn = $('.ed-banner', el);
+      if (vo) {
+        bn.hidden = false;
+        bn.innerHTML = `<i data-lucide="eye"></i><span><b>${esc(anno.owner ? anno.owner : (anno.name || '기본'))}</b> 주석은 보기만 할 수 있어요.</span><button class="btn ghost sm layers-btn"><i data-lucide="layers"></i>레이어</button><button class="btn primary sm to-mine">${partIcon(part)} 내 주석(${esc(part)})으로</button>`;
+        if (tool !== 'hand') setTool('hand');
+      } else if (anno.owner) {
+        const b = findBase(annos, song);
+        bn.hidden = false;
+        bn.innerHTML = `<span>${partIcon(anno.owner)} <b>${esc(anno.name || anno.owner)}</b> 주석에 메모 중${refContents.length ? ` · 다른 레이어 ${refContents.length}개를 흐리게 겹쳐 보는 중` : ''}</span><button class="btn ghost sm layers-btn"><i data-lucide="layers"></i>레이어</button>${leader ? '' : '<button class="btn text sm part-change">파트 바꾸기</button>'}`;
+      } else {
+        bn.hidden = !(leader && (part || annos.some(a => a.owner)));
+        bn.innerHTML = `<span>🎤 <b>기본 주석</b>을 고치는 중 · 모든 단원이 함께 봐요${refContents.length ? ` · 파트 레이어 ${refContents.length}개 겹쳐 보는 중` : ''}</span><button class="btn ghost sm layers-btn"><i data-lucide="layers"></i>레이어</button><button class="btn text sm part-change">파트 바꾸기</button>`;
+      }
+      icons();
+    }
+    async function switchTo(next) {
+      if (dirty) await save(true);
+      anno = next; content = anno.id ? await loadContent(anno) : { pages: {} };
+      await loadRef();
+      await loadPage(page < song.pages.length ? page : 0, false);
+      drawVersions();
     }
     $('.ver-select', el).onchange = async e => {
-      const next = annos.find(a => a.id === e.target.value);
+      const v = e.target.value;
+      const next = v === '__mine' ? (findOwn(annos, part) || { songId: song.id, name: part, owner: part, withBase: true }) : annos.find(a => a.id === v);
       if (!next || next === anno) return;
-      if (dirty) await save(true);
-      anno = next; content = await loadContent(anno);
-      await loadPage(0, false);
-      const fresh = await getSong(song.id); fresh.activeAnnoId = anno.id; await saveSong(fresh); song.activeAnnoId = anno.id;
-      drawVersions();
-      toast(`"${anno.name}" 주석을 불러왔어요`);
+      await switchTo(next);
+      if (leader && !anno.owner) { const fresh = await getSong(song.id); if (fresh.activeAnnoId !== anno.id) { fresh.activeAnnoId = anno.id; await saveSong(fresh); song.activeAnnoId = anno.id; } }
+      toast(`"${anno.name || anno.owner}" 주석을 보고 있어요`);
     };
+    $('.ed-banner', el).addEventListener('click', async e => {
+      if (e.target.closest('.to-mine')) { e.target.closest('.to-mine').blur(); await switchTo(findOwn(annos, part) || { songId: song.id, name: part, owner: part, withBase: true }); setTool('pen'); }
+      else if (e.target.closest('.layers-btn')) {
+        const owners = [...new Set(annos.filter(a => a.owner).map(a => a.owner))];
+        const b = findBase(annos, song);
+        layerPicker(e.target.closest('.layers-btn'), { owners, hasBase: !!b && b.id !== anno.id, current: anno.owner || (anno.id && !anno.owner ? '기본 주석' : anno.name), onChange: async () => { await loadRef(); await loadPage(page, true); applyViewOnly(); } });
+      }
+      else if (e.target.closest('.part-change')) { if (await partDialog()) toast('파트를 바꿨어요. 편집기를 닫고 다시 열면 적용돼요'); }
+    });
     $('.ver-menu', el).onclick = () => {
       const m = h(`<div class="menu-pop">
         <button data-a="new"><i data-lucide="file-plus"></i>새 버전 만들기 (빈 악보)</button>
@@ -265,11 +321,11 @@ export function openEditor(song, { annoId } = {}) {
         if (loadFailed) { toast('주석을 불러오지 못한 상태에서는 새 버전을 만들 수 없어요', 'error'); return; }
         if (pageLoaded) content.pages[song.pages[page].id] = snapshot();
         const nextContent = a === 'copy' ? JSON.parse(JSON.stringify(content)) : { pages: {} };
-        const na = { songId: song.id, name };
+        const na = { songId: song.id, name, ...(leader ? {} : { owner: part, withBase: true }) };
         await saveAnnoContent(na, nextContent);
         annos.push(na); anno = na; content = nextContent;
-        const fresh = await getSong(song.id); fresh.activeAnnoId = na.id; await saveSong(fresh); song.activeAnnoId = na.id;
-        drawVersions(); await loadPage(page, false);
+        if (leader && !na.owner) { const fresh = await getSong(song.id); fresh.activeAnnoId = na.id; await saveSong(fresh); song.activeAnnoId = na.id; }
+        await loadRef(); drawVersions(); await loadPage(page, false);
         dirty = false; setState('저장됨');
         toast(`"${name}" 버전을 만들었어요`, 'ok');
       } else if (a === 'rename') {
@@ -280,20 +336,21 @@ export function openEditor(song, { annoId } = {}) {
         drawVersions();
       } else if (a === 'clearPage') {
         if (!(await confirmDialog('이 페이지의 주석을 모두 지울까요?\n(저장 전에는 실행 취소로 되돌릴 수 있어요)', { ok: '지우기', danger: true }))) return;
-        canvas.getObjects().slice().forEach(o => canvas.remove(o)); canvas.requestRenderAll(); pushHist();
+        canvas.getObjects().filter(o => !o._ref).forEach(o => canvas.remove(o)); canvas.requestRenderAll(); pushHist();
       } else if (a === 'clearAll') {
         if (!(await confirmDialog('이 버전의 모든 페이지 주석을 지울까요?\n저장하면 되돌릴 수 없어요.', { ok: '모두 지우기', danger: true }))) return;
         content = { pages: {} };
-        canvas.getObjects().slice().forEach(o => canvas.remove(o)); canvas.requestRenderAll(); pushHist();
+        canvas.getObjects().filter(o => !o._ref).forEach(o => canvas.remove(o)); canvas.requestRenderAll(); pushHist();
         await save(true); toast('주석을 모두 지웠어요. 새로 메모해 보세요');
       } else if (a === 'delete') {
-        if (!anno.id) { canvas.getObjects().slice().forEach(o => canvas.remove(o)); content = { pages: {} }; dirty = false; return; }
+        if (!anno.id) { canvas.getObjects().filter(o => !o._ref).forEach(o => canvas.remove(o)); content = { pages: {} }; dirty = false; return; }
         if (!(await confirmDialog(`"${anno.name}" 주석 버전을 삭제할까요?\n되돌릴 수 없어요.`, { ok: '삭제', danger: true }))) return;
         await deleteAnno(anno);
         annos = annos.filter(x => x !== anno);
-        anno = annos[0] || { songId: song.id, name: '기본' };
+        anno = leader ? (findBase(annos, song) || annos[0] || { songId: song.id, name: '기본' }) : (findOwn(annos, part) || { songId: song.id, name: part, owner: part, withBase: true });
+        await loadRef();
         content = anno.id ? await loadContent(anno) : { pages: {} };
-        const fresh = await getSong(song.id); fresh.activeAnnoId = anno.id || ''; await saveSong(fresh); song.activeAnnoId = fresh.activeAnnoId;
+        if (leader) { const fresh = await getSong(song.id); fresh.activeAnnoId = (findBase(annos, song) || {}).id || ''; await saveSong(fresh); song.activeAnnoId = fresh.activeAnnoId; }
         dirty = false; drawVersions(); await loadPage(0, false);
         toast('삭제했어요');
       }

@@ -2,6 +2,7 @@
 import { $, $$, h, esc, icons, toast, modal, confirmDialog, download, fmtDate, isEraseButton } from './util.js';
 import { cfg, api, sync, state, pendingCount, prefetchAll, exportBackup, importBackup, on, db } from './store.js';
 import { NEXT_KEYS, PREV_KEYS } from './viewer.js';
+import { partLabel, partIcon, partDialog } from './parts.js';
 
 export function applyTheme() {
   const t = localStorage.getItem('theme') || 'auto';
@@ -40,6 +41,13 @@ export async function renderSettings() {
       <p class="muted">예배당 인터넷이 불안할 때를 대비해, 모든 악보와 주석을 이 기기에 미리 받아 둬요. 한 번 본 악보는 자동으로 저장돼요.</p>
       <button class="btn ghost" id="prefetch" ${cfg.connected ? '' : 'disabled'}><i data-lucide="download-cloud"></i>모든 악보 미리 받기</button>
       <div id="prefetchState" class="muted small"></div>
+    </section>
+
+    <section class="card set-card">
+      <h2><i data-lucide="user-round"></i>내 파트 (이 기기)</h2>
+      <p class="muted">주석에 메모할 때 쓰는 이름이에요. <b>인도자</b>는 모두가 보는 기본 주석을 고치고, 다른 파트는 자기 이름의 주석에 따로 메모해요. 프레젠테이션에서는 기본 주석과 내 주석이 함께 보여요.</p>
+      <div class="part-now">${partLabel() ? `<span class="part-chip">${partIcon(partLabel())} ${esc(partLabel())}</span>` : '<span class="muted">아직 정하지 않았어요</span>'}</div>
+      <div class="btn-row"><button class="btn primary" id="partSet"><i data-lucide="user-round-pen"></i>${partLabel() ? '바꾸기' : '정하기'}</button></div>
     </section>
 
     <section class="card set-card">
@@ -106,6 +114,7 @@ export async function renderSettings() {
   };
   $('#gsSync').onclick = async () => { try { await sync(); toast('동기화 완료', 'ok'); } catch (e) { toast('동기화 오류: ' + e.message, 'error'); } renderSettings(); };
   $('#gsGuide').onclick = showGuide;
+  $('#partSet').onclick = async () => { if (await partDialog()) { toast('내 파트를 저장했어요', 'ok'); renderSettings(); } };
   // 페이지 터너 시험
   const kt = $('#keyTest'), kti = $('#keyTestInfo');
   kt.addEventListener('keydown', e => {

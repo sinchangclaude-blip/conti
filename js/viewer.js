@@ -4,6 +4,8 @@ import { $, $$, h, esc, icons, toast, keyName, canvasToBlob } from './util.js';
 import { getSong } from './store.js';
 import { pageObjects, loadPageImage, renderComposite } from './render.js';
 import { openListen, itemVideo } from './media.js';
+import { partLabel, isLeader, partIcon, getLayers, layerPicker } from './parts.js';
+import { listAnnos } from './store.js';
 
 export async function resolveItems(conti) {
   const out = [];
@@ -19,7 +21,7 @@ export const NEXT_KEYS = ['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter', '
 export const PREV_KEYS = ['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace', 'MediaTrackPrevious', 'p', 'P'];
 
 const PREF_KEY = 'presentPrefs';
-const loadPrefs = () => ({ fit: 'page', twoUp: false, anno: true, autoHide: true, ...(JSON.parse(localStorage.getItem(PREF_KEY) || '{}')) });
+const loadPrefs = () => ({ fit: 'page', twoUp: false, anno: true, mine: true, autoHide: true, ...(JSON.parse(localStorage.getItem(PREF_KEY) || '{}')) });
 
 export async function openViewer(conti, { onExport, start = 0 } = {}) {
   const items = await resolveItems(conti);
@@ -39,6 +41,7 @@ export async function openViewer(conti, { onExport, start = 0 } = {}) {
         <button class="v-btn v-fit" title="화면 맞춤 / 너비 맞춤"><i data-lucide="maximize-2"></i><span></span></button>
         <button class="v-btn v-two" title="두 쪽씩 보기(가로 화면)"><i data-lucide="book-open"></i><span>두 쪽</span></button>
         <button class="v-btn v-anno" title="주석 보기/숨기기"><i data-lucide="pen-line"></i><span>주석</span></button>
+        <button class="v-btn v-layers" title="겹쳐 볼 주석 레이어 고르기"><i data-lucide="layers"></i><span>레이어</span></button>
         <button class="v-btn v-list" title="곡 목록"><i data-lucide="list-music"></i><span>목록</span></button>
         <button class="v-btn v-listen" title="레퍼런스 듣기"><i data-lucide="headphones"></i></button>
         ${onExport ? '<button class="v-btn v-export" title="인쇄"><i data-lucide="printer"></i></button>' : ''}
@@ -64,14 +67,14 @@ export async function openViewer(conti, { onExport, start = 0 } = {}) {
   // ---- 그리기 ----
   async function render(k) {
     const pg = pages[k];
-    const key = k + ':' + prefs.anno + ':' + prefs.fit;
+    const key = k + ':' + prefs.anno + ':' + prefs.fit + ':' + myPart() + ':' + JSON.stringify(getLayers());
     if (cache.has(key)) return cache.get(key);
     const pr = (async () => {
       const { img: im } = await loadPageImage(pg.p);
       const w = pg.p.w || im.naturalWidth, hh = pg.p.h || im.naturalHeight;
       const target = Math.min(3000, Math.max(innerWidth, innerHeight) * (devicePixelRatio || 1) * (prefs.fit === 'width' ? 1.3 : 1));
       const scale = Math.min(1, target / Math.max(w, hh));
-      const objs = prefs.anno ? await pageObjects(pg.it.song, pg.it.annoId, pg.pi) : [];
+      const objs = prefs.anno ? await pageObjects(pg.it.song, pg.it.annoId, pg.pi, { part: myPart(), layers: getLayers() }) : [];
       const c = await renderComposite(im, objs, w, hh, scale);
       return URL.createObjectURL(await canvasToBlob(c, 'image/jpeg', 0.9));
     })();
@@ -79,6 +82,7 @@ export async function openViewer(conti, { onExport, start = 0 } = {}) {
     pr.catch(() => cache.delete(key));
     return pr;
   }
+  const myPart = () => (!isLeader() && partLabel()) || '';
   const twoUp = () => prefs.twoUp && innerWidth > innerHeight && prefs.fit === 'page';
   async function show(k, { fromEnd = false } = {}) {
     i = Math.max(0, Math.min(pages.length - 1, k));
@@ -155,10 +159,17 @@ export async function openViewer(conti, { onExport, start = 0 } = {}) {
     $('.v-fit span', el).textContent = prefs.fit === 'width' ? '너비 맞춤' : '화면 맞춤';
     $('.v-two', el).classList.toggle('on', prefs.twoUp);
     $('.v-anno', el).classList.toggle('on', prefs.anno);
+
   };
   $('.v-fit', el).onclick = () => { prefs.fit = prefs.fit === 'page' ? 'width' : 'page'; save(); paintBtns(); show(i); toast(prefs.fit === 'width' ? '너비 맞춤: 악보를 크게, 넘기면 아래로 먼저 내려가요' : '화면 맞춤: 한 장이 화면에 다 보여요'); };
   $('.v-two', el).onclick = () => { prefs.twoUp = !prefs.twoUp; if (prefs.twoUp) prefs.fit = 'page'; save(); paintBtns(); show(i); if (prefs.twoUp && innerWidth <= innerHeight) toast('기기를 가로로 돌리면 두 쪽씩 보여요'); };
   $('.v-anno', el).onclick = () => { prefs.anno = !prefs.anno; save(); paintBtns(); show(i); };
+  $('.v-layers', el).onclick = async e => {
+    const owners = new Set();
+    for (const it of items) (await listAnnos(it.song.id)).forEach(a => a.owner && owners.add(a.owner));
+    const pop = layerPicker(e.currentTarget, { owners: [...owners], current: myPart() ? myPart() + ' (내 주석)' : '', onChange: () => show(i) });
+    pop.classList.add('dark');
+  };
   $('.v-list', el).onclick = () => {
     const box = h(`<div class="v-songlist">${items.map((it, n) => `<button data-n="${n}" class="${pages[i].idx === n ? 'on' : ''}"><span class="v-num">${n + 1}</span><b>${esc(it.song.title)}</b><small>${esc(keyName(it.key || it.song.key, it.song.mode))}</small></button>`).join('')}</div>`);
     el.appendChild(box);
