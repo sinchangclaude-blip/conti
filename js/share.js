@@ -2,6 +2,7 @@
 import { $, $$, h, esc, icons, toast, keyName, tempoLabel, fmtDate, base64ToBlob, blobToImage, canvasToBlob } from './util.js';
 import { renderComposite } from './compose.js';
 import { createRefPanel, itemVideo } from './media.js';
+import './tooltip.js';
 
 const params = new URLSearchParams(location.hash.slice(1) || location.search.slice(1));
 const DEP = params.get('s'), CID = params.get('c'), TOK = params.get('t'), KIND = params.get('k') || '', AID = params.get('a') || '';

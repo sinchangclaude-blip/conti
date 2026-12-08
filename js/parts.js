@@ -12,6 +12,10 @@ export const setPart = p => p ? localStorage.setItem(KEY, JSON.stringify(p)) : l
 export const partLabel = (p = getPart()) => !p ? '' : [p.role, p.name].filter(Boolean).join(' · ');
 // 인도자(또는 아직 안 정함)는 '기본' 주석을 직접 고침
 export const isLeader = (p = getPart()) => !p || p.role === '인도자' || p.leader === true;
+// 악기별 기본 색(개인 메모를 구별하기 쉽게)
+export const PART_COLORS = { '인도자': '#e03131', '싱어': '#d6336c', '피아노': '#1c64f2', '신디': '#7048e8', '드럼': '#e8590c', '베이스': '#2b8a3e', '일렉': '#e0a100', '어쿠스틱': '#8c5a2b', '바이올린': '#ae3ec9', '관악': '#0c8599', '방송·음향': '#495057' };
+export const partColor = label => PART_COLORS[(label || '').split(' · ')[0]] || '#5f3dc4';
+export const colorDot = label => `<i class="pdot" style="--pc:${partColor(label)}"></i>`;
 export const partIcon = label => { const r = (label || '').split(' · ')[0]; const f = PARTS.find(x => x[0] === r); return f ? f[1] : '👤'; };
 
 // 대표(기본) 주석: 파트 주인이 없는 주석 중 곡의 대표로 지정된 것 → 없으면 첫 번째
@@ -84,7 +88,7 @@ export function layerPicker(anchor, { owners, onChange, dark = false }) {
     <label class="lp-row"><input type="radio" name="lvm" value="pick" ${L.mode === 'pick' ? 'checked' : ''}><span>☑ 선택한 주석</span></label>
     <div class="lp-pick" ${L.mode === 'pick' ? '' : 'hidden'}>
       <label class="lp-row sub"><input type="checkbox" data-l="__base" ${L.base ? 'checked' : ''}><span>🎤 기본 주석</span></label>
-      ${owners.map(o => `<label class="lp-row sub"><input type="checkbox" data-l="${esc(o)}" ${L.parts.includes(o) ? 'checked' : ''}><span>${partIcon(o)} ${esc(o)}</span></label>`).join('') || '<p class="muted small" style="margin:6px 10px">아직 악기별 주석이 없어요</p>'}
+      ${owners.map(o => `<label class="lp-row sub"><input type="checkbox" data-l="${esc(o)}" ${L.parts.includes(o) ? 'checked' : ''}><span>${colorDot(o)}${partIcon(o)} ${esc(o)}</span></label>`).join('') || '<p class="muted small" style="margin:6px 10px">아직 악기별 주석이 없어요</p>'}
     </div>
   </div>`);
   (document.fullscreenElement || document.body).appendChild(m); // 전체 화면일 때는 그 안에 띄워야 보임
@@ -105,27 +109,28 @@ export function layerPicker(anchor, { owners, onChange, dark = false }) {
 }
 
 // 저장할 때: 어느 악기(사람) 주석으로 저장할지 고르기
-export function chooseSaveTarget(existingOwners = []) {
+export function chooseSaveTarget(existingOwners = [], { preselect = '', title = '개인 메모 저장', intro = '', ok = '저장' } = {}) {
   return new Promise(res => {
-    const last = getPart() || {};
+    const pre = preselect ? { role: preselect.split(' · ')[0], name: preselect.split(' · ')[1] || '' } : null;
+    const last = pre || getPart() || {};
     const body = h(`<div class="part-dlg">
-      <p class="confirm-msg">이 개인 메모를 <b>어느 악기 주석</b>으로 저장할까요?<br><small>이미 있는 악기를 고르면 그 주석에 더해져요.</small></p>
-      <div class="part-grid">${PARTS.filter(([r]) => r !== '인도자').map(([r, ic]) => `<button type="button" class="part-btn ${last.role === r ? 'on' : ''}" data-r="${r}"><span>${ic}</span>${r}${existingOwners.some(o => o.split(' · ')[0] === r) ? '<i class="has">있음</i>' : ''}</button>`).join('')}
+      <p class="confirm-msg">${intro || '이 개인 메모를 <b>어느 악기 주석</b>으로 저장할까요?<br><small>이미 있는 악기를 고르면 그 주석에 더해져요.</small>'}</p>
+      <div class="part-grid">${PARTS.filter(([r]) => r !== '인도자').map(([r, ic]) => `<button type="button" class="part-btn ${last.role === r ? 'on' : ''}" data-r="${r}" style="--pc:${PART_COLORS[r] || '#5f3dc4'}"><span>${ic}</span>${r}${existingOwners.some(o => o.split(' · ')[0] === r) ? '<i class="has">있음</i>' : ''}</button>`).join('')}
         <button type="button" class="part-btn ${last.role === '' ? 'on' : ''}" data-r=""><span>👤</span>이름만</button></div>
       <label class="field full" style="margin-top:12px"><span>이름 (선택)</span><input class="input pname" value="${esc(last.name || '')}" placeholder="예) 김민수"></label>
       <p class="muted small preview"></p>
     </div>`);
     let role = last.role ?? '피아노';
     if (!PARTS.some(([r]) => r === role) && role !== '') role = '피아노';
-    const prev = () => { const l = partLabel({ role, name: $('.pname', body).value.trim() }); $('.preview', body).innerHTML = l ? `저장할 주석: <b>${partIcon(l)} ${esc(l)}</b>${existingOwners.includes(l) ? ' (기존 주석에 더하기)' : ' (새로 만들기)'}` : '악기나 이름을 골라 주세요'; };
+    const prev = () => { const l = partLabel({ role, name: $('.pname', body).value.trim() }); $('.preview', body).innerHTML = l ? `${colorDot(l)} 주석: <b>${partIcon(l)} ${esc(l)}</b>${existingOwners.includes(l) ? ' (기존 주석에 더하기)' : ' (새로 만들기)'}` : '악기나 이름을 골라 주세요'; };
     body.addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (!b) return; role = b.dataset.r; $$('.part-btn', body).forEach(x => x.classList.toggle('on', x === b)); prev(); });
     $('.pname', body).addEventListener('input', prev);
     $$('.part-btn', body).forEach(x => x.classList.toggle('on', x.dataset.r === role));
     prev();
     let result = null;
-    modal({ title: '개인 메모 저장', body, actions: [
+    modal({ title, body, actions: [
       { label: '취소', cls: 'ghost' },
-      { label: '저장', cls: 'primary', icon: 'check', onClick: () => {
+      { label: ok, cls: 'primary', icon: 'check', onClick: () => {
         const name = $('.pname', body).value.trim();
         const l = partLabel({ role, name });
         if (!l) { $('.preview', body).innerHTML = '<b style="color:var(--danger)">악기나 이름을 골라 주세요</b>'; return false; }

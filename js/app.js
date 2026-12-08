@@ -1,5 +1,6 @@
 // 앱 시작: 탭 이동, 동기화 표시, 각 화면 연결
 import { $, $$, h, icons, toast, modal, confirmDialog } from './util.js';
+import './tooltip.js';
 import { on, sync, cfg, state, pendingCount } from './store.js';
 import { createLibrary } from './library.js';
 import { openEditor } from './editor.js';

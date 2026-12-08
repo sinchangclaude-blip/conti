@@ -833,3 +833,13 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .viewer #modalRoot .modal-back { z-index: 200; }
 .viewer #toastRoot { z-index: 300; }
 .viewer .layer-pop, .viewer .chord-panel { z-index: 210; }
+/* ---------- 말풍선 설명 · 개인메모 버튼 · 악기 색 ---------- */
+.tip { position: fixed; z-index: 1000; max-width: 260px; background: #1d1b33; color: #fff; font-size: 12.5px; font-weight: 600; line-height: 1.45; padding: 7px 10px; border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,.25); pointer-events: none; opacity: 0; transform: translateY(2px); transition: opacity .12s, transform .12s; }
+.tip.show { opacity: 1; transform: none; }
+.memo-add { display: inline-flex; align-items: center; gap: 4px; border: 0; border-radius: 999px; padding: 7px 14px; min-height: 38px; font-weight: 800; font-size: 14px; color: #fff;
+  background: linear-gradient(135deg, #f08c00, #e8590c); box-shadow: 0 2px 8px rgba(232,89,12,.35); white-space: nowrap; }
+.memo-add:hover { filter: brightness(1.06); }
+.pdot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--pc); margin-right: 6px; vertical-align: middle; box-shadow: 0 0 0 2px #fff; }
+.part-btn { border-bottom: 4px solid var(--pc, var(--line2)); }
+.part-btn.on { border-color: var(--pc, var(--primary)); background: color-mix(in srgb, var(--pc, var(--primary)) 12%, var(--surface)); color: var(--text); }
+@media (max-width: 900px) { .memo-add { padding: 6px 10px; font-size: 13px; } }

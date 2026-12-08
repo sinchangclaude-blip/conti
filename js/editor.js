@@ -5,7 +5,7 @@ import { listAnnos, saveAnnoMeta, saveAnnoContent, getAnnoContent, deleteAnno, s
 import { loadPageImage } from './render.js';
 import { shareDialog } from './shareui.js';
 import { pretty, diatonic, openChordBuilder } from './chords.js';
-import { findBase, findOwn, partIcon, underLayers, layerPicker, getLayers, viewLabel, chooseSaveTarget } from './parts.js';
+import { findBase, findOwn, partIcon, underLayers, layerPicker, getLayers, viewLabel, chooseSaveTarget, partColor, colorDot } from './parts.js';
 
 const FONT_SIZES = [16, 22, 30, 40, 54, 72]; // 원본 사진 폭 1000 기준 글자 크기
 const STAMP_SETS = [
@@ -27,20 +27,20 @@ export function openEditor(song, { annoId } = {}) {
   return new Promise(async resolve => {
     const el = h(`<div class="editor">
       <header class="ed-top">
-        <button class="btn ghost back"><i data-lucide="arrow-left"></i><span>닫기</span></button>
+        <button class="btn ghost back" title="편집기 닫기 (고친 내용은 저장하고 닫아요)"><i data-lucide="arrow-left"></i><span>닫기</span></button>
         <div class="ed-title"><b>${esc(song.title)}</b><span class="badge key">${esc(keyName(song.key, song.mode))}</span></div>
         <div class="ed-pages"></div>
         <div class="ed-ver">
           <select class="ver-select" title="주석 버전"></select>
           <button class="icon-btn ver-menu" title="버전 관리"><i data-lucide="more-vertical"></i></button>
         </div>
-        <button class="btn primary-soft sm memo-add" title="누구나 개인 메모를 더해요. 저장할 때 악기(피아노·드럼 등)를 골라요"><i data-lucide="sticky-note"></i><span>개인메모 추가</span></button>
+        <button class="memo-add" title="개인메모: 악기(피아노·드럼 등)를 고르고 내 메모를 따로 써요. 기본 주석은 바뀌지 않아요">✏️ 개인메모</button>
         <button class="btn ghost sm songform-btn" title="송폼을 악보 위나 아래에 글자로 넣기"><i data-lucide="list-ordered"></i><span>송폼</span></button>
         <button class="btn ghost sm ui-mode" title="도구 막대 크기: 전체보기 → 부분보기 → 최소보기"><i data-lucide="panel-top"></i><span>전체보기</span></button>
         <button class="btn ghost sm toggle-vis" title="주석 보기/숨기기"><i data-lucide="eye"></i><span>주석 보기</span></button>
         <button class="btn ghost sm share-song" title="이 악보(주석 포함)를 링크로 공유"><i data-lucide="share-2"></i><span>공유</span></button>
         <span class="save-state"></span>
-        <button class="btn primary save"><i data-lucide="save"></i><span>저장</span></button>
+        <button class="btn primary save" title="지금 주석 저장 (Ctrl+S)"><i data-lucide="save"></i><span>저장</span></button>
       </header>
       <div class="ed-banner" hidden></div>
       <div class="ed-toolbar">
@@ -64,12 +64,12 @@ export function openEditor(song, { annoId } = {}) {
           <div class="chord-row diat"></div>
           <div class="chord-row recent"></div>
           <button class="btn ghost sm seven-toggle" title="3화음 / 7th 코드">7th</button>
-          <button class="btn primary-soft sm chord-more"><i data-lucide="music-2"></i>코드 만들기</button>
+          <button class="btn primary-soft sm chord-more" title="근음·종류(텐션·재즈 코드)·분수 코드를 골라 만들기, 직접 입력"><i data-lucide="music-2"></i>코드 만들기</button>
         </div>
         <div class="tool-group stamps" title="자주 쓰는 송폼 기호·글자를 바로 넣기">
           <span class="im-label">송폼 기호</span>
           <div class="stamp-recent"></div>
-          <button class="btn ghost sm stamp-more"><i data-lucide="sparkles"></i>기호 더보기</button>
+          <button class="btn ghost sm stamp-more" title="구간·반복 기호·자주 쓰는 말 모두 보기, 내 기호 추가"><i data-lucide="sparkles"></i>기호 더보기</button>
         </div>
         <div class="tool-group widths">
           <button class="wbtn" data-w="1" title="가늘게"><span style="height:2px"></span></button>
@@ -89,7 +89,7 @@ export function openEditor(song, { annoId } = {}) {
       <div class="tb-resizer" title="끌어서 도구 막대 너비 조절 (두 번 누르면 자동)"><span></span></div>
       <div class="ed-stage"><canvas></canvas>
         <div class="mini-bar">
-          <button data-mtool="pen" title="펜"><i data-lucide="pen-line"></i></button>
+          <button data-mtool="pen" title="펜으로 그리기"><i data-lucide="pen-line"></i></button>
           <button data-mtool="hl" title="형광펜"><i data-lucide="highlighter"></i></button>
           <button data-mtool="text" title="텍스트"><i data-lucide="type"></i></button>
           <button data-mtool="eraser" title="지우개"><i data-lucide="eraser"></i></button>
@@ -154,7 +154,7 @@ export function openEditor(song, { annoId } = {}) {
       Object.keys(content.pages).forEach(k => { if (!content.pages[k] || !content.pages[k].length) delete content.pages[k]; });
       if (anno._pending) {
         if (!Object.keys(content.pages).length) { dirty = false; return true; }
-        const label = await chooseSaveTarget([...new Set(annos.filter(a => a.owner).map(a => a.owner))]);
+        const label = await chooseSaveTarget([...new Set(annos.filter(a => a.owner).map(a => a.owner))], { preselect: anno.plannedOwner || '' });
         if (!label) return false;
         const ex = findOwn(annos, label);
         if (ex) {
@@ -263,7 +263,7 @@ export function openEditor(song, { annoId } = {}) {
     }
     function drawPages() {
       const n = song.pages.length;
-      $('.ed-pages', el).innerHTML = n > 1 ? song.pages.map((_, i) => `<button class="pg ${i === page ? 'on' : ''}" data-pg="${i}">${i + 1}쪽</button>`).join('') : '';
+      $('.ed-pages', el).innerHTML = n > 1 ? song.pages.map((_, i) => `<button class="pg ${i === page ? 'on' : ''}" data-pg="${i}" title="악보 ${i + 1}쪽 보기">${i + 1}쪽</button>`).join('') : '';
     }
     $('.ed-pages', el).onclick = e => { const b = e.target.closest('[data-pg]'); if (b && +b.dataset.pg !== page) loadPage(+b.dataset.pg); };
 
@@ -281,13 +281,13 @@ export function openEditor(song, { annoId } = {}) {
       el.classList.remove('view-only');
       const bn = $('.ed-banner', el);
       const nParts = annos.filter(a => a.owner).length;
-      const viewBtn = `<button class="btn ghost sm layers-btn"><i data-lucide="layers"></i>보기: ${viewLabel()}</button>`;
+      const viewBtn = `<button class="btn ghost sm layers-btn" title="보기 설정: 기본 주석만 / 모든 주석 / 선택한 주석"><i data-lucide="layers"></i>보기: ${viewLabel()}</button>`;
       if (anno._pending) {
         bn.hidden = false;
-        bn.innerHTML = `<span>✏️ <b>개인 메모</b>를 쓰는 중 · 저장할 때 악기(피아노·드럼 등)를 골라요${refContents.length ? ` · 다른 주석 ${refContents.length}개는 흐리게` : ''}</span>${viewBtn}<button class="btn text sm to-base">그만 쓰기</button>`;
+        bn.innerHTML = `<span>${colorDot(anno.plannedOwner)}✏️ <b>${esc(anno.plannedOwner || '')} 개인 메모</b>를 쓰는 중 · 저장할 때 확인해요${refContents.length ? ` · 다른 주석 ${refContents.length}개는 흐리게` : ''}</span>${viewBtn}<button class="btn text sm to-base">그만 쓰기</button>`;
       } else if (anno.owner) {
         bn.hidden = false;
-        bn.innerHTML = `<span>${partIcon(anno.owner)} <b>${esc(anno.name || anno.owner)}</b> 주석을 보고 고치는 중${refContents.length ? ` · 다른 주석 ${refContents.length}개는 흐리게` : ''}</span>${viewBtn}<button class="btn text sm to-base">기본 주석으로</button>`;
+        bn.innerHTML = `<span>${colorDot(anno.owner)}${partIcon(anno.owner)} <b>${esc(anno.name || anno.owner)}</b> 주석을 보고 고치는 중${refContents.length ? ` · 다른 주석 ${refContents.length}개는 흐리게` : ''}</span>${viewBtn}<button class="btn text sm to-base">기본 주석으로</button>`;
       } else {
         bn.hidden = !nParts && getLayers().mode === 'base';
         bn.innerHTML = `<span>🎤 <b>기본 주석</b> · 악기별 주석 ${nParts}개${refContents.length ? ` · ${refContents.length}개를 흐리게 겹쳐 보는 중` : ''}</span>${viewBtn}`;
@@ -297,6 +297,7 @@ export function openEditor(song, { annoId } = {}) {
     async function switchTo(next) {
       if (dirty) { const ok = await save(true); if (ok === false) return; }
       anno = next; content = anno.id ? await loadContent(anno) : { pages: {} };
+      if (anno.owner) applyColor(partColor(anno.owner));
       await loadRef();
       await loadPage(page < song.pages.length ? page : 0, false);
       drawVersions();
@@ -322,7 +323,13 @@ export function openEditor(song, { annoId } = {}) {
     $('.memo-add', el).onclick = async () => {
       if (anno._pending) return toast('지금 개인 메모를 쓰는 중이에요');
       if (dirty) { const ok = await save(true); if (ok === false) return; }
-      anno = { songId: song.id, name: '개인 메모', _pending: true };
+      const planned = await chooseSaveTarget([...new Set(annos.filter(a => a.owner).map(a => a.owner))], {
+        title: '개인메모 — 어느 악기인가요?', ok: '메모 시작',
+        intro: '악기를 고르면 그 악기 색으로 메모해요.<br><small>저장할 때 다시 확인하고 바꿀 수 있어요.</small>'
+      });
+      if (!planned) return;
+      anno = { songId: song.id, name: '개인 메모', _pending: true, plannedOwner: planned };
+      applyColor(partColor(planned));
       content = { pages: {} };
       await loadRef(); await loadPage(page, false); drawVersions();
       if (tool === 'hand' || tool === 'select') setTool('pen');
@@ -404,7 +411,8 @@ export function openEditor(song, { annoId } = {}) {
     function drawColors() {
       const list = (tool === 'hl' ? HL_COLORS : PEN_COLORS).slice();
       if (customColor && !list.includes(customColor)) list.push(customColor);
-      $('.colors', el).innerHTML = list.map(c => `<button class="swatch ${c === curColor() ? 'on' : ''}" data-c="${c}" style="--c:${c}" title="${c}"></button>`).join('') +
+      const CN = { '#111111': '검정', '#e03131': '빨강', '#1c64f2': '파랑', '#2b8a3e': '초록', '#f08c00': '주황', '#7048e8': '보라', '#ffd43b': '노랑 형광', '#8ce99a': '초록 형광', '#faa2c1': '분홍 형광', '#74c0fc': '하늘 형광' };
+      $('.colors', el).innerHTML = list.map(c => `<button class="swatch ${c === curColor() ? 'on' : ''}" data-c="${c}" style="--c:${c}" title="${CN[c] || '내가 고른 색'}"></button>`).join('') +
         `<button class="icon-btn picker-btn" title="스포이드: 악보에서 색 가져오기"><i data-lucide="pipette"></i></button>` +
         `<label class="custom-pick" title="색 직접 고르기"><input type="color" value="${curColor().length === 7 ? curColor() : '#e03131'}"><i data-lucide="palette"></i></label>`;
       icons();
