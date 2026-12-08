@@ -819,3 +819,12 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
   .editor .stamp, .editor .chordb { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; padding: 4px 4px; min-height: 32px; }
   .editor .chord-row { grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); }
 }
+/* 프레젠테이션 송폼 띠 */
+.present .v-page { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; max-width: 100%; min-width: 0; }
+.present .v-page.sf-bottom { flex-direction: column-reverse; }
+.present .v-page img { min-height: 0; }
+.present.two-up .v-page { max-width: calc(50% - 3px); }
+.present.two-up .v-page img { max-width: 100%; }
+.present .v-sf { flex: none; width: 100%; background: #fff; color: #3b3790; font-weight: 900; text-align: center; padding: .35em .6em; font-size: clamp(15px, 2.6vh, 30px); letter-spacing: -0.01em; border-bottom: 2px solid #e6e4f0; line-height: 1.3; }
+.present .v-page.sf-bottom .v-sf { border-bottom: 0; border-top: 2px solid #e6e4f0; }
+.present.fit-width .v-page { height: auto; width: 100%; }

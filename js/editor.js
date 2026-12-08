@@ -729,7 +729,7 @@ export function openEditor(song, { annoId } = {}) {
         canvas.requestRenderAll();
         if ($('.sf-save', body).checked) {
           const s2 = await getSong(song.id);
-          if (s2 && s2.songForm !== text) { s2.songForm = text; await saveSong(s2); song.songForm = text; }
+          if (s2 && (s2.songForm !== text || s2.songFormPos !== pos)) { s2.songForm = text; s2.songFormPos = pos; await saveSong(s2); song.songForm = text; song.songFormPos = pos; }
         }
         toast('송폼을 넣었어요. 저장을 눌러 주세요', 'ok');
       } });
