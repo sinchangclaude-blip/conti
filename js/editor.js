@@ -32,12 +32,13 @@ export function openEditor(song, { annoId } = {}) {
     const el = h(`<div class="editor">
       <header class="ed-top">
         <button class="btn ghost back" title="편집기 닫기 (고친 내용은 저장하고 닫아요)"><i data-lucide="arrow-left"></i><span>닫기</span></button>
-        <div class="ed-title"><b>${esc(song.title)}</b><span class="badge key">${esc(keyName(song.key, song.mode))}</span></div>
+        <button class="ed-title" title="곡 정보 수정: 제목·키·유튜브 링크·송폼·가사 등"><b>${esc(song.title)}</b><span class="badge key">${esc(keyName(song.key, song.mode))}</span><i data-lucide="pencil" class="ed-title-pen"></i></button>
         <div class="ed-pages"></div>
         <div class="ed-ver">
           <select class="ver-select" title="주석 버전"></select>
           <button class="icon-btn ver-menu" title="버전 관리"><i data-lucide="more-vertical"></i></button>
         </div>
+        <button class="btn ghost sm song-info" title="곡 정보 수정: 제목·키·유튜브 링크·송폼·가사·폴더"><i data-lucide="info"></i><span>곡 정보</span></button>
         <button class="memo-add" title="개인메모: 악기(피아노·드럼 등)를 고르고 내 메모를 따로 써요. 기본 주석은 바뀌지 않아요">✏️ 개인메모</button>
         <button class="btn ghost sm songform-btn" title="송폼을 악보 위나 아래에 글자로 넣기"><i data-lucide="list-ordered"></i><span>송폼</span></button>
         <button class="btn ghost sm ui-mode" title="도구 막대 크기: 전체보기 → 부분보기 → 최소보기"><i data-lucide="panel-top"></i><span>전체보기</span></button>
@@ -80,6 +81,10 @@ export function openEditor(song, { annoId } = {}) {
           <button class="wbtn" data-w="1" title="가늘게"><span style="height:2px"></span></button>
           <button class="wbtn" data-w="2" title="보통"><span style="height:4px"></span></button>
           <button class="wbtn" data-w="4" title="굵게"><span style="height:7px"></span></button>
+        </div>
+        <div class="tool-group staffs" title="5선지 넣기">
+          <button class="staff-btn" data-staff="1" title="5선지 1마디 넣기 — 넣은 뒤 옮기거나 크기를 바꾸고, 펜으로 음표를 그려요"><svg viewBox="0 0 30 20" aria-hidden="true"><g stroke="currentColor" stroke-width="1.3"><path d="M3 3h24M3 6.5h24M3 10h24M3 13.5h24M3 17h24"/><path d="M3 3v14M27 3v14" stroke-width="1.6"/></g></svg><span>1마디</span></button>
+          <button class="staff-btn" data-staff="4" title="5선지 4마디 넣기 — 넣은 뒤 옮기거나 크기를 바꾸고, 펜으로 음표를 그려요"><svg viewBox="0 0 30 20" aria-hidden="true"><g stroke="currentColor" stroke-width="1.3"><path d="M1 3h28M1 6.5h28M1 10h28M1 13.5h28M1 17h28"/><path d="M1 3v14M8 3v14M15 3v14M22 3v14M29 3v14" stroke-width="1.3"/></g></svg><span>4마디</span></button>
         </div>
         <div class="tool-group actions">
           <button class="icon-btn undo" title="실행 취소 (Ctrl+Z)"><i data-lucide="undo-2"></i></button>
@@ -153,7 +158,7 @@ export function openEditor(song, { annoId } = {}) {
     // ---- 저장 ----
     const setState = t => $('.save-state', el).textContent = t;
     const markDirty = () => { dirty = true; setState('저장 안 됨'); };
-    const snapshot = () => canvas.getObjects().filter(o => !o._temp && !o._ref).map(o => o.toObject(['hl', 'sf', 'sfPos', 'fillMode']));
+    const snapshot = () => canvas.getObjects().filter(o => !o._temp && !o._ref).map(o => o.toObject(['hl', 'sf', 'sfPos', 'fillMode', 'staff']));
     async function save(silent) {
       if (viewOnlyFor(anno)) { dirty = false; return; }
       if (loadFailed) { if (!silent) toast('주석을 불러오지 못한 상태라 저장하지 않았어요. 인터넷 연결 후 다시 열어 주세요', 'error'); dirty = false; return; }
@@ -220,7 +225,7 @@ export function openEditor(song, { annoId } = {}) {
       el.classList.toggle('shape-selected', canvas.getActiveObjects().some(isShape));
     }
     function prepObj(o) {
-      o.perPixelTargetFind = o.type !== 'i-text' && o.type !== 'textbox';
+      o.perPixelTargetFind = o.type !== 'i-text' && o.type !== 'textbox' && !o.staff;
       o.visible = visible;
       o.set({ borderColor: '#4263eb', cornerColor: '#4263eb', cornerStyle: 'circle', transparentCorners: false, cornerSize: 14 });
       applyToolToObj(o);
@@ -752,6 +757,41 @@ export function openEditor(song, { annoId } = {}) {
       setTimeout(() => ta.focus(), 50);
     };
     $(`[data-w="${wLevel}"]`, el).classList.add('on');
+
+    // ---- 5선지 넣기(1마디 / 4마디) ----
+    function insertStaff(bars) {
+      if (!visible) { toast('주석이 숨겨져 있어요. 눈 버튼을 눌러 다시 보이게 하세요'); return; }
+      const gap = unit() * 15;                         // 줄 간격(악보 오선 크기와 비슷하게)
+      const W = bars === 1 ? unit() * 260 : unit() * 820;
+      const sw = Math.max(1, unit() * 1.1 * wLevel);
+      const st = { stroke: color, strokeWidth: sw, strokeLineCap: 'butt', selectable: false };
+      const parts = [];
+      for (let i = 0; i < 5; i++) parts.push(new fabric.Line([0, i * gap, W, i * gap], st));
+      for (let b = 0; b <= bars; b++) { const x = (W / bars) * b; parts.push(new fabric.Line([x, 0, x, gap * 4], { ...st, strokeWidth: sw * (b === bars ? 1.8 : 1.2) })); }
+      const inv = fabric.util.invertTransform(canvas.viewportTransform);
+      const c = fabric.util.transformPoint(new fabric.Point(canvas.getWidth() / 2, canvas.getHeight() / 2), inv);
+      const g = new fabric.Group(parts, { left: c.x, top: c.y, originX: 'center', originY: 'center', staff: bars, objectCaching: false });
+      prepObj(g); canvas.add(g);
+      setTool('select'); canvas.setActiveObject(g); canvas.requestRenderAll();
+      toast(`5선지 ${bars}마디를 넣었어요. 끌어서 옮기고 모서리로 크기를 바꾼 뒤, 펜으로 음표를 그려 보세요`);
+    }
+    $$('.staff-btn', el).forEach(b => b.onclick = () => insertStaff(+b.dataset.staff));
+
+    // ---- 곡 정보 수정(제목·키·유튜브·송폼·가사…) ----
+    const openSongInfo = async () => {
+      const { editSongInfo } = await import('./library.js');
+      const cur = (await getSong(song.id)) || song;
+      const r = await editSongInfo(cur, { lockPages: true });
+      if (r !== 'saved') return;
+      const fresh = await getSong(song.id); if (fresh) Object.assign(song, fresh);
+      $('.ed-title b', el).textContent = song.title;
+      $('.ed-title .badge', el).textContent = keyName(song.key, song.mode);
+      const oldYt = $('.ed-top .yt-btn', el);
+      if (oldYt) { const nb = h(ytButton(song, { cls: 'ed-yt' })); oldYt.replaceWith(nb); }
+      toast('곡 정보를 바꿨어요', 'ok');
+    };
+    $('.song-info', el).onclick = openSongInfo;
+    $('.ed-title', el).onclick = openSongInfo;
 
     canvas.on('path:created', e => {
       const p = e.path;

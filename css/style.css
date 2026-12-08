@@ -610,6 +610,7 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
   .editor .ed-toolbar .fill-group { order: 4; }
   .editor .ed-toolbar .text-size { order: 5; }
   .editor .ed-toolbar .widths { order: 6; }
+  .editor .ed-toolbar .staffs { order: 6; justify-content: center; gap: 6px; }
   .editor .ed-toolbar .input-mode { order: 7; }
   .editor .actions { grid-template-columns: repeat(3, 1fr); }
 }
@@ -939,3 +940,15 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .yt-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 12px; overflow: hidden; }
 .yt-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .yt-foot { margin-top: 10px; gap: 10px; flex-wrap: wrap; }
+/* ---------- 편집기: 곡 정보·5선지 ---------- */
+.ed-top .ed-title { display: flex; align-items: center; gap: 6px; min-width: 0; border: 0; background: none; padding: 4px 8px; border-radius: 10px; cursor: pointer; color: inherit; font: inherit; }
+.ed-top .ed-title:hover { background: var(--surface2); }
+.ed-top .ed-title b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ed-top .ed-title .ed-title-pen { width: 15px; height: 15px; color: var(--muted); flex: none; }
+.staff-btn { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 46px; height: 40px; padding: 2px 4px; border: 1px solid var(--line2); background: var(--surface); border-radius: 10px; color: var(--text); cursor: pointer; font-size: 10.5px; font-weight: 700; line-height: 1; }
+.staff-btn svg { width: 30px; height: 18px; }
+.staff-btn:hover { border-color: var(--primary); color: var(--primary); }
+.editor[data-ui=min] .staff-btn span { display: none; }
+.ed-top .ed-title { flex: 0 1 auto; }
+.ed-top .ed-title b { min-width: 5em; }
+@media (max-width: 1400px) { .ed-top .song-info span { display: none; } .ed-top .song-info { padding: 0 9px; } }

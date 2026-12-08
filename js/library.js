@@ -493,13 +493,13 @@ async function handleUpload(files) {
   }
 }
 
-export async function editSongInfo(song) {
+export async function editSongInfo(song, { lockPages = false } = {}) {
   const copy = JSON.parse(JSON.stringify(song));
-  return songForm(copy, { isNew: false });
+  return songForm(copy, { isNew: false, lockPages });
 }
 
 /* ---------- 곡 정보 입력 ---------- */
-async function songForm(song, { isNew, step }) {
+async function songForm(song, { isNew, step, lockPages = false }) {
   const origPages = (song.pages || []).map(p => p.id);
   const allSongs0 = await listSongs();
   const allThemes = await allThemesOf(allSongs0);
@@ -633,6 +633,7 @@ async function songForm(song, { isNew, step }) {
 
   // 페이지 관리
   const pagesEl = $('.sf-pages', body);
+  if (lockPages) pagesEl.hidden = true;
   const pageUrls = new Map();
   async function drawPages() {
     pagesEl.innerHTML = song.pages.map((p, i) => `<div class="sf-page" data-i="${i}"><img alt=""><span class="pn">${i + 1}</span>
@@ -661,7 +662,7 @@ async function songForm(song, { isNew, step }) {
 
   return new Promise(res => {
     const actions = [];
-    if (!isNew) actions.push({ label: '곡 삭제', cls: 'danger ghost left', icon: 'trash-2', onClick: async () => {
+    if (!isNew && !lockPages) actions.push({ label: '곡 삭제', cls: 'danger ghost left', icon: 'trash-2', onClick: async () => {
       if (!(await confirmDialog(`"${song.title}" 악보를 삭제할까요?\n주석도 함께 지워지고 되돌릴 수 없어요.`, { ok: '삭제', danger: true }))) return false;
       await deleteSong(song); toast('삭제했어요'); res('deleted');
     } });
