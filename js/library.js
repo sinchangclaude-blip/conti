@@ -18,13 +18,28 @@ export async function thumbUrl(song) {
     return u;
   } catch { return ''; }
 }
+// 썸네일은 화면에 보일 때만 불러옴(곡이 수천 곡이어도 가볍게)
+let thumbIO = null;
+const thumbSongs = new WeakMap();
+async function loadThumb(img) {
+  const s = thumbSongs.get(img); if (!s) return;
+  const u = await thumbUrl(s);
+  if (u) { img.src = u; img.classList.add('loaded'); }
+}
 export function fillThumbs(root, songsById) {
-  $$('img[data-thumb]', root).forEach(async img => {
+  if (!thumbIO && 'IntersectionObserver' in window) thumbIO = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { thumbIO.unobserve(e.target); loadThumb(e.target); } }), { rootMargin: '400px' });
+  $$('img[data-thumb]', root).forEach(img => {
     const s = songsById.get(img.dataset.thumb);
-    if (!s) return;
-    const u = await thumbUrl(s);
-    if (u) { img.src = u; img.classList.add('loaded'); }
+    if (!s || img.dataset.thumbOn) return;
+    img.dataset.thumbOn = '1'; thumbSongs.set(img, s);
+    if (thumbIO) thumbIO.observe(img); else loadThumb(img);
   });
+}
+// 긴 목록은 나눠서 보여 줌
+export const PAGE_SIZE = 150;
+export function cardsPaged(arr, f, opts, limit) {
+  const shown = arr.slice(0, limit);
+  return shown.map(s => songCard(s, f, opts)).join('') + (arr.length > limit ? `<button class="btn ghost more-cards" type="button">${arr.length - limit}곡 더 보기</button>` : '');
 }
 
 /* ---------- 필터 ---------- */
@@ -184,7 +199,31 @@ export function allFoldersOf(songs) {
   return [FAV, ...[...set].sort((a, b) => a.localeCompare(b, 'ko'))];
 }
 
+// 보기 방식: 목록(제목·키·첫 가사) / 사진
+export const libView = () => localStorage.getItem('libView') || 'list';
+export const setLibView = v => localStorage.setItem('libView', v);
+export const viewToggle = () => `<div class="seg view-toggle" role="group" aria-label="보기 방식"><button type="button" data-view="list" class="${libView() === 'list' ? 'on' : ''}" title="목록으로 보기"><i data-lucide="list"></i>목록</button><button type="button" data-view="grid" class="${libView() === 'grid' ? 'on' : ''}" title="악보 사진으로 보기"><i data-lucide="layout-grid"></i>사진</button></div>`;
+export const gridClass = () => 'song-grid' + (libView() === 'list' ? ' as-list' : '');
+const firstLine = t => (String(t || '').split('\n').map(l => l.trim()).find(l => l.length >= 2) || '');
+function songRow(s, f, { pick, inConti }) {
+  let snip = f && f.q && f.scope !== 'title' ? (lyricSnippet(s.lyrics, f.q) || f.q.trim().split(/\s+/).map(t => keyToken(t) || /^\d/.test(t) ? '' : lyricSnippet(s.lyrics, t)).find(Boolean) || '') : '';
+  const lyric = snip || esc(firstLine(s.lyrics).slice(0, 60));
+  const fav = (s.folders || []).includes(FAV);
+  const meta = [s.bpm ? s.bpm + ' BPM' : '', s.tempo ? tempoLabel(s.tempo) : '', (s.pages || []).length > 1 ? s.pages.length + '장' : ''].filter(Boolean).join(' · ');
+  return `<div class="song-card row" data-id="${esc(s.id)}" title="눌러서 악보 보기">
+    ${pick ? `<span class="fav-mark">${fav ? '★' : ''}</span>` : `<button class="star ${fav ? 'on' : ''}" title="즐겨찾기(★)">★</button>`}
+    <span class="badge key r-key">${esc(s.key ? keyName(s.key, s.mode) : '—')}</span>
+    <div class="r-main">
+      <div class="r-title"><b>${esc(s.title)}</b>${s.artist ? `<small> · ${esc(s.artist)}</small>` : ''}${parseYouTube(s.youtube) ? ' <span class="yt-dot" title="레퍼런스 영상 있음">▶</span>' : ''}${inConti ? ' <span class="in-conti">콘티에 있음</span>' : ''}</div>
+      <div class="r-lyric">${lyric ? '♪ ' + lyric : '<span class="muted">가사 없음</span>'}</div>
+    </div>
+    ${meta ? `<span class="r-meta">${esc(meta)}</span>` : ''}
+    ${pick ? `<button class="btn primary sm pick-btn"><i data-lucide="plus"></i>추가</button>` : `<button class="icon-btn more" aria-label="곡 정보 수정" title="곡 정보 수정"><i data-lucide="pencil"></i></button>`}
+  </div>`;
+}
+
 export function songCard(s, f, { pick = false, inConti = false } = {}) {
+  if (libView() === 'list') return songRow(s, f, { pick, inConti });
   const snip = f && f.q && f.scope !== 'title' ? (lyricSnippet(s.lyrics, f.q) || f.q.trim().split(/\s+/).map(t => keyToken(t) || /^\d/.test(t) ? '' : lyricSnippet(s.lyrics, t)).find(Boolean) || '') : '';
   return `<div class="song-card" data-id="${esc(s.id)}">
     <div class="thumb"><img data-thumb="${esc(s.id)}" alt="">${pick ? ((s.folders || []).includes(FAV) ? '<span class="fav-mark">★</span>' : '') : `<button class="star ${(s.folders || []).includes(FAV) ? 'on' : ''}" title="즐겨찾기(★)">★</button>`}<span class="pages">${(s.pages || []).length > 1 ? (s.pages.length + '장') : ''}</span>${parseYouTube(s.youtube) ? '<span class="yt-mark" title="레퍼런스 영상 있음">▶</span>' : ''}</div>
@@ -240,8 +279,12 @@ export function createLibrary({ onOpen }) {
     filterWrap.firstChild.setFolders(songs);
     draw();
   }
+  let shownLimit = {}, lastKey = '';
   function draw() {
     const list = applyFilter(songs, f);
+    const key = JSON.stringify([f.q, f.scope, f.folder, f.group, f.sort, [...f.keys], f.mode, [...f.tempos], [...f.themes]]);
+    if (key !== lastKey) { shownLimit = {}; lastKey = key; }
+    drawGroups = groupSongs(list, f.group);
     if (!songs.length) {
       listEl.innerHTML = `<div class="empty"><i data-lucide="music-4"></i><h3>아직 악보가 없어요</h3><p>위의 <b>악보 올리기</b>를 눌러 첫 악보를 등록해 보세요.<br>JPG, PNG, HEIC(아이폰), WEBP 등 사진 파일을 쓸 수 있어요.</p></div>`;
       icons(); return;
@@ -261,13 +304,25 @@ export function createLibrary({ onOpen }) {
     const recents = filtering || songs.length < 3 ? '' :
       strip('최근에 사용한 곡', 'history', recentUse, s => md(s.lastUsedAt) + ' 사용') +
       strip('최근에 추가한 곡', 'sparkles', recentAdd, s => s.createdAt ? md(s.createdAt) + ' 추가' : '');
-    listEl.innerHTML = recents + (recents ? '<h3 class="recent-head all-head"><i data-lucide="library"></i>전체 악보</h3>' : '') + `<div class="result-count">${list.length}곡${list.length !== songs.length ? ` / 전체 ${songs.length}곡` : ''}</div>` +
-      (list.length ? groups.map(([g, arr]) => `${g ? `<h3 class="group-head">${esc(g)} <small>${arr.length}곡</small></h3>` : ''}<div class="song-grid">${arr.map(s => songCard(s, f)).join('')}</div>`).join('')
+    listEl.innerHTML = recents + (recents ? '<h3 class="recent-head all-head"><i data-lucide="library"></i>전체 악보</h3>' : '') + `<div class="result-bar"><div class="result-count">${list.length}곡${list.length !== songs.length ? ` / 전체 ${songs.length}곡` : ''}</div>${viewToggle()}</div>` +
+      (list.length ? groups.map(([g, arr], gi) => `${g ? `<h3 class="group-head">${esc(g)} <small>${arr.length}곡</small></h3>` : ''}<div class="${gridClass()}" data-g="${gi}">${cardsPaged(arr, f, {}, shownLimit[gi] || PAGE_SIZE)}</div>`).join('')
         : `<div class="empty small"><p>조건에 맞는 곡이 없어요. 검색어나 필터를 바꿔 보세요.</p></div>`);
     icons();
     fillThumbs(listEl, new Map(songs.map(s => [s.id, s])));
   }
+  let drawGroups = [];
   listEl.addEventListener('click', async e => {
+    const vt = e.target.closest('[data-view]');
+    if (vt) { setLibView(vt.dataset.view); shownLimit = {}; draw(); return; }
+    const more = e.target.closest('.more-cards');
+    if (more) {
+      const grid = more.closest('.song-grid'), gi = +grid.dataset.g;
+      shownLimit[gi] = (shownLimit[gi] || PAGE_SIZE) + PAGE_SIZE * 3;
+      const arr = drawGroups[gi][1];
+      grid.innerHTML = cardsPaged(arr, f, {}, shownLimit[gi]); icons();
+      fillThumbs(grid, new Map(songs.map(s => [s.id, s])));
+      return;
+    }
     const card = e.target.closest('.song-card'); if (!card) return;
     const s = songs.find(x => x.id === card.dataset.id); if (!s) return;
     if (e.target.closest('.star')) {

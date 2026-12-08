@@ -157,8 +157,9 @@ let tKor = null, tEng = null;
 async function tesseract() { await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js'); return window.Tesseract; }
 
 // 악보 분석: { r: 채울 값, via, titleCands, keyFrom, note }
-export async function analyzeScore(blob, onStep = () => {}) {
+export async function analyzeScore(blob, onStep = () => {}, { serverOnly = false } = {}) {
   let note = '';
+  if (serverOnly && !cfg.connected) { const e = new Error('구글 시트에 연결해야 해요'); e.code = 'NO_SERVER'; throw e; }
   if (cfg.connected) {
     try {
       onStep('악보 읽는 중… (구글)');
@@ -175,6 +176,7 @@ export async function analyzeScore(blob, onStep = () => {}) {
         return { r, via: 'google', titleCands, keyFrom: kf };
       }
     } catch (e) {
+      if (serverOnly) { if (/429|RESOURCE_EXHAUSTED|quota|Quota|한도|too many/i.test(e.message)) e.code = 'QUOTA'; else if (/NO_DRIVE_API|unknown|action/i.test(e.message + (e.code || ''))) e.code = 'NO_SERVER'; throw e; }
       note = /NO_DRIVE_API|Drive API/.test(e.message + (e.code || '')) ? '설정에서 구글 인식(Drive API)을 켜면 훨씬 정확해요'
         : /unknown|알 수 없는|action/i.test(e.message) ? 'Apps Script 코드를 새 버전으로 바꾸면 구글 인식을 쓸 수 있어요'
         : '구글 인식 실패(' + e.message.slice(0, 40) + ') — 기기에서 읽어요';
