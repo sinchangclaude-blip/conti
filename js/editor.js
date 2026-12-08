@@ -1,5 +1,6 @@
 // 주석 편집기: 원본 악보 위 투명 레이어에 필기·형광펜·텍스트·도형 (Fabric.js)
 // 좌표는 '원본 사진 픽셀' 기준으로 저장 → 어떤 화면·인쇄 크기에서도 위치가 정확히 맞음
+import { ytButton } from './media.js';
 import { $, $$, h, esc, icons, toast, modal, confirmDialog, promptDialog, keyName, isEraseButton } from './util.js';
 import { listAnnos, saveAnnoMeta, saveAnnoContent, getAnnoContent, deleteAnno, saveSong, getSong, pageAnno } from './store.js';
 import { loadPageImage } from './render.js';
@@ -42,6 +43,7 @@ export function openEditor(song, { annoId } = {}) {
         <button class="btn ghost sm ui-mode" title="도구 막대 크기: 전체보기 → 부분보기 → 최소보기"><i data-lucide="panel-top"></i><span>전체보기</span></button>
         <button class="btn ghost sm toggle-vis" title="주석 보기/숨기기"><i data-lucide="eye"></i><span>주석 보기</span></button>
         <button class="btn ghost sm share-song" title="이 악보(주석 포함)를 링크로 공유"><i data-lucide="share-2"></i><span>공유</span></button>
+        ${ytButton(song, { cls: 'ed-yt' })}
         <span class="save-state"></span>
         <button class="btn primary save" title="지금 주석 저장 (Ctrl+S)"><i data-lucide="save"></i><span>저장</span></button>
       </header>

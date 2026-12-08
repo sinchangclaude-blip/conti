@@ -2,6 +2,7 @@
 import { $, $$, h, esc, icons, toast, modal, confirmDialog, promptDialog, parseYouTube, KEYS, KEY_LABEL, keyName, TEMPOS, tempoLabel, tempoFromBpm, THEMES, textMatch, lyricSnippet, normalizeImage, makeThumb, uid, loadScript, blobToImage } from './util.js';
 import { listSongs, saveSong, deleteSong, getFile, addFile, trashFiles } from './store.js';
 import { shareDialog } from './shareui.js';
+import { ytButton } from './media.js';
 import { analyzeScore, findYouTube, ytSearchUrl, cleanVideoTitle } from './autofill.js';
 
 /* ---------- 썸네일 ---------- */
@@ -62,7 +63,7 @@ function keyToken(t) {
 const TEMPO_WORDS = { slow: ['느림', '느린', '느리게', '슬로우', 'slow', '발라드'], mid: ['보통', '중간', '미디엄', 'mid', 'medium'], fast: ['빠름', '빠른', '빠르게', '패스트', 'fast', '신나는'] };
 const MODE_WORDS = { minor: ['단조', '마이너', 'minor'], major: ['장조', '메이저', 'major'] };
 function songText(s) {
-  return [s.title, s.artist, s.lyrics, s.songForm, (s.themes || []).join(' '), (s.folders || []).join(' '), keyName(s.key, s.mode), s.bpm ? s.bpm + 'bpm' : '', tempoLabel(s.tempo)].filter(Boolean).join('\n');
+  return [s.title, s.artist, s.lyrics, s.songForm, (s.themes || []).join(' '), (s.folders || []).join(' '), keyName(s.key, s.mode), s.bpm ? s.bpm + 'bpm' : '', tempoLabel(s.tempo)].filter(Boolean).join(' ¦ ');
 }
 function tokenMatch(s, t) {
   const low = t.toLowerCase();
@@ -234,19 +235,20 @@ function songRow(s, f, { pick, inConti }) {
   return `<div class="song-card row" data-id="${esc(s.id)}" title="눌러서 악보 보기">
     ${pick ? `<span class="fav-mark c-star">${fav ? '★' : ''}</span>` : `<button class="star c-star ${fav ? 'on' : ''}" title="즐겨찾기(★)">★</button>`}
     <span class="c-key"><span class="badge key ${keyHit ? 'hit' : ''}">${esc(s.key ? keyName(s.key, s.mode) : '—')}</span></span>
-    <div class="c-title"><b>${markTitle(s.title, f)}</b>${s.artist ? `<small>${esc(s.artist)}</small>` : ''}${parseYouTube(s.youtube) ? '<span class="yt-dot" title="레퍼런스 영상 있음">▶</span>' : ''}${inConti ? '<span class="in-conti">콘티에 있음</span>' : ''}</div>
+    <div class="c-title"><span class="t1"><b>${markTitle(s.title, f)}</b>${inConti ? '<span class="in-conti">콘티에 있음</span>' : ''}</span>${s.artist ? `<small>${esc(s.artist)}</small>` : ''}</div>
     <div class="c-lyric">${lyric ? lyric : '<span class="muted">가사 없음</span>'}</div>
     <span class="c-meta">${esc(meta)}</span>
+    <span class="c-yt">${ytButton(s)}</span>
     <span class="c-act">${pick ? `<button class="btn primary sm pick-btn"><i data-lucide="plus"></i>추가</button>` : `<button class="icon-btn more" aria-label="곡 정보 수정" title="곡 정보 수정"><i data-lucide="pencil"></i></button>`}</span>
   </div>`;
 }
-export const listHead = () => libView() === 'list' ? `<div class="list-head"><span class="c-star"></span><span class="c-key">코드</span><span class="c-title">제목</span><span class="c-lyric">가사</span><span class="c-meta">빠르기</span><span class="c-act"></span></div>` : '';
+export const listHead = () => libView() === 'list' ? `<div class="list-head"><span class="c-star"></span><span class="c-key">코드</span><span class="c-title">제목</span><span class="c-lyric">가사</span><span class="c-meta">빠르기</span><span class="c-yt">영상</span><span class="c-act"></span></div>` : '';
 
 export function songCard(s, f, { pick = false, inConti = false } = {}) {
   if (libView() === 'list') return songRow(s, f, { pick, inConti });
   const snip = f && f.q && f.scope !== 'title' ? (lyricSnippet(s.lyrics, f.q) || f.q.trim().split(/\s+/).map(t => keyToken(t) || /^\d/.test(t) ? '' : lyricSnippet(s.lyrics, t)).find(Boolean) || '') : '';
   return `<div class="song-card" data-id="${esc(s.id)}">
-    <div class="thumb"><img data-thumb="${esc(s.id)}" alt="">${pick ? ((s.folders || []).includes(FAV) ? '<span class="fav-mark">★</span>' : '') : `<button class="star ${(s.folders || []).includes(FAV) ? 'on' : ''}" title="즐겨찾기(★)">★</button>`}<span class="pages">${(s.pages || []).length > 1 ? (s.pages.length + '장') : ''}</span>${parseYouTube(s.youtube) ? '<span class="yt-mark" title="레퍼런스 영상 있음">▶</span>' : ''}</div>
+    <div class="thumb"><img data-thumb="${esc(s.id)}" alt="">${pick ? ((s.folders || []).includes(FAV) ? '<span class="fav-mark">★</span>' : '') : `<button class="star ${(s.folders || []).includes(FAV) ? 'on' : ''}" title="즐겨찾기(★)">★</button>`}<span class="pages">${(s.pages || []).length > 1 ? (s.pages.length + '장') : ''}</span>${parseYouTube(s.youtube) ? ytButton(s, { cls: 'on-thumb' }) : ''}</div>
     <div class="info">
       <div class="title">${esc(s.title)}</div>
       <div class="artist">${esc(s.artist || '')}</div>

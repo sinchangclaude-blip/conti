@@ -19,7 +19,7 @@ function show(el, text) {
 }
 document.addEventListener('pointerover', e => {
   if (e.pointerType === 'touch') return;
-  const el = e.target.closest && e.target.closest('[title], [data-tip]');
+  const el = e.target.closest && e.target.closest('[title]:not(iframe), [data-tip]');
   if (!el || el === cur) return;
   if (el.hasAttribute('title')) { el.dataset.tip = el.getAttribute('title'); el.removeAttribute('title'); } // 기본 말풍선과 겹치지 않게
   const text = el.dataset.tip;
