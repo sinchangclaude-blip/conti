@@ -32,13 +32,41 @@ const TAIL = ['updatedAt', 'serverTs', 'deleted', 'json'];
 const tailOf = name => name === 'contis' ? TAIL.concat(['pin']) : TAIL;
 
 function setup() {
-  const ss = SpreadsheetApp.getActive();
+  const ss = getSs_();
   Object.keys(TABLES).forEach(name => getSheet_(name));
   getFilesSheet_();
-  getFolder_();
+  const folder = getFolder_();
   const def = ss.getSheetByName('시트1') || ss.getSheetByName('Sheet1');
   if (def && ss.getSheets().length > 1 && def.getLastRow() === 0) ss.deleteSheet(def);
-  Logger.log('준비 완료! 이제 [배포] → [새 배포] → 웹 앱으로 배포하세요.');
+  const msg = '준비 완료! songs·annos·contis·files 탭을 만들었어요.\n'
+    + '시트 주소: ' + ss.getUrl() + '\n드라이브 폴더: ' + folder.getName() + '\n'
+    + '이제 [배포] → [새 배포] → 웹 앱으로 배포하세요.';
+  Logger.log(msg);
+  try { SpreadsheetApp.getUi().alert('셀라 콘티 준비 완료', msg, SpreadsheetApp.getUi().ButtonSet.OK); } catch (e) {}
+  return msg;
+}
+
+// 시트를 열 때 위쪽 메뉴에 '셀라 콘티'를 추가 → 여기서도 처음 설정을 실행할 수 있어요
+function onOpen() {
+  try {
+    SpreadsheetApp.getUi().createMenu('🎵 셀라 콘티')
+      .addItem('처음 설정하기 (탭 만들기)', 'setup')
+      .addToUi();
+  } catch (e) {}
+}
+
+// 시트 찾기: 시트에서 [확장 프로그램 → Apps Script]로 열었으면 그 시트,
+// script.google.com 에서 따로 만든 스크립트라면 '셀라찬양단 콘티 DB' 시트를 새로 만들어 사용
+function getSs_() {
+  let active = null;
+  try { active = SpreadsheetApp.getActive(); } catch (e) {}
+  if (active) return active;
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty('SHEET_ID');
+  if (id) { try { return SpreadsheetApp.openById(id); } catch (e) {} }
+  const ss = SpreadsheetApp.create('셀라찬양단 콘티 DB');
+  props.setProperty('SHEET_ID', ss.getId());
+  return ss;
 }
 
 function doGet() {
@@ -51,7 +79,7 @@ function doPost(e) {
   if (String(req.key || '') !== TEAM_KEY) return json_({ ok: false, error: '팀 비밀번호가 맞지 않습니다.' });
   try {
     switch (req.action) {
-      case 'ping':     return json_({ ok: true, name: SpreadsheetApp.getActive().getName(), now: Date.now() });
+      case 'ping':     return json_({ ok: true, name: getSs_().getName(), now: Date.now() });
       case 'pull':     return json_(pull_(Number(req.since) || 0));
       case 'put':      return withLock_(() => put_(req.table, req.record, req.pin, req.newPin));
       case 'checkPin': return json_(checkPin_(req.id, req.pin));
@@ -200,7 +228,7 @@ function trashFiles_(ids) {
 /* ---------- 도우미 ---------- */
 
 function getSheet_(name) {
-  const ss = SpreadsheetApp.getActive();
+  const ss = getSs_();
   let sh = ss.getSheetByName(name);
   if (!sh) {
     sh = ss.insertSheet(name);
@@ -216,7 +244,7 @@ function getSheet_(name) {
 }
 
 function getFilesSheet_() {
-  const ss = SpreadsheetApp.getActive();
+  const ss = getSs_();
   let sh = ss.getSheetByName('files');
   if (!sh) {
     sh = ss.insertSheet('files');
