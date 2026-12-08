@@ -879,39 +879,35 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .view-toggle button { display: inline-flex; align-items: center; gap: 4px; }
 .view-toggle svg { width: 15px; height: 15px; }
 .song-grid.as-list { display: flex; flex-direction: column; gap: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
-.song-card.row, .list-head { display: grid; grid-template-columns: 32px 60px minmax(0, 1fr) minmax(0, 1.35fr) 104px 46px 48px; grid-template-areas: "star key title lyric meta yt act"; align-items: center; column-gap: 10px; padding: 8px 12px; }
+.song-card.row, .list-head { display: grid; grid-template-columns: 32px 64px minmax(0, 1fr) 110px 46px 48px; grid-template-areas: "star key main meta yt act"; align-items: center; column-gap: 12px; padding: 10px 12px; }
 .list-head { position: sticky; top: 0; z-index: 1; background: var(--surface2); border-bottom: 1px solid var(--line); font-size: 12.5px; font-weight: 800; color: var(--muted); padding-top: 9px; padding-bottom: 9px; }
-.song-card.row { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; min-height: 56px; }
+.song-card.row { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; min-height: 64px; }
 .song-card.row:last-of-type { border-bottom: 0; }
 .song-card.row:hover { transform: none; box-shadow: none; background: var(--surface2); }
-.c-star { grid-area: star; } .c-key { grid-area: key; text-align: center; } .c-title { grid-area: title; min-width: 0; } .c-lyric { grid-area: lyric; min-width: 0; } .c-meta { grid-area: meta; } .c-yt { grid-area: yt; display: flex; justify-content: center; } .c-act { grid-area: act; display: flex; justify-content: flex-end; }
+.c-star { grid-area: star; } .c-key { grid-area: key; text-align: center; } .c-main { grid-area: main; min-width: 0; } .c-meta { grid-area: meta; } .c-yt { grid-area: yt; display: flex; justify-content: center; } .c-act { grid-area: act; display: flex; justify-content: flex-end; }
 .song-card.row .star { position: static; width: 30px; height: 30px; background: none; box-shadow: none; color: var(--line2); font-size: 18px; border: 0; padding: 0; }
 .song-card.row .star.on { color: #f5b400; }
 .song-card.row .fav-mark { position: static; color: #f5b400; background: none; text-align: center; }
-.song-card.row .c-key .badge { display: inline-block; min-width: 46px; font-size: 14px; padding: 4px 6px; }
+.song-card.row .c-key .badge { display: inline-block; min-width: 48px; font-size: 15px; padding: 5px 6px; }
 .song-card.row .c-key .badge.hit { background: var(--primary); color: #fff; }
-.song-card.row .c-title { display: flex; flex-direction: column; }
-.song-card.row .c-title .t1 { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.song-card.row .c-title b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 15.5px; min-width: 0; }
-.song-card.row .c-title .yt-dot, .song-card.row .c-title .in-conti { flex: none; }
-.song-card.row .c-title small { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.song-card.row .c-lyric { color: var(--text2, var(--muted)); font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.song-card.row .c-main > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.song-card.row .c-title { display: flex; align-items: center; gap: 6px; }
+.song-card.row .c-title b { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.song-card.row .c-lyric { color: var(--text); opacity: .78; font-size: 13.5px; margin-top: 2px; }
+.song-card.row .c-artist { color: var(--muted); font-size: 12px; margin-top: 1px; }
 .song-card.row mark { background: #fff1a8; color: inherit; border-radius: 3px; }
 .song-card.row .c-meta { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.song-card.row .yt-dot { color: #e53935; font-size: 11px; }
-.song-card.row .in-conti { font-size: 11px; color: var(--ok); font-weight: 700; }
+.song-card.row .in-conti { flex: none; font-size: 11px; color: var(--ok); font-weight: 700; }
 .song-card.row .more { position: static; width: 38px; height: 38px; box-shadow: none; background: none; }
 .song-card.row .pick-btn { position: static; margin: 0; width: auto; min-height: 34px; padding: 0 10px; }
-.picker .song-card.row, .picker .list-head { grid-template-columns: 22px 56px minmax(0, 1fr) minmax(0, 1.2fr) 44px 76px; grid-template-areas: "star key title lyric yt act"; }
+.picker .song-card.row, .picker .list-head { grid-template-columns: 22px 56px minmax(0, 1fr) 44px 76px; grid-template-areas: "star key main yt act"; }
 .picker .c-meta { display: none; }
 .song-grid.as-list > .more-cards { align-self: center; }
 @media (max-width: 760px) {
-  .song-card.row, .list-head { grid-template-columns: 26px 50px minmax(0, 1fr) 40px 40px; grid-template-areas: "star key title yt act" "star key lyric yt act"; row-gap: 2px; padding: 8px 6px 8px 8px; column-gap: 7px; }
-  .picker .song-card.row, .picker .list-head { grid-template-columns: 20px 48px minmax(0, 1fr) 40px 66px; grid-template-areas: "star key title yt act" "star key lyric yt act"; }
-  .list-head .c-yt { visibility: hidden; }
+  .song-card.row, .list-head { grid-template-columns: 24px 50px minmax(0, 1fr) 40px 38px; grid-template-areas: "star key main yt act"; padding: 9px 6px 9px 8px; column-gap: 7px; }
+  .picker .song-card.row, .picker .list-head { grid-template-columns: 20px 48px minmax(0, 1fr) 40px 66px; }
   .c-meta { display: none; }
-  .list-head .c-lyric { display: none; } .list-head .c-title::after { content: ' · 가사'; }
-  .song-card.row .c-title small { display: none; }
+  .list-head .c-yt { visibility: hidden; }
   .song-card.row .c-lyric { font-size: 13px; }
 }
 /* ---------- 폴더째 등록 ---------- */

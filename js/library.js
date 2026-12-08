@@ -235,14 +235,17 @@ function songRow(s, f, { pick, inConti }) {
   return `<div class="song-card row" data-id="${esc(s.id)}" title="눌러서 악보 보기">
     ${pick ? `<span class="fav-mark c-star">${fav ? '★' : ''}</span>` : `<button class="star c-star ${fav ? 'on' : ''}" title="즐겨찾기(★)">★</button>`}
     <span class="c-key"><span class="badge key ${keyHit ? 'hit' : ''}">${esc(s.key ? keyName(s.key, s.mode) : '—')}</span></span>
-    <div class="c-title"><span class="t1"><b>${markTitle(s.title, f)}</b>${inConti ? '<span class="in-conti">콘티에 있음</span>' : ''}</span>${s.artist ? `<small>${esc(s.artist)}</small>` : ''}</div>
-    <div class="c-lyric">${lyric ? lyric : '<span class="muted">가사 없음</span>'}</div>
+    <div class="c-main">
+      <div class="c-title"><b>${markTitle(s.title, f)}</b>${inConti ? '<span class="in-conti">콘티에 있음</span>' : ''}</div>
+      <div class="c-lyric">${lyric ? '♪ ' + lyric : '<span class="muted">가사 없음</span>'}</div>
+      ${s.artist ? `<div class="c-artist">${esc(s.artist)}</div>` : ''}
+    </div>
     <span class="c-meta">${esc(meta)}</span>
     <span class="c-yt">${ytButton(s)}</span>
     <span class="c-act">${pick ? `<button class="btn primary sm pick-btn"><i data-lucide="plus"></i>추가</button>` : `<button class="icon-btn more" aria-label="곡 정보 수정" title="곡 정보 수정"><i data-lucide="pencil"></i></button>`}</span>
   </div>`;
 }
-export const listHead = () => libView() === 'list' ? `<div class="list-head"><span class="c-star"></span><span class="c-key">코드</span><span class="c-title">제목</span><span class="c-lyric">가사</span><span class="c-meta">빠르기</span><span class="c-yt">영상</span><span class="c-act"></span></div>` : '';
+export const listHead = () => libView() === 'list' ? `<div class="list-head"><span class="c-star"></span><span class="c-key">코드</span><span class="c-main">제목 · 첫 가사 · 아티스트</span><span class="c-meta">빠르기</span><span class="c-yt">영상</span><span class="c-act"></span></div>` : '';
 
 export function songCard(s, f, { pick = false, inConti = false } = {}) {
   if (libView() === 'list') return songRow(s, f, { pick, inConti });
