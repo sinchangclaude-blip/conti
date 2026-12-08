@@ -864,3 +864,10 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .yt-cand span { display: flex; flex-direction: column; min-width: 0; font-size: 13px; }
 .yt-cand b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .yt-cand small { color: var(--muted); }
 .yt-cand.on { border-color: var(--primary); background: var(--primary-soft); }
+.title-cands { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+.title-cands .chip { font-size: 13px; }
+.key-hint { display: block; margin-top: 4px; }
+.af-status { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+.ai-key { margin-top: 8px; border: 1px solid var(--line2); border-radius: 12px; padding: 8px 12px; }
+.ai-key summary { cursor: pointer; }
+.ai-key .row { display: flex; gap: 8px; } .ai-key input { flex: 1; min-width: 0; }

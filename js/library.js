@@ -2,7 +2,7 @@
 import { $, $$, h, esc, icons, toast, modal, confirmDialog, promptDialog, parseYouTube, KEYS, KEY_LABEL, keyName, TEMPOS, tempoLabel, tempoFromBpm, THEMES, textMatch, lyricSnippet, normalizeImage, makeThumb, uid, loadScript, blobToImage } from './util.js';
 import { listSongs, saveSong, deleteSong, getFile, addFile, trashFiles } from './store.js';
 import { shareDialog } from './shareui.js';
-import { parseScoreText, readScoreText, findYouTube, ytSearchUrl } from './autofill.js';
+import { analyzeScore, findYouTube, ytSearchUrl, cleanVideoTitle } from './autofill.js';
 
 /* ---------- 썸네일 ---------- */
 const thumbUrls = new Map();
@@ -457,42 +457,58 @@ async function songForm(song, { isNew, step }) {
   async function autoFill() {
     const btn = $('.af-run', body), msg = $('.af-msg', body);
     btn.disabled = true;
-    const step = t => msg.innerHTML = `<span class="spinner"></span> ${t}`;
+    const step = t => msg.innerHTML = `<span class="spinner"></span> ${esc(t)}`;
     try {
       const p0 = song.pages[0];
       const blob = p0 && (p0._blob || await getFile(p0.id));
       if (!blob) throw new Error('악보 사진이 없어요');
-      const { text, via } = await readScoreText(blob, step);
-      const r = parseScoreText(text);
+      const { r, via, titleCands, keyFrom, note } = await analyzeScore(blob, step);
       const got = [];
       const setIf = (name, val, force) => { const el = $(`[name=${name}]`, body); if (!el || !val) return; if (!el.value.trim() || force) { el.value = val; markAuto(name); got.push(name); } };
       const tEl = $('[name=title]', body);
-      setIf('title', r.title, tEl.value.trim() === initTitle);
+      const titleFree = tEl.value.trim() === initTitle || !tEl.value.trim();
+      setIf('title', r.title, titleFree);
       setIf('artist', r.artist); setIf('songForm', r.songForm); setIf('lyrics', r.lyrics);
       if (r.bpm && !$('[name=bpm]', body).value) { $('[name=bpm]', body).value = r.bpm; markAuto('bpm'); song.tempo = r.tempo; got.push('bpm'); }
-      if (r.key && !song.key) { song.key = r.key; song.mode = r.mode; $('.keypick', body).closest('.field').classList.add('auto'); got.push('key'); }
+      if (r.key && !song.key) {
+        song.key = r.key; song.mode = r.mode; const kf = $('.keypick', body).closest('.field'); kf.classList.add('auto'); got.push('key');
+        const hint = { written: '악보에 적힌 키', chords: '코드 진행으로 짐작한 키', first: '첫 코드로 짐작한 키 — 꼭 확인', ai: 'AI가 읽은 키' }[keyFrom];
+        let k = $('.key-hint', kf); if (!k) { k = h('<small class="key-hint muted"></small>'); kf.append(k); } k.textContent = hint ? '🎼 ' + hint : '';
+      }
       if (r.themes.length && !themes.size) { r.themes.forEach(t => { themes.add(t); if (!$(`[data-th="${CSS.escape(t)}"]`, body)) $('.themepick .add-theme', body)?.before(h(`<button type="button" class="chip" data-th="${esc(t)}">${esc(t)}</button>`)); }); $('.themepick', body).closest('.field').classList.add('auto'); got.push('themes'); }
       paint();
-      // 유튜브
-      const q = [$('[name=title]', body).value.trim(), $('[name=artist]', body).value.trim().split(',')[0]].filter(Boolean).join(' ');
-      if (q) {
+      const showTitleCands = list => {
+        list = [...new Set(list.filter(Boolean))].filter(t => t !== tEl.value.trim()).slice(0, 4);
+        let box = $('.title-cands', body);
+        if (!box) { box = h('<div class="title-cands"></div>'); tEl.closest('.field').append(box); }
+        box.innerHTML = list.length ? `<small class="muted">제목 후보:</small>` + list.map(t => `<button type="button" class="chip sm tcand">${esc(t)}</button>`).join('') : '';
+      };
+      if (titleFree) showTitleCands(titleCands.slice(1));
+      // 유튜브: 제목+아티스트 → 제목 → 가사 첫 줄
+      const title = tEl.value.trim(), artist = $('[name=artist]', body).value.trim().split(',')[0];
+      const firstLyric = ($('[name=lyrics]', body).value.split('\n').find(l => l.trim().length >= 6) || '').trim().slice(0, 40);
+      const yIn = $('[name=youtube]', body), box = $('.yt-cands', body);
+      if (!yIn.value.trim() && (title || firstLyric)) {
         step('유튜브에서 레퍼런스 영상 찾는 중…');
-        const items = await findYouTube(q + ' 찬양');
-        const box = $('.yt-cands', body), yIn = $('[name=youtube]', body);
-        if (items && items.length) {
-          if (!yIn.value.trim()) { yIn.value = 'https://youtu.be/' + items[0].id; markAuto('youtube'); got.push('youtube'); ytCheck(); }
-          box.innerHTML = `<small class="muted">다른 영상 고르기:</small>` + items.map(it => `<button type="button" class="yt-cand ${yIn.value.includes(it.id) ? 'on' : ''}" data-yt="${esc(it.id)}"><img src="https://i.ytimg.com/vi/${esc(it.id)}/default.jpg" alt=""><span><b>${esc(it.title)}</b><small>${esc(it.channel)}</small></span></button>`).join('');
-        } else if (!yIn.value.trim()) {
-          box.innerHTML = `<a class="btn ghost sm" target="_blank" rel="noopener" href="${ytSearchUrl(q + ' 찬양')}"><i data-lucide="youtube"></i>유튜브에서 찾기</a><small class="muted">찾은 영상 주소를 복사해 위 칸에 붙여넣으세요</small>`;
+        const res = await findYouTube([title && artist && `${title} ${artist}`, title && `${title} 찬양`, firstLyric && `${firstLyric} 찬양`]);
+        if (res && res.items.length) {
+          yIn.value = 'https://youtu.be/' + res.items[0].id; markAuto('youtube'); got.push('youtube'); ytCheck();
+          box.innerHTML = `<small class="muted">다른 영상 고르기:</small>` + res.items.map(it => `<button type="button" class="yt-cand ${yIn.value.includes(it.id) ? 'on' : ''}" data-yt="${esc(it.id)}" data-vt="${esc(it.title)}"><img src="https://i.ytimg.com/vi/${esc(it.id)}/default.jpg" alt=""><span><b>${esc(it.title || '영상')}</b><small>${esc(it.channel)}</small></span></button>`).join('');
+          if (titleFree) showTitleCands([...titleCands.slice(1), ...res.items.slice(0, 2).map(it => cleanVideoTitle(it.title))]);
+        } else {
+          box.innerHTML = `<a class="btn ghost sm" target="_blank" rel="noopener" href="${ytSearchUrl((title || firstLyric) + ' 찬양')}"><i data-lucide="youtube"></i>유튜브에서 찾기</a><small class="muted">찾은 영상 주소를 복사해 위 칸에 붙여넣으세요</small>`;
           icons();
         }
       }
-      msg.innerHTML = got.length ? `✨ ${got.length}가지를 자동으로 채웠어요 — <b>노란 칸</b>을 확인하고 고쳐 주세요${via === 'device' ? ' (기기 글자 인식)' : ''}` : '악보에서 정보를 찾지 못했어요. 직접 입력해 주세요';
+      const viaTxt = { ai: 'AI 인식', google: '구글 인식', device: '기기 인식' }[via];
+      msg.innerHTML = (got.length ? `✨ ${got.length}가지를 채웠어요 (${viaTxt}) — <b>노란 칸</b>을 확인하고 고쳐 주세요` : '악보에서 정보를 찾지 못했어요. 직접 입력해 주세요') + (note ? `<br><small>💡 ${esc(note)}</small>` : '');
     } catch (e) { msg.textContent = '자동 채우기 실패: ' + e.message; }
     btn.disabled = false;
   }
   $('.af-run', body).onclick = autoFill;
   body.addEventListener('click', e => {
+    const tc = e.target.closest('.tcand');
+    if (tc) { const t = $('[name=title]', body), old = t.value; t.value = tc.textContent; markAuto('title'); tc.textContent = old; return; }
     const b = e.target.closest('.yt-cand'); if (!b) return;
     $('[name=youtube]', body).value = 'https://youtu.be/' + b.dataset.yt; ytCheck();
     $$('.yt-cand', body).forEach(x => x.classList.toggle('on', x === b));

@@ -14,6 +14,7 @@
  * 6. 코드를 고친 뒤에는 [배포] → [배포 관리] → 연필(수정) → 버전: 새 버전 → [배포].
  * 7. (악보 자동 채우기) 왼쪽 [서비스 +]에서 'Drive API'와 'YouTube Data API v3'를 추가하고,
  *    setup 을 한 번 더 실행해 권한을 허용한 뒤 새 버전으로 배포하세요.
+ *    (선택) 더 정확한 AI 인식: aistudio.google.com 에서 무료 Gemini API 키를 받아 앱 설정에 붙여넣기.
  *
  * 데이터 저장 위치
  *  - 이 시트의 songs / annos / contis / files 탭 : 곡 정보·주석 목록·콘티
@@ -87,14 +88,15 @@ function doPost(e) {
   if (String(req.key || '') !== TEAM_KEY) return json_({ ok: false, error: '팀 비밀번호가 맞지 않습니다.' });
   try {
     switch (req.action) {
-      case 'ping':     return json_({ ok: true, name: getSs_().getName(), now: Date.now() });
+      case 'ping':     return json_({ ok: true, name: getSs_().getName(), now: Date.now(), features: features_() });
       case 'pull':     return json_(pull_(Number(req.since) || 0));
       case 'put':      return withLock_(() => put_(req.table, req.record, req.pin, req.newPin));
       case 'checkPin': return json_(checkPin_(req.id, req.pin));
       case 'putFile':  return putFile_(req.id, req.mime, req.data, Number(req.ver) || 0);
       case 'getFile':  return json_(getFile_(req.id));
       case 'trashFiles': return withLock_(() => trashFiles_(req.ids || []));
-      case 'scan':     return json_(scan_(req.data, req.mime));
+      case 'scan':     return json_(scan_(req.data, req.mime, req.top));
+      case 'aiKey':    return json_(setAiKey_(req.value));
       case 'ytsearch': return json_(ytsearch_(req.q));
       case 'makeShare': return withLock_(() => json_(makeShare_(req.id, !!req.renew, req.k)));
       default:         return json_({ ok: false, error: '알 수 없는 요청: ' + req.action });
@@ -197,26 +199,96 @@ function pinStr_(v) {
 
 /* ---------- 악보 자동 채우기: 글자 읽기(OCR)·유튜브 찾기 ---------- */
 
-// 악보 사진 → 구글 드라이브 글자 인식(한국어) → 글자 돌려줌. 임시 문서는 바로 휴지통으로
-function scan_(b64, mime) {
-  if (typeof Drive === 'undefined') return { ok: false, code: 'NO_DRIVE_API', error: 'Apps Script에 Drive API 서비스를 추가해 주세요' };
+// 어떤 인식 기능이 켜져 있는지(설정 화면에 표시)
+function features_() {
+  return { drive: typeof Drive !== 'undefined', youtube: typeof YouTube !== 'undefined', ai: !!PropertiesService.getScriptProperties().getProperty('GEMINI_KEY') };
+}
+// Gemini API 키 저장(선택). 빈 값이면 지움. 키는 서버(스크립트 속성)에만 저장되고 앱에는 돌려주지 않음
+function setAiKey_(v) {
+  const p = PropertiesService.getScriptProperties();
+  v = String(v || '').trim();
+  if (!v) { p.deleteProperty('GEMINI_KEY'); return { ok: true, ai: false }; }
+  p.setProperty('GEMINI_KEY', v);
+  return { ok: true, ai: true };
+}
+
+// 악보 읽기: ① Gemini AI(키가 있으면) → ② 구글 드라이브 글자 인식 → 실패하면 앱이 기기에서 읽음
+function scan_(b64, mime, topB64) {
+  const out = { ok: true, via: '' };
+  const key = PropertiesService.getScriptProperties().getProperty('GEMINI_KEY');
+  if (key) {
+    try { out.ai = gemini_(key, b64, mime); out.via = 'ai'; return out; }
+    catch (e) { out.aiError = String(e.message || e).slice(0, 200); }
+  }
+  if (typeof Drive === 'undefined') { if (out.aiError) return { ok: false, code: 'AI_FAIL', error: 'AI 인식 실패: ' + out.aiError }; return { ok: false, code: 'NO_DRIVE_API', error: 'Apps Script에 Drive API 서비스를 추가해 주세요' }; }
+  out.text = driveOcr_(b64, mime);
+  if (topB64) { try { out.top = driveOcr_(topB64, 'image/jpeg'); } catch (e) {} }
+  out.via = 'google';
+  return out;
+}
+function driveOcr_(b64, mime) {
   const blob = Utilities.newBlob(Utilities.base64Decode(b64), mime || 'image/jpeg', 'scan');
   let id;
   if (Drive.Files.insert) id = Drive.Files.insert({ title: '셀라콘티_악보읽기', mimeType: mime || 'image/jpeg' }, blob, { ocr: true, ocrLanguage: 'ko' }).id;          // Drive API v2
   else id = Drive.Files.create({ name: '셀라콘티_악보읽기', mimeType: 'application/vnd.google-apps.document' }, blob, { ocrLanguage: 'ko' }).id; // Drive API v3
-  try {
-    const text = DocumentApp.openById(id).getBody().getText();
-    return { ok: true, text };
-  } finally {
-    try { DriveApp.getFileById(id).setTrashed(true); } catch (e) {}
+  try { return DocumentApp.openById(id).getBody().getText(); }
+  finally { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) {} }
+}
+function gemini_(key, b64, mime) {
+  const prompt = '이 이미지는 한국 교회 찬양 악보입니다. 악보에서 보이는 정보만 읽어서 JSON으로 답하세요. 모르면 빈 문자열.\n' +
+    '{"title":"곡 제목(악보 맨 위 가장 큰 글씨)","artist":"작사·작곡·편곡자 또는 출처(©)","key":"조성 영문(예: G, Bb, F#). 조표와 코드로 판단","mode":"major 또는 minor",' +
+    '"bpm":숫자 또는 null,"songForm":"섹션 순서(예: Intro - V1 - C - V2 - C - B - C - Outro)","lyrics":"한글 가사 전체(줄바꿈 유지, 코드 제외)","chords":["악보에 나오는 코드를 순서대로"]}';
+  const body = { contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mime || 'image/jpeg', data: b64 } }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.1 } };
+  let last = '';
+  for (const model of ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.0-flash']) {
+    const r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + encodeURIComponent(key),
+      { method: 'post', contentType: 'application/json', payload: JSON.stringify(body), muteHttpExceptions: true });
+    const code = r.getResponseCode(), txt = r.getContentText();
+    if (code === 200) {
+      const j = JSON.parse(txt);
+      const t = (((j.candidates || [])[0] || {}).content || {}).parts;
+      const raw = (t || []).map(x => x.text || '').join('').replace(/^```(?:json)?|```$/g, '').trim();
+      return JSON.parse(raw);
+    }
+    last = code + ' ' + txt.slice(0, 150);
+    if (code === 400 || code === 401 || code === 403) break;   // 키 문제면 다른 모델도 같음
   }
+  throw new Error(last);
 }
 
-// 유튜브에서 곡 찾기(시트 주인의 구글 계정으로, 따로 키 필요 없음)
+// 유튜브에서 곡 찾기: YouTube 서비스가 있으면 그것으로, 없거나 실패하면 유튜브 검색 결과 페이지에서 직접 찾음
 function ytsearch_(q) {
-  if (typeof YouTube === 'undefined') return { ok: false, code: 'NO_YT_API', error: 'Apps Script에 YouTube Data API 서비스를 추가해 주세요' };
-  const r = YouTube.Search.list('snippet', { q: String(q || '').slice(0, 120), maxResults: 4, type: 'video', regionCode: 'KR', relevanceLanguage: 'ko' });
-  return { ok: true, items: (r.items || []).map(i => ({ id: i.id.videoId, title: i.snippet.title, channel: i.snippet.channelTitle })) };
+  q = String(q || '').slice(0, 120);
+  let items = [], err = '';
+  if (typeof YouTube !== 'undefined') {
+    try {
+      const r = YouTube.Search.list('snippet', { q: q, maxResults: 5, type: 'video', regionCode: 'KR', relevanceLanguage: 'ko' });
+      items = (r.items || []).map(i => ({ id: i.id.videoId, title: i.snippet.title, channel: i.snippet.channelTitle }));
+    } catch (e) { err = String(e.message || e); }
+  }
+  if (!items.length) { try { items = ytScrape_(q); } catch (e) { err = err || String(e.message || e); } }
+  return items.length ? { ok: true, items: items } : { ok: true, items: [], error: err };
+}
+function ytScrape_(q) {
+  const html = UrlFetchApp.fetch('https://www.youtube.com/results?hl=ko&gl=KR&search_query=' + encodeURIComponent(q),
+    { muteHttpExceptions: true, headers: { 'Accept-Language': 'ko-KR,ko;q=0.9' } }).getContentText();
+  const m = html.match(/var ytInitialData\s*=\s*(\{[\s\S]*?\});\s*<\/script>/);
+  const out = [], seen = {};
+  if (m) {
+    (function walk(o) {
+      if (!o || typeof o !== 'object' || out.length >= 5) return;
+      if (o.videoRenderer && o.videoRenderer.videoId) {
+        const v = o.videoRenderer, id = v.videoId;
+        if (!seen[id]) { seen[id] = 1; out.push({ id: id, title: ((v.title || {}).runs || []).map(r => r.text).join(''), channel: (((v.ownerText || {}).runs || [])[0] || {}).text || '' }); }
+        return;
+      }
+      for (const k in o) walk(o[k]);
+    })(JSON.parse(m[1]));
+  } else {
+    const re = /"videoId":"([\w-]{11})"/g; let x;
+    while ((x = re.exec(html)) && out.length < 5) if (!seen[x[1]]) { seen[x[1]] = 1; out.push({ id: x[1], title: '', channel: '' }); }
+  }
+  return out;
 }
 
 /* ---------- 공유 링크 ---------- */

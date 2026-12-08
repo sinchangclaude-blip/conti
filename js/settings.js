@@ -47,7 +47,17 @@ export async function renderSettings() {
       <h2><i data-lucide="sparkles"></i>악보 자동 채우기</h2>
       <p class="muted">악보를 올리면 제목·아티스트·키·빠르기·가사·송폼·레퍼런스 영상을 악보에서 찾아 자동으로 채워요. 채운 칸은 노랗게 표시되고 저장 전에 고칠 수 있어요.</p>
       <label class="mini"><input type="checkbox" id="afToggle" ${localStorage.getItem('autoFill') !== '0' ? 'checked' : ''}> 악보를 올릴 때 자동으로 채우기</label>
-      <p class="muted small">더 정확한 한글 인식과 유튜브 자동 찾기는 Apps Script에 <b>Drive API</b>와 <b>YouTube Data API v3</b> 서비스를 추가하면 켜져요(아래 '처음 설치 방법' 7번).</p>
+      <div class="af-status"><button class="btn ghost sm" id="afCheck"><i data-lucide="refresh-cw"></i>인식 기능 상태 확인</button><span class="muted small" id="afState"></span></div>
+      <p class="muted small">정확도: <b>AI 인식</b> &gt; <b>구글 인식</b> &gt; 기기 인식. 구글 인식과 유튜브 찾기는 Apps Script에 <b>Drive API</b>·<b>YouTube Data API v3</b> 서비스를 추가하면 켜져요(아래 '처음 설치 방법' 7번).</p>
+      <details class="ai-key"><summary><b>AI 인식 켜기 (선택·무료)</b> — 제목·코드·키·송폼을 가장 정확하게 읽어요</summary>
+        <ol class="small">
+          <li><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> 에 교회 구글 계정으로 로그인</li>
+          <li><b>API 키 만들기</b> → 만들어진 키(AIza…로 시작)를 복사</li>
+          <li>아래 칸에 붙여넣고 <b>저장</b> — 키는 구글 시트 쪽 서버에만 저장되고 다른 기기엔 보이지 않아요</li>
+        </ol>
+        <div class="row"><input id="aiKeyIn" type="password" placeholder="AIza… (지우려면 빈 칸으로 저장)" autocomplete="off"><button class="btn primary sm" id="aiKeySave">저장</button></div>
+        <p class="muted small">무료 사용량 안에서는 비용이 들지 않아요. 악보 사진이 구글 AI로 보내져 읽혀요.</p>
+      </details>
     </section>
 
     <section class="card set-card">
@@ -121,6 +131,23 @@ export async function renderSettings() {
   };
   $('#gsSync').onclick = async () => { try { await sync(); toast('동기화 완료', 'ok'); } catch (e) { toast('동기화 오류: ' + e.message, 'error'); } renderSettings(); };
   $('#gsGuide').onclick = showGuide;
+  const afState = async () => {
+    const el = $('#afState');
+    if (!cfg.connected) { el.textContent = '구글 시트에 연결하면 확인할 수 있어요'; return; }
+    el.textContent = '확인 중…';
+    try {
+      const f = (await api('ping', {}, { timeout: 30000 })).features;
+      el.innerHTML = !f ? '⚠ Apps Script 코드를 새 버전으로 바꿔 주세요' : `AI 인식 ${f.ai ? '✅' : '➖'} · 구글 인식 ${f.drive ? '✅' : '❌'} · 유튜브 ${f.youtube ? '✅' : '🔶 기본 검색'}`;
+    } catch (e) { el.textContent = '확인 실패: ' + e.message; }
+  };
+  $('#afCheck').onclick = afState;
+  $('#aiKeySave').onclick = async () => {
+    if (!cfg.connected) return toast('먼저 구글 시트에 연결해 주세요');
+    const v = $('#aiKeyIn').value.trim();
+    if (v && !/^AIza[\w-]{20,}$/.test(v)) return toast('키 모양이 달라요. AIza로 시작하는 키를 붙여넣어 주세요');
+    try { const r = await api('aiKey', { value: v }); $('#aiKeyIn').value = ''; toast(r.ai ? 'AI 인식을 켰어요' : 'AI 키를 지웠어요'); afState(); }
+    catch (e) { toast(/unknown|action/i.test(e.message) ? 'Apps Script 코드를 새 버전으로 바꿔 주세요' : '저장 실패: ' + e.message); }
+  };
   $('#afToggle').onchange = e => { localStorage.setItem('autoFill', e.target.checked ? '1' : '0'); toast(e.target.checked ? '자동 채우기를 켰어요' : '자동 채우기를 껐어요'); };
   $('#partSet').onclick = async () => { if (await partDialog()) { toast('내 파트를 저장했어요', 'ok'); renderSettings(); } };
   // 페이지 터너 시험

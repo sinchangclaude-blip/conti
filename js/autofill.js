@@ -16,7 +16,7 @@ const THEME_WORDS = [
 ];
 
 export function parseScoreText(text) {
-  const lines = String(text || '').replace(/\r/g, '').split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const lines = normChordText(text || '').replace(/\r/g, '').split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
   const out = { title: '', artist: '', key: '', mode: 'major', bpm: null, tempo: '', lyrics: '', songForm: '', themes: [] };
   const all = lines.join('\n');
 
@@ -82,36 +82,151 @@ function setKey(out, k, minor) {
   if (KEYS.includes(k)) { out.key = k; out.mode = minor ? 'minor' : 'major'; }
 }
 
-// 글자 읽기 크기 줄이기(서버로 보내는 양을 줄임, 글자 인식에는 2000px 정도면 충분)
-async function shrink(blob, max = 2200) {
-  const img = await blobToImage(blob);
-  const s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
-  if (s >= 1 && blob.size < 2.5e6) return blob;
-  const c = document.createElement('canvas');
-  c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
-  const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height);
-  return canvasToBlob(c, 'image/jpeg', 0.9);
+// ---------- 코드 → 키 짐작(모든 코드를 보고 가장 잘 맞는 조를 고름) ----------
+const NOTE = { C: 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4, F: 5, 'F#': 6, Gb: 6, G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11, Cb: 11 };
+const KEY_NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+export function normChordText(t) { return String(t).replace(/[♯井＃]/g, '#').replace(/[♭ᵇ]/g, 'b'); }
+export function chordTokens(text) {
+  const out = [];
+  for (const line of normChordText(text).split('\n')) {
+    const toks = line.trim().split(/\s+/).filter(Boolean);
+    const ch = toks.filter(isChordToken);
+    if (!ch.length || ch.length / toks.length < 0.5) continue;
+    for (const t of ch) { const m = t.replace(/[|:]/g, '').match(/^([A-G][#b]?)(m(?!aj))?(dim|°)?/); if (m) out.push({ r: NOTE[m[1]], minor: !!m[2], dim: !!m[3] }); }
+  }
+  return out;
+}
+export function estimateKey(chords) {
+  if (chords.length < 3) return null;
+  const MAJ = [[0, 'M'], [2, 'm'], [4, 'm'], [5, 'M'], [7, 'M'], [9, 'm'], [11, 'd']];
+  let best = null;
+  for (let k = 0; k < 12; k++) {
+    let sc = 0;
+    for (const c of chords) {
+      const iv = (c.r - k + 12) % 12, q = c.dim ? 'd' : c.minor ? 'm' : 'M';
+      const hit = MAJ.find(([i]) => i === iv);
+      if (hit) sc += hit[1] === q ? 1 : (iv === 4 && q === 'M') || (iv === 2 && q === 'M') ? 0.4 : 0.3;   // 세컨더리 도미넌트(III, II)는 일부 점수
+      else if (iv === 10 && q === 'M') sc += 0.3;                                                      // bVII 차용
+    }
+    const f = chords[0], l = chords[chords.length - 1];
+    if (f.r === k && !f.minor) sc += 2; if (l.r === k && !l.minor) sc += 2;
+    const rel = (k + 9) % 12;
+    const minorTonic = (f.r === rel && f.minor) || (l.r === rel && l.minor);
+    if (minorTonic) sc += 1.5;
+    if (!best || sc > best.sc) best = { sc, k, minor: minorTonic && !(f.r === k && !f.minor) };
+  }
+  if (best.sc / chords.length < 0.6) return null;
+  return best.minor ? { key: KEY_NAMES[(best.k + 9) % 12], mode: 'minor' } : { key: KEY_NAMES[best.k], mode: 'major' };
 }
 
-let tWorker = null;
-// 악보 사진 → 글자. 구글 드라이브 글자 인식이 되면 그것을, 안 되면 기기 안에서(Tesseract) 읽음
-export async function readScoreText(blob, onStep = () => {}) {
+// 제목 후보: 악보 위쪽 글자에서 제목처럼 보이는 줄
+export function titleCandidates(topText) {
+  const lines = String(topText || '').replace(/\r/g, '').split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  return [...new Set(lines.filter(l => !META_RE.test(l) && !chordLine(normChordText(l)) && !/\b(key|bpm|tempo)\b|♩|=\s*\d/i.test(l) && (hangul(l) >= 2 || /[A-Za-z]{3,}/.test(l)) && l.length <= 30)
+    .map(l => l.replace(/^[\d.\s\-–]+/, '').replace(/[|_~*•·]+/g, ' ').trim()).filter(l => l.length >= 2))].slice(0, 4);
+}
+// 유튜브 영상 제목에서 곡 제목만 뽑기
+export function cleanVideoTitle(t) {
+  return String(t || '').replace(/\[[^\]]*\]|\([^)]*\)|【[^】]*】/g, ' ').split(/[|\/]| - |–/)[0]
+    .replace(/(official|mv|m\/v|live|lyrics?|가사|라이브|찬양|워십|worship|ver\.?)/gi, ' ').replace(/\s+/g, ' ').trim();
+}
+
+// ---------- 이미지 준비 ----------
+async function toCanvas(blob, { max = 2200, crop = null, gray = false, scale = 1 } = {}) {
+  const img = await blobToImage(blob);
+  const sx = 0, sy = 0, sw = img.naturalWidth, sh = crop ? Math.round(img.naturalHeight * crop) : img.naturalHeight;
+  const s = Math.min(scale, max / Math.max(sw, sh));
+  const c = document.createElement('canvas');
+  c.width = Math.round(sw * s); c.height = Math.round(sh * s);
+  const ctx = c.getContext('2d', { willReadFrequently: gray });
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  if (gray) {   // 흑백 + 대비 강화: 사진으로 찍은 악보의 그림자·누런 종이 정리
+    const d = ctx.getImageData(0, 0, c.width, c.height), a = d.data;
+    let sum = 0; for (let i = 0; i < a.length; i += 4) sum += a[i] * .3 + a[i + 1] * .59 + a[i + 2] * .11;
+    const mean = sum / (a.length / 4), th = mean * 0.78;
+    for (let i = 0; i < a.length; i += 4) { const g = a[i] * .3 + a[i + 1] * .59 + a[i + 2] * .11; const v = g < th ? Math.max(0, g * 0.6 - 20) : 255; a[i] = a[i + 1] = a[i + 2] = v; }
+    ctx.putImageData(d, 0, 0);
+  }
+  return c;
+}
+const jpeg = c => canvasToBlob(c, 'image/jpeg', 0.9);
+
+let tKor = null, tEng = null;
+async function tesseract() { await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js'); return window.Tesseract; }
+
+// 악보 분석: { r: 채울 값, via, titleCands, keyFrom, note }
+export async function analyzeScore(blob, onStep = () => {}) {
+  let note = '';
   if (cfg.connected) {
     try {
-      onStep('구글 글자 인식으로 악보 읽는 중…');
-      const small = await shrink(blob);
-      const r = await api('scan', { data: await blobToBase64(small), mime: small.type || 'image/jpeg' }, { timeout: 90000 });
-      return { text: r.text, via: 'google' };
-    } catch (e) { if (!/NO_DRIVE_API|Drive API/.test(e.message + (e.code || ''))) console.warn(e); onStep('기기에서 악보 읽는 중… (구글 글자 인식을 켜면 더 정확해요)'); }
-  } else onStep('기기에서 악보 읽는 중…');
-  await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
-  if (!tWorker) tWorker = await Tesseract.createWorker('kor+eng', 1);
-  const { data } = await tWorker.recognize(await blobToImage(blob));
-  return { text: data.text, via: 'device' };
+      onStep('악보 읽는 중… (구글)');
+      const full = await jpeg(await toCanvas(blob, { max: 2200 }));
+      const top = await jpeg(await toCanvas(blob, { max: 1800, crop: 0.22, scale: 2.5 }));
+      const res = await api('scan', { data: await blobToBase64(full), mime: 'image/jpeg', top: await blobToBase64(top) }, { timeout: 120000 });
+      if (res.ai) return fromAi(res.ai);
+      if (res.text != null) {
+        const r = parseScoreText(res.text);
+        const titleCands = titleCandidates(res.top || res.text);
+        if (res.top && (!r.key || r.keyGuessed)) { const t = parseScoreText(res.top); if (t.key && !t.keyGuessed) { r.key = t.key; r.mode = t.mode; r.keyGuessed = false; } if (!r.bpm && t.bpm) { r.bpm = t.bpm; r.tempo = t.tempo; } }
+        if (titleCands[0]) r.title = titleCands[0];
+        const kf = fixKey(r, res.text);
+        return { r, via: 'google', titleCands, keyFrom: kf };
+      }
+    } catch (e) {
+      note = /NO_DRIVE_API|Drive API/.test(e.message + (e.code || '')) ? '설정에서 구글 인식(Drive API)을 켜면 훨씬 정확해요'
+        : /unknown|알 수 없는|action/i.test(e.message) ? 'Apps Script 코드를 새 버전으로 바꾸면 구글 인식을 쓸 수 있어요'
+        : '구글 인식 실패(' + e.message.slice(0, 40) + ') — 기기에서 읽어요';
+    }
+  } else note = '구글 시트에 연결하면 구글 인식을 쓸 수 있어요';
+
+  // 기기에서 읽기(Tesseract): ① 흑백 처리 전체(한글+영문) ② 위쪽 확대(제목) ③ 코드 전용
+  const T = await tesseract();
+  onStep('기기에서 악보 읽는 중… (처음엔 1분쯤 걸려요)');
+  if (!tKor) tKor = await T.createWorker('kor+eng', 1);
+  const fullC = await toCanvas(blob, { max: 2600, gray: true, scale: 2 });
+  const { data } = await tKor.recognize(fullC);
+  onStep('제목 읽는 중…');
+  const topC = await toCanvas(blob, { max: 2400, crop: 0.22, gray: true, scale: 3 });
+  const topRes = (await tKor.recognize(topC)).data;
+  // 가장 큰 글씨 줄을 제목 1순위로
+  const big = (topRes.lines || []).filter(l => hangul(l.text) >= 2 || /[A-Za-z]{3,}/.test(l.text))
+    .sort((a, b) => (b.bbox.y1 - b.bbox.y0) - (a.bbox.y1 - a.bbox.y0)).map(l => l.text);
+  const titleCands = [...new Set([...titleCandidates(big.join('\n')), ...titleCandidates(topRes.text)])].slice(0, 4);
+  onStep('코드 읽는 중…');
+  if (!tEng) { tEng = await T.createWorker('eng', 1); await tEng.setParameters({ tessedit_char_whitelist: 'ABCDEFGmajdisuM0123456789#b/()+° |', tessedit_pageseg_mode: '11' }); }
+  const chordText = (await tEng.recognize(fullC)).data.text;
+  const r = parseScoreText(data.text);
+  if (titleCands[0]) r.title = titleCands[0];
+  const kf = fixKey(r, data.text + '\n' + chordText);
+  return { r, via: 'device', titleCands, keyFrom: kf, note };
 }
 
-export async function findYouTube(q) {
-  if (!cfg.connected || !q) return null;
-  try { return (await api('ytsearch', { q }, { timeout: 30000 })).items || []; } catch { return null; }
+// 키 표기가 없으면 모든 코드로 조를 짐작
+function fixKey(r, text) {
+  if (r.key && !r.keyGuessed) return 'written';
+  const est = estimateKey(chordTokens(text));
+  if (est) { r.key = est.key; r.mode = est.mode; return 'chords'; }
+  return r.key ? 'first' : '';
+}
+function fromAi(a) {
+  const r = { title: a.title || '', artist: a.artist || '', key: '', mode: 'major', bpm: null, tempo: '', lyrics: a.lyrics || '', songForm: a.songForm || '', themes: [] };
+  if (a.key) { const m = String(a.key).match(/^([A-G])([#b♯♭]?)(m(?!aj))?/); if (m) setKey(r, m[1] + (m[2] || ''), !!m[3] || a.mode === 'minor'); }
+  if (!r.key && Array.isArray(a.chords)) { const e = estimateKey(chordTokens(a.chords.join(' '))); if (e) { r.key = e.key; r.mode = e.mode; } }
+  const b = parseInt(a.bpm, 10); if (b >= 40 && b <= 220) { r.bpm = b; r.tempo = tempoFromBpm(b); }
+  const lyr = r.lyrics + ' ' + r.title;
+  r.themes = THEME_WORDS.filter(([, ws]) => ws.some(w => lyr.includes(w))).map(([t]) => t).slice(0, 3);
+  return { r, via: 'ai', titleCands: r.title ? [r.title] : [], keyFrom: r.key ? 'ai' : '' };
+}
+
+// 유튜브: 제목+아티스트 → 제목만 → 가사 첫 줄 순서로 찾아봄
+export async function findYouTube(queries) {
+  if (!cfg.connected) return null;
+  for (const q of queries.filter(Boolean)) {
+    try { const r = await api('ytsearch', { q }, { timeout: 40000 }); if (r.items && r.items.length) return { items: r.items, q }; }
+    catch (e) { if (/unknown|action/i.test(e.message)) return null; }
+  }
+  return { items: [], q: queries[0] };
 }
 export const ytSearchUrl = q => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q);
