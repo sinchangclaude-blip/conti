@@ -7,6 +7,9 @@ import { shareDialog } from './shareui.js';
 import { pretty, diatonic, openChordBuilder } from './chords.js';
 import { findBase, findOwn, partIcon, underLayers, layerPicker, getLayers, viewLabel, chooseSaveTarget, partColor, colorDot } from './parts.js';
 
+// 휴대폰에서도 한눈에 알아보게 글씨로 된 아이콘
+const TEXT_ICONS = { stamp: 'V1', chord: 'C7' };
+const TOOL_TIPS = { stamp: '송폼 기호: Intro·V1·C·×2·D.S. 등을 골라 바로 찍기', chord: '코드: 곡 키에 맞는 코드나 텐션·재즈 코드를 골라 바로 찍기', text: '텍스트: 눌러서 글자 쓰기', pen: '펜으로 그리기', hl: '형광펜', eraser: '지우개: 문지른 부분만 지우기', objEraser: '선 지우기: 누른 선을 통째로 지우기', hand: '화면 이동', select: '선택·이동: 주석을 골라 옮기기·크기 바꾸기' };
 const FONT_SIZES = [16, 22, 30, 40, 54, 72]; // 원본 사진 폭 1000 기준 글자 크기
 const STAMP_SETS = [
   ['구간', ['Intro', 'V1', 'V2', 'V3', 'Pre', 'C', 'C2', 'B', 'Interlude', 'Outro', 'Tag', 'Ending']],
@@ -48,7 +51,7 @@ export function openEditor(song, { annoId } = {}) {
           <span class="im-label">그리기</span>
           <div class="seg"><button data-im="finger">☝ 손가락</button><button data-im="pen">✍ 펜</button></div>
         </div>
-        <div class="tool-group tools">${TOOLS.map(([id, ic, label]) => `<button class="tool" data-tool="${id}" title="${label}"><i data-lucide="${ic}"></i><span>${label}</span></button>`).join('')}</div>
+        <div class="tool-group tools">${TOOLS.map(([id, ic, label]) => `<button class="tool ${TEXT_ICONS[id] ? 'txt' : ''}" data-tool="${id}" title="${TOOL_TIPS[id] || label}">${TEXT_ICONS[id] ? `<b class="txt-ic">${TEXT_ICONS[id]}</b>` : `<i data-lucide="${ic}"></i>`}<span>${label}</span></button>`).join('')}</div>
         <div class="tool-group colors"></div>
         <div class="tool-group fill-group" title="동그라미·네모 안쪽 색">
           <span class="im-label">채우기</span>
@@ -92,6 +95,8 @@ export function openEditor(song, { annoId } = {}) {
           <button data-mtool="pen" title="펜으로 그리기"><i data-lucide="pen-line"></i></button>
           <button data-mtool="hl" title="형광펜"><i data-lucide="highlighter"></i></button>
           <button data-mtool="text" title="텍스트"><i data-lucide="type"></i></button>
+          <button data-mtool="stamp" class="m-txt" title="송폼 기호">V1</button>
+          <button data-mtool="chord" class="m-txt" title="코드">C7</button>
           <button data-mtool="eraser" title="지우개"><i data-lucide="eraser"></i></button>
           <button class="m-color" title="색 바꾸기"><span></span></button>
           <button class="m-undo" title="실행 취소"><i data-lucide="undo-2"></i></button>

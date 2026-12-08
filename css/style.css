@@ -843,3 +843,10 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .part-btn { border-bottom: 4px solid var(--pc, var(--line2)); }
 .part-btn.on { border-color: var(--pc, var(--primary)); background: color-mix(in srgb, var(--pc, var(--primary)) 12%, var(--surface)); color: var(--text); }
 @media (max-width: 900px) { .memo-add { padding: 6px 10px; font-size: 13px; } }
+
+/* 글씨 아이콘(송폼 기호 V1, 코드 C7) */
+.tool .txt-ic { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 22px; padding: 0 4px; border: 2px solid currentColor; border-radius: 6px; font-size: 12.5px; font-weight: 900; line-height: 1; letter-spacing: -0.02em; }
+.tool[data-tool="chord"] .txt-ic { border-radius: 11px; }
+.tool.on .txt-ic { background: var(--primary); border-color: var(--primary); color: #fff; }
+.mini-bar .m-txt { font-weight: 900; font-size: 13px; letter-spacing: -0.02em; }
+@media (max-width: 900px) { .tool .txt-ic { min-width: 28px; height: 24px; font-size: 13px; } }
