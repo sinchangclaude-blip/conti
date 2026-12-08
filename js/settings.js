@@ -44,8 +44,8 @@ export async function renderSettings() {
     </section>
 
     <section class="card set-card">
-      <h2><i data-lucide="user-round"></i>내 파트 (이 기기)</h2>
-      <p class="muted">주석에 메모할 때 쓰는 이름이에요. <b>인도자</b>는 모두가 보는 기본 주석을 고치고, 다른 파트는 자기 이름의 주석에 따로 메모해요. 프레젠테이션에서는 기본 주석과 내 주석이 함께 보여요.</p>
+      <h2><i data-lucide="user-round"></i>내 악기 (이 기기)</h2>
+      <p class="muted">주석 편집기의 <b>개인메모 추가</b>로 쓴 메모를 저장할 때 먼저 골라져 있는 악기예요. 저장할 때마다 바꿀 수 있어요.</p>
       <div class="part-now">${partLabel() ? `<span class="part-chip">${partIcon(partLabel())} ${esc(partLabel())}</span>` : '<span class="muted">아직 정하지 않았어요</span>'}</div>
       <div class="btn-row"><button class="btn primary" id="partSet"><i data-lucide="user-round-pen"></i>${partLabel() ? '바꾸기' : '정하기'}</button></div>
     </section>

@@ -4,7 +4,7 @@
 import { $, $$, h, esc, toast, modal, keyName, fmtDate, canvasToBlob, download, safeName } from './util.js';
 import { pageObjects, loadPageImage, renderAnnoLayer, renderComposite } from './render.js';
 import { resolveItems } from './viewer.js';
-import { partLabel, isLeader, getLayers } from './parts.js';
+import { getLayers, viewLabel } from './parts.js';
 
 const PAPERS = { B4: [257, 364], A4: [210, 297], A3: [297, 420] };
 const DPI = 300;
@@ -88,7 +88,7 @@ export async function exportDialog(conti) {
       <label><input type="checkbox" data-c="number"> 연주 순서 번호 붙이기</label>
       <label><input type="checkbox" data-c="header"> 곡 정보(제목·키·송폼) 함께 넣기</label>
       <label><input type="checkbox" data-c="anno"> 주석(필기·메모) 포함</label>
-      <label><input type="checkbox" data-c="layered"> 프레젠테이션에서 고른 레이어대로 겹쳐 인쇄 <small class="muted">(기본${getLayers().parts.length ? ' + ' + getLayers().parts.map(esc).join(' + ') : ''}${partLabel() && !isLeader() ? ' + 내 주석' : ''})</small></label>
+      <label><input type="checkbox" data-c="layered"> 보기 설정대로 주석 겹쳐 인쇄 <small class="muted">(지금: ${viewLabel()} — 프레젠테이션의 '보기' 버튼에서 바꿔요)</small></label>
       <label><input type="checkbox" data-c="cover"> 첫 장에 콘티 순서표 넣기</label>
     </div>
     <div class="dpi-check"></div>
@@ -255,7 +255,7 @@ async function runExport(conti, items, opt) {
           const bytes = new Uint8Array(await blob.arrayBuffer());
           doc.addImage(bytes, blob.type === 'image/png' ? 'PNG' : 'JPEG', c.ix, c.iy, c.dw, c.dh, 'img_' + c.p.id, 'NONE');
           if (opt.anno) {
-            const objs = await pageObjects(c.it.song, c.it.annoId, c.pi, { part: opt.layered && !isLeader() ? partLabel() : '', layers: opt.layered ? getLayers() : null });
+            const objs = await pageObjects(c.it.song, c.it.annoId, c.pi, { layers: opt.layered ? getLayers() : null });
             if (objs.length) {
               const scale = Math.min(mm2px(c.dw) / w, Math.sqrt(16e6 / (w * hh)));
               doc.addImage(await renderAnnoLayer(objs, w, hh, scale), 'PNG', c.ix, c.iy, c.dw, c.dh, undefined, 'FAST');
@@ -284,7 +284,7 @@ async function runExport(conti, items, opt) {
         for (const c of sh.cells) {
           const { img } = await loadPageImage(c.p);
           const w = c.p.w || img.naturalWidth, hh = c.p.h || img.naturalHeight;
-          const objs = opt.anno ? await pageObjects(c.it.song, c.it.annoId, c.pi, { part: opt.layered && !isLeader() ? partLabel() : '', layers: opt.layered ? getLayers() : null }) : [];
+          const objs = opt.anno ? await pageObjects(c.it.song, c.it.annoId, c.pi, { layers: opt.layered ? getLayers() : null }) : [];
           const comp = await renderComposite(img, objs, w, hh, mm2px(c.dw) / w);
           ctx.drawImage(comp, mm2px(c.ix), mm2px(c.iy), mm2px(c.dw), mm2px(c.dh));
           if (c.cap) ctx.drawImage(captionCanvas(c, opt), mm2px(c.x), mm2px(c.y));

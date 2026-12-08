@@ -781,3 +781,9 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .lp-row.cur { opacity: .8; }
 .lp-foot { display: flex; justify-content: space-between; border-top: 1px solid var(--line); margin-top: 6px; padding-top: 4px; }
 .layer-pop.dark .lp-foot { border-color: #2b2d3a; }
+.part-btn { position: relative; }
+.part-btn .has { position: absolute; top: 4px; right: 4px; font-style: normal; font-size: 10px; background: var(--ok); color: #fff; border-radius: 6px; padding: 0 5px; }
+.lp-row input[type=radio] { width: 18px; height: 18px; accent-color: #5b55bd; }
+.lp-pick { border-top: 1px dashed var(--line); margin-top: 4px; padding-top: 4px; }
+.lp-row.sub { padding-left: 26px; }
+@media (max-width: 900px) { .ed-top .memo-add span { display: none; } }
