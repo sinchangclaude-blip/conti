@@ -4,7 +4,7 @@ import { renderComposite } from './compose.js';
 import { createRefPanel, itemVideo } from './media.js';
 
 const params = new URLSearchParams(location.hash.slice(1) || location.search.slice(1));
-const DEP = params.get('s'), CID = params.get('c'), TOK = params.get('t');
+const DEP = params.get('s'), CID = params.get('c'), TOK = params.get('t'), KIND = params.get('k') || '', AID = params.get('a') || '';
 const API = DEP ? `https://script.google.com/macros/s/${DEP}/exec` : '';
 const main = $('#shareMain');
 let showAnno = true;
@@ -12,7 +12,7 @@ const fileCache = new Map();
 const annoCache = new Map();
 
 async function call(action, extra = {}) {
-  const res = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, c: CID, t: TOK, ...extra }) });
+  const res = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, c: CID, t: TOK, k: KIND, a: AID, ...extra }) });
   const data = JSON.parse(await res.text());
   if (!data.ok) throw new Error(data.error || '불러오지 못했어요');
   return data;
@@ -43,17 +43,21 @@ async function start() {
   const { conti, songs, annos } = data;
   const songsById = new Map(songs.map(s => [s.id, s]));
   const items = (conti.items || []).filter(it => songsById.has(it.songId));
-  document.title = `${conti.title || '찬양 콘티'} · 셀라찬양단`;
+  document.title = `${conti.title || '찬양 콘티'} · 셀라찬양단${conti.isSong ? ' 악보' : ''}`;
   const annoFor = it => {
     const s = songsById.get(it.songId);
     const list = annos.filter(a => a.songId === s.id).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
     return list.find(a => a.id === it.annoId) || list.find(a => a.id === s.activeAnnoId) || list[0] || null;
   };
 
+  const isSong = !!conti.isSong;
+  if (isSong) document.body.classList.add('song-share');
+  const s0 = isSong ? songsById.get(conti.items[0].songId) : null;
   main.innerHTML = `
     <section class="share-head card">
-      <div class="sc-date">${esc(fmtDate(conti.date))}${conti.service ? ' · ' + esc(conti.service) : ''}</div>
+      <div class="sc-date">${isSong ? '악보 공유' + (s0 && s0.artist ? ' · ' + esc(s0.artist) : '') : esc(fmtDate(conti.date)) + (conti.service ? ' · ' + esc(conti.service) : '')}</div>
       <h1>${esc(conti.title || '찬양 콘티')}</h1>
+      ${isSong && s0 ? `<div class="badges" style="margin-top:6px"><span class="badge key">${esc(keyName(s0.key, s0.mode))}</span>${s0.bpm ? `<span class="badge">${esc(s0.bpm)} BPM</span>` : ''}${s0.songForm ? `<span class="so-flow">${esc(s0.songForm)}</span>` : ''}</div>` : ''}
       ${conti.leader ? `<div class="sc-leader">인도 ${esc(conti.leader)}</div>` : ''}
       ${conti.memo ? `<p class="share-memo">${esc(conti.memo).replace(/\n/g, '<br>')}</p>` : ''}
     </section>
@@ -78,7 +82,7 @@ async function start() {
       <aside class="card conti-side" id="shareRef"></aside>
     </div>
     <section class="share-scores">
-      <h2 class="ss-head"><i data-lucide="music"></i>악보</h2>
+      ${isSong ? '' : '<h2 class="ss-head"><i data-lucide="music"></i>악보</h2>'}
       ${items.map((it, i) => {
         const s = songsById.get(it.songId);
         return `<article class="ss-song" id="song-${i + 1}">

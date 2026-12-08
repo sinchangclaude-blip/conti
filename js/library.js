@@ -1,6 +1,7 @@
 // 악보 라이브러리: 목록·검색·필터(키/빠르기/주제/가사), 업로드, 곡 정보 입력, 가사 인식(OCR)
 import { $, $$, h, esc, icons, toast, modal, confirmDialog, parseYouTube, KEYS, KEY_LABEL, keyName, TEMPOS, tempoLabel, tempoFromBpm, THEMES, textMatch, lyricSnippet, normalizeImage, makeThumb, uid, loadScript, blobToImage } from './util.js';
 import { listSongs, saveSong, deleteSong, getFile, addFile, trashFiles } from './store.js';
+import { shareDialog } from './shareui.js';
 
 /* ---------- 썸네일 ---------- */
 const thumbUrls = new Map();
@@ -371,6 +372,7 @@ async function songForm(song, { isNew, step }) {
       if (!(await confirmDialog(`"${song.title}" 악보를 삭제할까요?\n주석도 함께 지워지고 되돌릴 수 없어요.`, { ok: '삭제', danger: true }))) return false;
       await deleteSong(song); toast('삭제했어요'); res('deleted');
     } });
+    if (!isNew) actions.push({ label: '공유', cls: 'ghost', icon: 'share-2', onClick: () => { shareDialog(song, { kind: 'song', annoId: song.activeAnnoId || '' }); return false; } });
     if (step) actions.push({ label: '여기서 그만', cls: 'ghost', onClick: () => res('stop') });
     actions.push({ label: isNew ? '등록' : '저장', cls: 'primary', icon: 'check', onClick: async () => {
       const title = $('[name=title]', body).value.trim();

@@ -30,7 +30,7 @@ const TABLES = {
   contis: ['id', 'title', 'date', 'service', 'leader', 'playlist']
 };
 const TAIL = ['updatedAt', 'serverTs', 'deleted', 'json'];
-const tailOf = name => name === 'contis' ? TAIL.concat(['pin', 'share']) : TAIL;
+const tailOf = name => name === 'contis' ? TAIL.concat(['pin', 'share']) : name === 'songs' ? TAIL.concat(['share']) : TAIL;
 
 function setup() {
   const ss = getSs_();
@@ -79,7 +79,7 @@ function doPost(e) {
   try { req = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, error: '잘못된 요청' }); }
   // 공유 링크: 팀 비밀번호 없이, 링크 열쇠로 그 콘티 하나만 볼 수 있음
   if (req.action === 'shared' || req.action === 'sharedFile') {
-    try { return json_(req.action === 'shared' ? shared_(req.c, req.t) : sharedFile_(req.c, req.t, req.id)); }
+    try { return json_(req.action === 'shared' ? shared_(req.c, req.t, req.k, req.a) : sharedFile_(req.c, req.t, req.id, req.k, req.a)); }
     catch (err) { return json_({ ok: false, error: String(err && err.message || err) }); }
   }
   if (String(req.key || '') !== TEAM_KEY) return json_({ ok: false, error: '팀 비밀번호가 맞지 않습니다.' });
@@ -92,7 +92,7 @@ function doPost(e) {
       case 'putFile':  return putFile_(req.id, req.mime, req.data, Number(req.ver) || 0);
       case 'getFile':  return json_(getFile_(req.id));
       case 'trashFiles': return withLock_(() => trashFiles_(req.ids || []));
-      case 'makeShare': return withLock_(() => json_(makeShare_(req.id, !!req.renew)));
+      case 'makeShare': return withLock_(() => json_(makeShare_(req.id, !!req.renew, req.k)));
       default:         return json_({ ok: false, error: '알 수 없는 요청: ' + req.action });
     }
   } catch (err) {
@@ -131,9 +131,9 @@ function put_(table, rec, pin, newPin) {
   if (table === 'contis' && newPin && !/^[0-9]{4}$/.test(String(newPin))) throw new Error('비밀번호는 숫자 4자리여야 해요');
   if (row) {
     const cur = sh.getRange(row, 1, 1, cols.length).getValues()[0];
+    if (cols.indexOf('share') >= 0) savedShare = String(cur[cols.indexOf('share')] || '');
     if (table === 'contis') {
       savedPin = pinStr_(cur[cols.indexOf('pin')]);
-      savedShare = String(cur[cols.indexOf('share')] || '');
       if (savedPin) {
         if (tooMany_(rec.id)) return json_({ ok: false, code: 'PIN', error: '비밀번호를 여러 번 틀려서 10분 동안 막혔어요.' });
         if (pinStr_(pin) !== savedPin) { failed_(rec.id); return json_({ ok: false, code: 'PIN', error: '수정 비밀번호가 맞지 않아 콘티를 고칠 수 없어요.' }); }
@@ -193,18 +193,20 @@ function pinStr_(v) {
 
 /* ---------- 공유 링크 ---------- */
 
-function contiRow_(id) {
-  const sh = getSheet_('contis');
-  const cols = TABLES.contis.concat(tailOf('contis'));
+// k: 'song'이면 곡 하나(주석 포함), 아니면 콘티
+function shareRow_(id, k) {
+  const table = k === 'song' ? 'songs' : 'contis';
+  const sh = getSheet_(table);
+  const cols = TABLES[table].concat(tailOf(table));
   const row = findRow_(sh, id);
   if (!row) return null;
   const v = sh.getRange(row, 1, 1, cols.length).getValues()[0];
   return { sh, cols, row, rec: JSON.parse(v[cols.indexOf('json')] || '{}'), share: String(v[cols.indexOf('share')] || '') };
 }
 
-function makeShare_(id, renew) {
-  const r = contiRow_(id);
-  if (!r) return { ok: false, error: '콘티가 아직 서버에 올라가지 않았어요. 잠시 후 다시 해 주세요.' };
+function makeShare_(id, renew, k) {
+  const r = shareRow_(id, k);
+  if (!r) return { ok: false, error: (k === 'song' ? '곡이' : '콘티가') + ' 아직 서버에 올라가지 않았어요. 잠시 후 다시 해 주세요.' };
   let t = r.share;
   if (!t || renew) {
     t = Utilities.getUuid().replace(/-/g, '').slice(0, 20);
@@ -213,33 +215,35 @@ function makeShare_(id, renew) {
   return { ok: true, token: t };
 }
 
-function sharedCheck_(c, t) {
-  const r = contiRow_(String(c || ''));
-  if (!r || !r.share || r.share !== String(t || '') || r.rec.deleted) throw new Error('공유 링크가 없거나 만료되었어요. 콘티를 만든 분께 새 링크를 받아 주세요.');
+// 확인 후 보여줄 '콘티' 모양 자료를 돌려줌(곡 공유는 곡 하나짜리 콘티처럼)
+function sharedCheck_(c, t, k, a) {
+  const r = shareRow_(String(c || ''), k);
+  if (!r || !r.share || r.share !== String(t || '') || r.rec.deleted) throw new Error('공유 링크가 없거나 만료되었어요. 보낸 분께 새 링크를 받아 주세요.');
+  if (k === 'song') return { id: r.rec.id, isSong: true, title: r.rec.title, items: [{ songId: r.rec.id, annoId: String(a || '') }] };
   return r.rec;
 }
 
 function sharedData_(conti) {
   const ids = (conti.items || []).map(it => it.songId);
-  const songs = pull_(0);
-  const list = songs.songs.filter(s => ids.indexOf(s.id) >= 0 && !s.deleted);
-  const annos = songs.annos.filter(a => ids.indexOf(a.songId) >= 0 && !a.deleted);
+  const all = pull_(0);
+  const list = all.songs.filter(s => ids.indexOf(s.id) >= 0 && !s.deleted);
+  const annos = all.annos.filter(a => ids.indexOf(a.songId) >= 0 && !a.deleted);
   return { songs: list, annos };
 }
 
-function shared_(c, t) {
-  const conti = sharedCheck_(c, t);
+function shared_(c, t, k, a) {
+  const conti = sharedCheck_(c, t, k, a);
   const d = sharedData_(conti);
   return { ok: true, conti, songs: d.songs.map(s => { const x = Object.assign({}, s); delete x.lyrics; return x; }), annos: d.annos };
 }
 
-function sharedFile_(c, t, id) {
-  const conti = sharedCheck_(c, t);
+function sharedFile_(c, t, id, k, a) {
+  const conti = sharedCheck_(c, t, k, a);
   const d = sharedData_(conti);
   const allowed = {};
   d.songs.forEach(s => { (s.pages || []).forEach(p => allowed[p.id] = 1); if (s.thumbId) allowed[s.thumbId] = 1; });
-  d.annos.forEach(a => allowed['anno_' + a.id] = 1);
-  if (!allowed[id]) throw new Error('이 콘티에 없는 파일이에요');
+  d.annos.forEach(x => allowed['anno_' + x.id] = 1);
+  if (!allowed[id]) throw new Error('공유한 자료에 없는 파일이에요');
   return getFile_(id);
 }
 

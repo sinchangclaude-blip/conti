@@ -347,13 +347,14 @@ export async function verifyPin(c, pin) {
 }
 
 /* ---------- 공유 링크 ---------- */
-export async function makeShareLink(conti, renew = false) {
+export async function makeShareLink(target, renew = false, kind = 'conti', annoId = '') {
   if (!cfg.connected) throw new Error('구글 시트에 연결해야 공유 링크를 만들 수 있어요');
   const m = cfg.url.match(/\/macros\/s\/([^/]+)\/exec/);
   if (!m) throw new Error('웹 앱 주소 형식을 확인해 주세요');
   await sync();
-  if (await db.outbox.where('k').equals('contis:' + conti.id).count()) await sync();
-  const r = await api('makeShare', { id: conti.id, renew });
-  const base = location.href.split('#')[0].split('?')[0].replace(/index\.html$/, '').replace(/[^/]*$/, '');
-  return `${base}share.html#s=${m[1]}&c=${encodeURIComponent(conti.id)}&t=${r.token}`;
+  const table = kind === 'song' ? 'songs' : 'contis';
+  if (await db.outbox.count()) await sync(); // 방금 고친 곡·주석·콘티를 먼저 올림
+  const r = await api('makeShare', { id: target.id, renew, k: kind === 'song' ? 'song' : '' });
+  const base = location.href.split('#')[0].split('?')[0].replace(/[^/]*$/, '');
+  return `${base}share.html#s=${m[1]}&c=${encodeURIComponent(target.id)}&t=${r.token}` + (kind === 'song' ? `&k=song${annoId ? '&a=' + encodeURIComponent(annoId) : ''}` : '');
 }
