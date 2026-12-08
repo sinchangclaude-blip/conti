@@ -175,9 +175,11 @@ export async function openViewer(conti, { onExport, start = 0 } = {}) {
   $('.v-sfb', el).onclick = () => { prefs.sfBand = !prefs.sfBand; save(); paintBtns(); show(i); };
   $('.v-anno', el).onclick = () => { prefs.anno = !prefs.anno; save(); paintBtns(); show(i); };
   $('.v-layers', el).onclick = async e => {
+    const anchor = e.currentTarget; // await 뒤에는 e.currentTarget 이 비어 버리므로 먼저 잡아 둠
+    if (document.querySelector('.layer-pop')) { document.querySelector('.layer-pop').remove(); return; }
     const owners = new Set();
     for (const it of items) (await listAnnos(it.song.id)).forEach(a => a.owner && owners.add(a.owner));
-    layerPicker(e.currentTarget, { owners: [...owners], dark: true, onChange: () => { paintBtns(); show(i); } });
+    layerPicker(anchor, { owners: [...owners], dark: true, onChange: () => { paintBtns(); show(i); } });
   };
   $('.v-list', el).onclick = () => {
     const box = h(`<div class="v-songlist">${items.map((it, n) => `<button data-n="${n}" class="${pages[i].idx === n ? 'on' : ''}"><span class="v-num">${n + 1}</span><b>${esc(it.song.title)}</b><small>${esc(keyName(it.key || it.song.key, it.song.mode))}</small></button>`).join('')}</div>`);

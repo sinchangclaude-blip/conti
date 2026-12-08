@@ -87,7 +87,7 @@ export function layerPicker(anchor, { owners, onChange, dark = false }) {
       ${owners.map(o => `<label class="lp-row sub"><input type="checkbox" data-l="${esc(o)}" ${L.parts.includes(o) ? 'checked' : ''}><span>${partIcon(o)} ${esc(o)}</span></label>`).join('') || '<p class="muted small" style="margin:6px 10px">아직 악기별 주석이 없어요</p>'}
     </div>
   </div>`);
-  document.body.appendChild(m);
+  (document.fullscreenElement || document.body).appendChild(m); // 전체 화면일 때는 그 안에 띄워야 보임
   const r = anchor.getBoundingClientRect();
   m.style.top = Math.max(8, Math.min(r.bottom + 6, innerHeight - m.offsetHeight - 8)) + 'px';
   m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + 'px';

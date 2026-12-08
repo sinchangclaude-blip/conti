@@ -52,7 +52,7 @@ export function openChordBuilder(anchor, { key, onPick }) {
       <div class="cp-grid mine">${mine().map(c => `<button data-mine="${esc(c)}">${esc(pretty(c))}</button>`).join('')}</div>
     </div>
   </div>`);
-  document.body.appendChild(m);
+  (document.fullscreenElement || document.body).appendChild(m); // 전체 화면일 때는 그 안에 띄워야 보임
   const place = () => {
     const r = anchor.getBoundingClientRect();
     m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + 'px';
