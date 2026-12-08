@@ -33,16 +33,46 @@ export function newFilter() {
   return { folder: '', q: '', scope: 'all', keys: new Set(), mode: '', tempos: new Set(), themes: new Set(), sort: 'title', group: '' };
 }
 
+/* ---------- 통합 검색: 제목·아티스트·가사·주제·폴더·송폼·키·빠르기 ----------
+   여러 낱말은 모두 맞는 곡만(예: "G 빠름 감사"). 키·BPM·빠르기 낱말은 뜻으로 찾음 */
+const ENH = { DB: 'C#', 'D#': 'Eb', GB: 'F#', 'G#': 'Ab', 'A#': 'Bb', CB: 'B', 'E#': 'F', FB: 'E', 'B#': 'C' };
+function keyToken(t) {
+  const m = t.replace(/[♯＃]/g, '#').replace(/♭/g, 'b').replace(/^키|키$/g, '').match(/^([A-Ga-g])([#b]?)(m|min|minor)?$/);
+  if (!m) return null;
+  let k = m[1].toUpperCase() + m[2];
+  k = ENH[k.toUpperCase()] || k;
+  if (!KEYS.includes(k)) return null;
+  return { key: k, minor: !!m[3] };
+}
+const TEMPO_WORDS = { slow: ['느림', '느린', '느리게', '슬로우', 'slow', '발라드'], mid: ['보통', '중간', '미디엄', 'mid', 'medium'], fast: ['빠름', '빠른', '빠르게', '패스트', 'fast', '신나는'] };
+const MODE_WORDS = { minor: ['단조', '마이너', 'minor'], major: ['장조', '메이저', 'major'] };
+function songText(s) {
+  return [s.title, s.artist, s.lyrics, s.songForm, (s.themes || []).join(' '), (s.folders || []).join(' '), keyName(s.key, s.mode), s.bpm ? s.bpm + 'bpm' : '', tempoLabel(s.tempo)].filter(Boolean).join('\n');
+}
+function tokenMatch(s, t) {
+  const low = t.toLowerCase();
+  const k = keyToken(t);
+  if (k) return s.key === k.key && ((s.mode || 'major') === 'minor') === k.minor;
+  for (const [id, ws] of Object.entries(TEMPO_WORDS)) if (ws.includes(low)) return s.tempo === id || (s.bpm && tempoFromBpm(s.bpm) === id);
+  for (const [id, ws] of Object.entries(MODE_WORDS)) if (ws.includes(low)) return (s.mode || 'major') === id && !!s.key;
+  let m = low.match(/^(\d{2,3})\s*(?:bpm)?$/);
+  if (m) return s.bpm === +m[1] || textMatch(songText(s), t);
+  m = low.match(/^(\d{2,3})\s*[~-]\s*(\d{2,3})(?:bpm)?$/);
+  if (m) return !!s.bpm && s.bpm >= +m[1] && s.bpm <= +m[2];
+  return textMatch(songText(s), t);
+}
+export function searchMatch(s, q, scope = 'all') {
+  q = q.trim(); if (!q) return true;
+  if (scope === 'title') return textMatch(s.title + ' ' + (s.artist || ''), q);
+  if (scope === 'lyrics') return textMatch(s.lyrics, q) || q.split(/\s+/).every(t => textMatch(s.lyrics, t));
+  if (textMatch(songText(s), q)) return true;   // 붙어 있는 문구 그대로
+  return q.split(/\s+/).filter(Boolean).every(t => tokenMatch(s, t));
+}
+
 export function applyFilter(songs, f) {
   const q = f.q.trim();
   let list = songs.filter(s => {
-    if (q) {
-      const t = s.title + ' ' + (s.artist || '');
-      const ok = f.scope === 'title' ? textMatch(t, q)
-        : f.scope === 'lyrics' ? textMatch(s.lyrics, q)
-        : textMatch(t, q) || textMatch(s.lyrics, q) || (s.themes || []).some(x => textMatch(x, q));
-      if (!ok) return false;
-    }
+    if (q && !searchMatch(s, q, f.scope)) return false;
     if (f.keys.size && !f.keys.has(s.key)) return false;
     if (f.mode && (s.mode || 'major') !== f.mode) return false;
     if (f.tempos.size && !f.tempos.has(s.tempo)) return false;
@@ -65,7 +95,7 @@ const activeCount = f => f.keys.size + f.tempos.size + f.themes.size + (f.mode ?
 function filterBar(f, allThemes, onChange, { compact = false, songs = [], onNewFolder, onManageFolder } = {}) {
   const el = h(`<div class="filters ${compact ? 'compact' : ''}">
     <div class="filter-top">
-      <div class="search-box"><i data-lucide="search"></i><input type="search" placeholder="제목·가사·주제 검색 (초성 검색 가능: ㅇㄹㄷ)" value="${esc(f.q)}"></div>
+      <div class="search-box"><i data-lucide="search"></i><input type="search" placeholder="제목·가사·주제·키·빠르기 검색 (예: G 빠름 감사, 72, ㅇㄹㄷ)" value="${esc(f.q)}"></div>
       <div class="seg scope">
         <button data-scope="all">전체</button><button data-scope="title">제목</button><button data-scope="lyrics">가사</button>
       </div>
@@ -155,7 +185,7 @@ export function allFoldersOf(songs) {
 }
 
 export function songCard(s, f, { pick = false, inConti = false } = {}) {
-  const snip = f && f.q && f.scope !== 'title' ? lyricSnippet(s.lyrics, f.q) : '';
+  const snip = f && f.q && f.scope !== 'title' ? (lyricSnippet(s.lyrics, f.q) || f.q.trim().split(/\s+/).map(t => keyToken(t) || /^\d/.test(t) ? '' : lyricSnippet(s.lyrics, t)).find(Boolean) || '') : '';
   return `<div class="song-card" data-id="${esc(s.id)}">
     <div class="thumb"><img data-thumb="${esc(s.id)}" alt="">${pick ? ((s.folders || []).includes(FAV) ? '<span class="fav-mark">★</span>' : '') : `<button class="star ${(s.folders || []).includes(FAV) ? 'on' : ''}" title="즐겨찾기(★)">★</button>`}<span class="pages">${(s.pages || []).length > 1 ? (s.pages.length + '장') : ''}</span>${parseYouTube(s.youtube) ? '<span class="yt-mark" title="레퍼런스 영상 있음">▶</span>' : ''}</div>
     <div class="info">
