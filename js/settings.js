@@ -47,6 +47,11 @@ export async function renderSettings() {
       <h2><i data-lucide="sparkles"></i>악보 자동 채우기</h2>
       <p class="muted">악보를 올리면 제목·아티스트·키·빠르기·가사·송폼·레퍼런스 영상을 악보에서 찾아 자동으로 채워요. 채운 칸은 노랗게 표시되고 저장 전에 고칠 수 있어요.</p>
       <label class="mini"><input type="checkbox" id="afToggle" ${localStorage.getItem('autoFill') !== '0' ? 'checked' : ''}> 악보를 올릴 때 자동으로 채우기</label>
+      <div class="afq-box">
+        <label class="mini"><input type="checkbox" id="afqToggle"> 이 기기에서 <b>남은 곡 AI로 천천히 채우기</b> (폴더째 등록한 곡)</label>
+        <div class="row small">하루 <input id="afqDaily" type="number" min="1" max="2000" style="width:80px"> 곡까지 · <span id="afqStat" class="muted"></span></div>
+        <p class="muted small">앱이 켜져 있는 동안 몇 초에 한 곡씩 채워요. 여러 기기에서 켜면 겹칠 수 있으니 한 기기(예: 교회 PC)에서만 켜 주세요.</p>
+      </div>
       <div class="af-status"><button class="btn ghost sm" id="afCheck"><i data-lucide="refresh-cw"></i>인식 기능 상태 확인</button><span class="muted small" id="afState"></span></div>
       <p class="muted small">정확도: <b>AI 인식</b> &gt; <b>구글 인식</b> &gt; 기기 인식. 구글 인식과 유튜브 찾기는 Apps Script에 <b>Drive API</b>·<b>YouTube Data API v3</b> 서비스를 추가하면 켜져요(아래 '처음 설치 방법' 7번).</p>
       <details class="ai-key"><summary><b>AI 인식 켜기 (선택·무료)</b> — 제목·코드·키·송폼을 가장 정확하게 읽어요</summary>
@@ -148,6 +153,15 @@ export async function renderSettings() {
     try { const r = await api('aiKey', { value: v }); $('#aiKeyIn').value = ''; toast(r.ai ? 'AI 인식을 켰어요' : 'AI 키를 지웠어요'); afState(); }
     catch (e) { toast(/unknown|action/i.test(e.message) ? 'Apps Script 코드를 새 버전으로 바꿔 주세요' : '저장 실패: ' + e.message); }
   };
+  import('./afqueue.js').then(async q => {
+    const t = $('#afqToggle'), d = $('#afqDaily'), st = $('#afqStat');
+    if (!t) return;
+    t.checked = q.afqEnabled(); d.value = q.dailyLimit();
+    const paint = async () => { if (!document.body.contains(st)) return; const n = q.afq.remaining ?? (await q.pendingSongs()).length; st.textContent = `남은 곡 ${n.toLocaleString()} · 오늘 ${q.doneToday()}곡 채움${q.afq.status ? ' · ' + q.afq.status : ''}`; };
+    q.onAfq(paint); paint();
+    t.onchange = () => { q.setAfq(t.checked); paint(); };
+    d.onchange = () => { q.setDailyLimit(+d.value); d.value = q.dailyLimit(); if (t.checked) q.startAfq(); paint(); };
+  });
   $('#afToggle').onchange = e => { localStorage.setItem('autoFill', e.target.checked ? '1' : '0'); toast(e.target.checked ? '자동 채우기를 켰어요' : '자동 채우기를 껐어요'); };
   $('#partSet').onclick = async () => { if (await partDialog()) { toast('내 파트를 저장했어요', 'ok'); renderSettings(); } };
   // 페이지 터너 시험

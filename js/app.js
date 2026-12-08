@@ -8,6 +8,7 @@ import { initConti, renderConti, renderSaved, contiState } from './conti.js';
 import { openViewer } from './viewer.js';
 import { exportDialog } from './export.js';
 import { renderSettings, applyTheme } from './settings.js';
+import { startAfq } from './afqueue.js';
 
 applyTheme();
 let tab = 'library';
@@ -105,7 +106,7 @@ window.addEventListener('beforeunload', e => {
 icons();
 goTab((location.hash || '#library').slice(1).replace(/[^a-z]/g, '') || 'library');
 paintSync();
-if (cfg.connected) sync().catch(e => toast('동기화 오류: ' + e.message, 'error'));
+if (cfg.connected) sync().catch(e => toast('동기화 오류: ' + e.message, 'error')).finally(() => setTimeout(startAfq, 4000));
 else if (!localStorage.getItem('welcomed')) {
   localStorage.setItem('welcomed', '1');
   setTimeout(() => toast('셀라찬양단 콘티메이커에 오신 걸 환영해요! 설정에서 구글 시트를 연결하세요'), 800);

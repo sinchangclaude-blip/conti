@@ -404,6 +404,7 @@ export function createLibrary({ onOpen }) {
   // 업로드
   const fileInput = $('#fileInput');
   $('#btnUpload').onclick = () => fileInput.click();
+  $('#btnBulk').onclick = async () => { const { openBulkImport } = await import('./bulk.js'); openBulkImport(() => render()); };
   fileInput.onchange = async () => { const files = [...fileInput.files]; fileInput.value = ''; if (files.length) { await handleUpload(files); render(); } };
   const dz = $('#view-library');
   dz.addEventListener('dragover', e => { e.preventDefault(); $('#dropZone').classList.add('on'); });

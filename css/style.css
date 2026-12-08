@@ -897,3 +897,18 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .song-card.row .pick-btn { position: static; flex: none; margin: 0; width: auto; }
 .song-grid.as-list > .more-cards { align-self: center; }
 @media (max-width: 600px) { .song-card.row .r-meta { display: none; } .song-card.row { padding: 9px 8px; gap: 8px; } }
+/* ---------- 폴더째 등록 ---------- */
+@media (max-width: 600px) { .hide-sm { display: none; } }
+.bulk ul { padding-left: 18px; margin: 6px 0 12px; }
+.bulk-pick { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.bulk-sum { display: flex; flex-direction: column; gap: 8px; background: var(--surface2); border-radius: 12px; padding: 12px; }
+.bulk-sum .big { font-size: 22px; font-weight: 800; } .bulk-sum .big small { font-size: 14px; color: var(--muted); font-weight: 600; }
+.bulk-sum .cats { display: flex; flex-wrap: wrap; gap: 6px; }
+.skip-list { max-height: 220px; overflow: auto; margin-top: 6px; font-size: 12.5px; line-height: 1.6; }
+.skip-list .warn { color: #b07a12; font-weight: 700; }
+.bulk-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
+.bulk-run .bar { height: 12px; border-radius: 99px; background: var(--surface2); overflow: hidden; margin-bottom: 8px; }
+.bulk-run .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--primary), #8b6cf0); transition: width .3s; }
+.bulk-run .cur { margin-top: 6px; min-height: 1.4em; }
+.afq-box { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line2); }
+.skip-list .warn { display: inline; padding: 0 4px; font-size: 11.5px; background: #fff3c4; border-radius: 4px; }
