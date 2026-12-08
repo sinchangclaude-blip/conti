@@ -64,6 +64,7 @@ export function openEditor(song, { annoId } = {}) {
           <button class="icon-btn zoom-in" title="확대"><i data-lucide="zoom-in"></i></button>
         </div>
       </div>
+      <div class="tb-resizer" title="끌어서 도구 막대 너비 조절 (두 번 누르면 자동)"><span></span></div>
       <div class="ed-stage"><canvas></canvas>
         <div class="mini-bar">
           <button data-mtool="pen" title="펜"><i data-lucide="pen-line"></i></button>
@@ -710,9 +711,43 @@ export function openEditor(song, { annoId } = {}) {
     // ---- 도구 막대 보기: 전체보기 / 부분보기 / 최소보기 ----
     const UI_MODES = [['full', '전체보기', 'panel-top'], ['compact', '부분보기', 'panel-top-close'], ['min', '최소보기', 'minimize-2']];
     let uiMode = localStorage.getItem('edUi') || (innerWidth < 600 ? 'compact' : 'full');
+    // ---- 가로 화면 왼쪽 도구 막대 너비: 모니터에 맞춰 자동 + 끌어서 조절 ----
+    const tb = $('.ed-toolbar', el), rz = $('.tb-resizer', el);
+    const sideMode = () => matchMedia('(orientation: landscape) and (min-width: 640px)').matches;
+    const wKey = () => 'tbW_' + uiMode;
+    function fitSidebar() {
+      if (!sideMode() || uiMode === 'min') return;
+      const saved = Number(localStorage.getItem(wKey()) || 0);
+      if (saved) { el.style.setProperty('--tb-w', saved + 'px'); return; }
+      // 저장한 너비가 없으면: 모든 도구가 스크롤 없이 보이는 가장 좁은 너비를 찾음
+      const fine = matchMedia('(pointer: fine)').matches;
+      let w = uiMode === 'compact' ? 64 : (fine ? 176 : 136);
+      const step = uiMode === 'compact' ? 50 : 54, max = Math.min(420, innerWidth * 0.35);
+      el.style.setProperty('--tb-w', w + 'px');
+      while (tb.scrollHeight > tb.clientHeight + 2 && w + step <= max) { w += step; el.style.setProperty('--tb-w', w + 'px'); }
+    }
+    rz.addEventListener('pointerdown', e => {
+      e.preventDefault(); rz.setPointerCapture(e.pointerId); el.classList.add('resizing');
+      const left = tb.getBoundingClientRect().left;
+      const move = ev => {
+        const w = Math.round(Math.max(56, Math.min(innerWidth * 0.45, ev.clientX - left)));
+        el.style.setProperty('--tb-w', w + 'px');
+      };
+      const up = ev => {
+        rz.removeEventListener('pointermove', move); rz.removeEventListener('pointerup', up); rz.removeEventListener('pointercancel', up);
+        el.classList.remove('resizing');
+        localStorage.setItem(wKey(), parseInt(getComputedStyle(el).getPropertyValue('--tb-w')) || tb.offsetWidth);
+      };
+      rz.addEventListener('pointermove', move); rz.addEventListener('pointerup', up); rz.addEventListener('pointercancel', up);
+    });
+    rz.addEventListener('dblclick', () => { localStorage.removeItem(wKey()); fitSidebar(); toast('도구 막대 너비를 화면에 맞췄어요'); });
+    const onWinResize = () => fitSidebar();
+    window.addEventListener('resize', onWinResize);
+
     function setUi(m) {
       uiMode = m; localStorage.setItem('edUi', m);
       el.dataset.ui = m;
+      requestAnimationFrame(fitSidebar);
       const [, label, ic] = UI_MODES.find(x => x[0] === m);
       $('.ui-mode', el).innerHTML = `<i data-lucide="${ic}"></i><span>${label}</span>`; icons();
     }
@@ -802,6 +837,7 @@ export function openEditor(song, { annoId } = {}) {
     async function close() {
       if (dirty) { try { await save(true); } catch (e) { if (!(await confirmDialog('저장에 실패했어요. 그래도 닫을까요?\n' + e.message, { ok: '닫기', danger: true }))) return; } }
       clearInterval(autosave); ro.disconnect();
+      window.removeEventListener('resize', onWinResize);
       document.removeEventListener('keydown', onKey);
       canvas.dispose(); el.remove();
       document.body.classList.remove('no-scroll');
