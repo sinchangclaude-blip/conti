@@ -76,8 +76,13 @@ function tokenMatch(s, t) {
   if (m) return !!s.bpm && s.bpm >= +m[1] && s.bpm <= +m[2];
   return textMatch(songText(s), t);
 }
+const PH = { all: '제목·가사·주제·코드·빠르기 검색 (예: G 빠름 감사, ㅇㄹㄷ)', key: '코드(키) 검색 (예: G, Am, Bb — 여러 개는 띄어서)', title: '제목·아티스트 검색 (초성 가능: ㅈㄴㅇ)', lyrics: '가사 검색 (예: 은혜 놀라워)' };
 export function searchMatch(s, q, scope = 'all') {
   q = q.trim(); if (!q) return true;
+  if (scope === 'key') {
+    const toks = q.split(/[\s,]+/).filter(Boolean);
+    return toks.some(t => { const k = keyToken(t); return k ? s.key === k.key && ((s.mode || 'major') === 'minor') === k.minor : textMatch(keyName(s.key, s.mode), t); });
+  }
   if (scope === 'title') return textMatch(s.title + ' ' + (s.artist || ''), q);
   if (scope === 'lyrics') return textMatch(s.lyrics, q) || q.split(/\s+/).every(t => textMatch(s.lyrics, t));
   if (textMatch(songText(s), q)) return true;   // 붙어 있는 문구 그대로
@@ -110,9 +115,9 @@ const activeCount = f => f.keys.size + f.tempos.size + f.themes.size + (f.mode ?
 function filterBar(f, allThemes, onChange, { compact = false, songs = [], onNewFolder, onManageFolder } = {}) {
   const el = h(`<div class="filters ${compact ? 'compact' : ''}">
     <div class="filter-top">
-      <div class="search-box"><i data-lucide="search"></i><input type="search" placeholder="제목·가사·주제·키·빠르기 검색 (예: G 빠름 감사, 72, ㅇㄹㄷ)" value="${esc(f.q)}"></div>
+      <div class="search-box"><i data-lucide="search"></i><input type="search" placeholder="${esc(PH[f.scope] || PH.all)}" value="${esc(f.q)}"></div>
       <div class="seg scope">
-        <button data-scope="all">전체</button><button data-scope="title">제목</button><button data-scope="lyrics">가사</button>
+        <button data-scope="all">전체</button><button data-scope="key">코드</button><button data-scope="title">제목</button><button data-scope="lyrics">가사</button>
       </div>
       <button class="btn ghost toggle-filters"><i data-lucide="sliders-horizontal"></i>필터 <b class="fcount"></b></button>
     </div>
@@ -142,6 +147,7 @@ function filterBar(f, allThemes, onChange, { compact = false, songs = [], onNewF
   </div>`);
   const sync = () => {
     $$('[data-scope]', el).forEach(b => b.classList.toggle('on', b.dataset.scope === f.scope));
+    const si = $('.search-box input', el); if (si) si.placeholder = PH[f.scope] || PH.all;
     $$('[data-key]', el).forEach(b => b.classList.toggle('on', f.keys.has(b.dataset.key)));
     $$('[data-mode]', el).forEach(b => b.classList.toggle('on', f.mode === b.dataset.mode));
     $$('[data-tempo]', el).forEach(b => b.classList.toggle('on', f.tempos.has(b.dataset.tempo)));
@@ -205,22 +211,32 @@ export const setLibView = v => localStorage.setItem('libView', v);
 export const viewToggle = () => `<div class="seg view-toggle" role="group" aria-label="보기 방식"><button type="button" data-view="list" class="${libView() === 'list' ? 'on' : ''}" title="목록으로 보기"><i data-lucide="list"></i>목록</button><button type="button" data-view="grid" class="${libView() === 'grid' ? 'on' : ''}" title="악보 사진으로 보기"><i data-lucide="layout-grid"></i>사진</button></div>`;
 export const gridClass = () => 'song-grid' + (libView() === 'list' ? ' as-list' : '');
 const firstLine = t => (String(t || '').split('\n').map(l => l.trim()).find(l => l.length >= 2) || '');
+function markTitle(title, f) {
+  const t = esc(title);
+  if (!f || !f.q || f.scope === 'lyrics' || f.scope === 'key') return t;
+  for (const w of f.q.trim().split(/\s+/)) {
+    if (!w || keyToken(w) || /^[ㄱ-ㅎ]+$/.test(w)) continue;
+    const i = title.toLowerCase().indexOf(w.toLowerCase());
+    if (i >= 0) return esc(title.slice(0, i)) + '<mark>' + esc(title.slice(i, i + w.length)) + '</mark>' + esc(title.slice(i + w.length));
+  }
+  return t;
+}
 function songRow(s, f, { pick, inConti }) {
-  let snip = f && f.q && f.scope !== 'title' ? (lyricSnippet(s.lyrics, f.q) || f.q.trim().split(/\s+/).map(t => keyToken(t) || /^\d/.test(t) ? '' : lyricSnippet(s.lyrics, t)).find(Boolean) || '') : '';
-  const lyric = snip || esc(firstLine(s.lyrics).slice(0, 60));
+  const snip = f && f.q && f.scope !== 'title' && f.scope !== 'key' ? (lyricSnippet(s.lyrics, f.q) || f.q.trim().split(/\s+/).map(t => keyToken(t) || /^\d/.test(t) ? '' : lyricSnippet(s.lyrics, t)).find(Boolean) || '') : '';
+  const lyric = snip || esc(firstLine(s.lyrics).slice(0, 70));
   const fav = (s.folders || []).includes(FAV);
   const meta = [s.bpm ? s.bpm + ' BPM' : '', s.tempo ? tempoLabel(s.tempo) : '', (s.pages || []).length > 1 ? s.pages.length + '장' : ''].filter(Boolean).join(' · ');
+  const keyHit = f && f.q && (f.scope === 'key' || (f.scope === 'all' && f.q.trim().split(/\s+/).some(keyToken)));
   return `<div class="song-card row" data-id="${esc(s.id)}" title="눌러서 악보 보기">
-    ${pick ? `<span class="fav-mark">${fav ? '★' : ''}</span>` : `<button class="star ${fav ? 'on' : ''}" title="즐겨찾기(★)">★</button>`}
-    <span class="badge key r-key">${esc(s.key ? keyName(s.key, s.mode) : '—')}</span>
-    <div class="r-main">
-      <div class="r-title"><b>${esc(s.title)}</b>${s.artist ? `<small> · ${esc(s.artist)}</small>` : ''}${parseYouTube(s.youtube) ? ' <span class="yt-dot" title="레퍼런스 영상 있음">▶</span>' : ''}${inConti ? ' <span class="in-conti">콘티에 있음</span>' : ''}</div>
-      <div class="r-lyric">${lyric ? '♪ ' + lyric : '<span class="muted">가사 없음</span>'}</div>
-    </div>
-    ${meta ? `<span class="r-meta">${esc(meta)}</span>` : ''}
-    ${pick ? `<button class="btn primary sm pick-btn"><i data-lucide="plus"></i>추가</button>` : `<button class="icon-btn more" aria-label="곡 정보 수정" title="곡 정보 수정"><i data-lucide="pencil"></i></button>`}
+    ${pick ? `<span class="fav-mark c-star">${fav ? '★' : ''}</span>` : `<button class="star c-star ${fav ? 'on' : ''}" title="즐겨찾기(★)">★</button>`}
+    <span class="c-key"><span class="badge key ${keyHit ? 'hit' : ''}">${esc(s.key ? keyName(s.key, s.mode) : '—')}</span></span>
+    <div class="c-title"><b>${markTitle(s.title, f)}</b>${s.artist ? `<small>${esc(s.artist)}</small>` : ''}${parseYouTube(s.youtube) ? '<span class="yt-dot" title="레퍼런스 영상 있음">▶</span>' : ''}${inConti ? '<span class="in-conti">콘티에 있음</span>' : ''}</div>
+    <div class="c-lyric">${lyric ? lyric : '<span class="muted">가사 없음</span>'}</div>
+    <span class="c-meta">${esc(meta)}</span>
+    <span class="c-act">${pick ? `<button class="btn primary sm pick-btn"><i data-lucide="plus"></i>추가</button>` : `<button class="icon-btn more" aria-label="곡 정보 수정" title="곡 정보 수정"><i data-lucide="pencil"></i></button>`}</span>
   </div>`;
 }
+export const listHead = () => libView() === 'list' ? `<div class="list-head"><span class="c-star"></span><span class="c-key">코드</span><span class="c-title">제목</span><span class="c-lyric">가사</span><span class="c-meta">빠르기</span><span class="c-act"></span></div>` : '';
 
 export function songCard(s, f, { pick = false, inConti = false } = {}) {
   if (libView() === 'list') return songRow(s, f, { pick, inConti });
@@ -305,7 +321,7 @@ export function createLibrary({ onOpen }) {
       strip('최근에 사용한 곡', 'history', recentUse, s => md(s.lastUsedAt) + ' 사용') +
       strip('최근에 추가한 곡', 'sparkles', recentAdd, s => s.createdAt ? md(s.createdAt) + ' 추가' : '');
     listEl.innerHTML = recents + (recents ? '<h3 class="recent-head all-head"><i data-lucide="library"></i>전체 악보</h3>' : '') + `<div class="result-bar"><div class="result-count">${list.length}곡${list.length !== songs.length ? ` / 전체 ${songs.length}곡` : ''}</div>${viewToggle()}</div>` +
-      (list.length ? groups.map(([g, arr], gi) => `${g ? `<h3 class="group-head">${esc(g)} <small>${arr.length}곡</small></h3>` : ''}<div class="${gridClass()}" data-g="${gi}">${cardsPaged(arr, f, {}, shownLimit[gi] || PAGE_SIZE)}</div>`).join('')
+      (list.length ? groups.map(([g, arr], gi) => `${g ? `<h3 class="group-head">${esc(g)} <small>${arr.length}곡</small></h3>` : ''}<div class="${gridClass()}" data-g="${gi}">${listHead()}${cardsPaged(arr, f, {}, shownLimit[gi] || PAGE_SIZE)}</div>`).join('')
         : `<div class="empty small"><p>조건에 맞는 곡이 없어요. 검색어나 필터를 바꿔 보세요.</p></div>`);
     icons();
     fillThumbs(listEl, new Map(songs.map(s => [s.id, s])));
@@ -319,7 +335,7 @@ export function createLibrary({ onOpen }) {
       const grid = more.closest('.song-grid'), gi = +grid.dataset.g;
       shownLimit[gi] = (shownLimit[gi] || PAGE_SIZE) + PAGE_SIZE * 3;
       const arr = drawGroups[gi][1];
-      grid.innerHTML = cardsPaged(arr, f, {}, shownLimit[gi]); icons();
+      grid.innerHTML = listHead() + cardsPaged(arr, f, {}, shownLimit[gi]); icons();
       fillThumbs(grid, new Map(songs.map(s => [s.id, s])));
       return;
     }

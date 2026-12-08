@@ -1,7 +1,7 @@
 // 콘티 만들기 / 저장된 콘티 / 수정 권한(숫자 4자리) / 레퍼런스 영상
 import { $, $$, h, esc, icons, toast, modal, confirmDialog, KEYS, KEY_LABEL, keyName, tempoLabel, today, fmtDate, uid, textMatch, parseYouTube, debounce } from './util.js';
 import { listSongs, getSong, saveSong, listAnnos, listContis, getConti, saveConti, deleteConti, pins, canEdit, verifyPin, on, cfg } from './store.js';
-import { newFilter, applyFilter, songCard, fillThumbs, allThemesOf, filterBarFor, viewToggle, gridClass, setLibView } from './library.js';
+import { newFilter, applyFilter, songCard, fillThumbs, allThemesOf, filterBarFor, viewToggle, gridClass, setLibView, listHead } from './library.js';
 import { createRefPanel, openListen, itemVideo } from './media.js';
 import { shareDialog } from './shareui.js';
 
@@ -182,7 +182,7 @@ async function openPicker() {
     const list = applyFilter(songs, f);
     const opts = s => ({ pick: true, inConti: cur.items.some(x => x.songId === s.id) });
     const shown = list.slice(0, pickLimit);
-    $('.plist', body).innerHTML = `<div class="result-bar"><div class="result-count">${list.length}곡</div>${viewToggle()}</div>` + (list.length ? `<div class="${gridClass()}">${shown.map(s => songCard(s, f, opts(s))).join('')}${list.length > pickLimit ? `<button class="btn ghost more-cards" type="button">${list.length - pickLimit}곡 더 보기 — 검색어로 좁혀 보세요</button>` : ''}</div>` : '<div class="empty small"><p>조건에 맞는 곡이 없어요</p></div>');
+    $('.plist', body).innerHTML = `<div class="result-bar"><div class="result-count">${list.length}곡</div>${viewToggle()}</div>` + (list.length ? `<div class="${gridClass()}">${listHead()}${shown.map(s => songCard(s, f, opts(s))).join('')}${list.length > pickLimit ? `<button class="btn ghost more-cards" type="button">${list.length - pickLimit}곡 더 보기 — 검색어로 좁혀 보세요</button>` : ''}</div>` : '<div class="empty small"><p>조건에 맞는 곡이 없어요</p></div>');
     const mb = $('.plist .more-cards', body); if (mb) mb.onclick = () => { pickLimit += 300; draw(); };
     icons(); fillThumbs(body, new Map(songs.map(s => [s.id, s])));
   };
