@@ -12,6 +12,8 @@
  *      - 액세스 권한이 있는 사용자: 모든 사용자
  *    → [배포] 후 나오는 '웹 앱 URL'(…/exec)을 복사해서 앱 [설정]에 붙여넣는다.
  * 6. 코드를 고친 뒤에는 [배포] → [배포 관리] → 연필(수정) → 버전: 새 버전 → [배포].
+ * 7. (악보 자동 채우기) 왼쪽 [서비스 +]에서 'Drive API'와 'YouTube Data API v3'를 추가하고,
+ *    setup 을 한 번 더 실행해 권한을 허용한 뒤 새 버전으로 배포하세요.
  *
  * 데이터 저장 위치
  *  - 이 시트의 songs / annos / contis / files 탭 : 곡 정보·주석 목록·콘티
@@ -92,6 +94,8 @@ function doPost(e) {
       case 'putFile':  return putFile_(req.id, req.mime, req.data, Number(req.ver) || 0);
       case 'getFile':  return json_(getFile_(req.id));
       case 'trashFiles': return withLock_(() => trashFiles_(req.ids || []));
+      case 'scan':     return json_(scan_(req.data, req.mime));
+      case 'ytsearch': return json_(ytsearch_(req.q));
       case 'makeShare': return withLock_(() => json_(makeShare_(req.id, !!req.renew, req.k)));
       default:         return json_({ ok: false, error: '알 수 없는 요청: ' + req.action });
     }
@@ -189,6 +193,30 @@ function failed_(id) {
 function pinStr_(v) {
   const s = String(v === undefined || v === null ? '' : v).trim();
   return s ? s.padStart(4, '0') : '';
+}
+
+/* ---------- 악보 자동 채우기: 글자 읽기(OCR)·유튜브 찾기 ---------- */
+
+// 악보 사진 → 구글 드라이브 글자 인식(한국어) → 글자 돌려줌. 임시 문서는 바로 휴지통으로
+function scan_(b64, mime) {
+  if (typeof Drive === 'undefined') return { ok: false, code: 'NO_DRIVE_API', error: 'Apps Script에 Drive API 서비스를 추가해 주세요' };
+  const blob = Utilities.newBlob(Utilities.base64Decode(b64), mime || 'image/jpeg', 'scan');
+  let id;
+  if (Drive.Files.insert) id = Drive.Files.insert({ title: '셀라콘티_악보읽기', mimeType: mime || 'image/jpeg' }, blob, { ocr: true, ocrLanguage: 'ko' }).id;          // Drive API v2
+  else id = Drive.Files.create({ name: '셀라콘티_악보읽기', mimeType: 'application/vnd.google-apps.document' }, blob, { ocrLanguage: 'ko' }).id; // Drive API v3
+  try {
+    const text = DocumentApp.openById(id).getBody().getText();
+    return { ok: true, text };
+  } finally {
+    try { DriveApp.getFileById(id).setTrashed(true); } catch (e) {}
+  }
+}
+
+// 유튜브에서 곡 찾기(시트 주인의 구글 계정으로, 따로 키 필요 없음)
+function ytsearch_(q) {
+  if (typeof YouTube === 'undefined') return { ok: false, code: 'NO_YT_API', error: 'Apps Script에 YouTube Data API 서비스를 추가해 주세요' };
+  const r = YouTube.Search.list('snippet', { q: String(q || '').slice(0, 120), maxResults: 4, type: 'video', regionCode: 'KR', relevanceLanguage: 'ko' });
+  return { ok: true, items: (r.items || []).map(i => ({ id: i.id.videoId, title: i.snippet.title, channel: i.snippet.channelTitle })) };
 }
 
 /* ---------- 공유 링크 ---------- */

@@ -44,6 +44,13 @@ export async function renderSettings() {
     </section>
 
     <section class="card set-card">
+      <h2><i data-lucide="sparkles"></i>악보 자동 채우기</h2>
+      <p class="muted">악보를 올리면 제목·아티스트·키·빠르기·가사·송폼·레퍼런스 영상을 악보에서 찾아 자동으로 채워요. 채운 칸은 노랗게 표시되고 저장 전에 고칠 수 있어요.</p>
+      <label class="mini"><input type="checkbox" id="afToggle" ${localStorage.getItem('autoFill') !== '0' ? 'checked' : ''}> 악보를 올릴 때 자동으로 채우기</label>
+      <p class="muted small">더 정확한 한글 인식과 유튜브 자동 찾기는 Apps Script에 <b>Drive API</b>와 <b>YouTube Data API v3</b> 서비스를 추가하면 켜져요(아래 '처음 설치 방법' 7번).</p>
+    </section>
+
+    <section class="card set-card">
       <h2><i data-lucide="user-round"></i>내 악기 (이 기기)</h2>
       <p class="muted">주석 편집기의 <b>개인메모 추가</b>로 쓴 메모를 저장할 때 먼저 골라져 있는 악기예요. 저장할 때마다 바꿀 수 있어요.</p>
       <div class="part-now">${partLabel() ? `<span class="part-chip">${partIcon(partLabel())} ${esc(partLabel())}</span>` : '<span class="muted">아직 정하지 않았어요</span>'}</div>
@@ -114,6 +121,7 @@ export async function renderSettings() {
   };
   $('#gsSync').onclick = async () => { try { await sync(); toast('동기화 완료', 'ok'); } catch (e) { toast('동기화 오류: ' + e.message, 'error'); } renderSettings(); };
   $('#gsGuide').onclick = showGuide;
+  $('#afToggle').onchange = e => { localStorage.setItem('autoFill', e.target.checked ? '1' : '0'); toast(e.target.checked ? '자동 채우기를 켰어요' : '자동 채우기를 껐어요'); };
   $('#partSet').onclick = async () => { if (await partDialog()) { toast('내 파트를 저장했어요', 'ok'); renderSettings(); } };
   // 페이지 터너 시험
   const kt = $('#keyTest'), kti = $('#keyTestInfo');
@@ -186,6 +194,7 @@ async function showGuide() {
         <small>· 탭이 안 보이면 시트 화면을 새로고침하세요. 새로고침하면 위쪽 메뉴에 <b>🎵 셀라 콘티 → 처음 설정하기</b>가 생기고, 거기서도 실행할 수 있어요.<br>
         · script.google.com에서 따로 만든 스크립트라면 '셀라찬양단 콘티 DB' 시트가 내 드라이브에 새로 생겨요(실행 로그에 주소가 나와요).</small></li>
       <li><b>웹 앱으로 배포</b> — 오른쪽 위 <b>배포 → 새 배포</b> → 톱니바퀴에서 <b>웹 앱</b> 선택 → 실행: <b>나</b>, 액세스 권한: <b>모든 사용자</b> → 배포. 나오는 <b>웹 앱 URL</b>을 복사해요.</li>
+      <li><b>악보 자동 채우기 켜기(선택)</b> — Apps Script 왼쪽 <b>서비스 ＋</b> → <b>Drive API</b> 추가, 다시 <b>서비스 ＋</b> → <b>YouTube Data API v3</b> 추가 → <code>setup</code> 한 번 더 실행해 권한 허용 → <b>배포 관리 → 수정 → 새 버전</b>으로 배포.</li>
       <li><b>앱에 연결</b> — 이 화면의 <b>웹 앱 주소</b>와 <b>팀 비밀번호</b> 칸에 붙여넣고 <b>연결 테스트 후 저장</b>. 팀원에게도 주소와 비밀번호를 알려 주면 같은 자료를 함께 써요.</li>
     </ol>
     <div class="code-head"><b>Code.gs</b><button class="btn primary sm" id="copyCode"><i data-lucide="copy"></i>코드 복사</button></div>
