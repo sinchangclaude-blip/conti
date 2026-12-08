@@ -155,10 +155,12 @@ async function start() {
       $('.v-stage img', lb).src = urls.get(`${a}:${b}:${showAnno}`) || '';
     };
     const go = d => { k = Math.max(0, Math.min(all.length - 1, k + d)); show(); };
-    const close = () => { lb.remove(); document.body.classList.remove('no-scroll'); document.removeEventListener('keydown', onKey); };
+    const close = (fromPop) => { lb.remove(); document.body.classList.remove('no-scroll'); document.removeEventListener('keydown', onKey); window.removeEventListener('popstate', onPop); if (fromPop !== true) history.back(); };
+    const onPop = () => close(true);
+    history.pushState({ lb: 1 }, '', location.href); window.addEventListener('popstate', onPop);
     const onKey = e => { if (e.key === 'ArrowRight') go(1); else if (e.key === 'ArrowLeft') go(-1); else if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', onKey);
-    $('.v-close', lb).onclick = close; $('.prev', lb).onclick = () => go(-1); $('.next', lb).onclick = () => go(1);
+    $('.v-close', lb).onclick = () => close(); $('.prev', lb).onclick = () => go(-1); $('.next', lb).onclick = () => go(1);
     let sx = null;
     lb.addEventListener('touchstart', e => { sx = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
     lb.addEventListener('touchend', e => { if (sx === null) return; const dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 50) go(dx < 0 ? 1 : -1); sx = null; });

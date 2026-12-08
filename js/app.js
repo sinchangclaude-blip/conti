@@ -1,9 +1,9 @@
 // 앱 시작: 탭 이동, 동기화 표시, 각 화면 연결
-import { $, $$, h, icons, toast, modal } from './util.js';
+import { $, $$, h, icons, toast, modal, confirmDialog } from './util.js';
 import { on, sync, cfg, state, pendingCount } from './store.js';
 import { createLibrary } from './library.js';
 import { openEditor } from './editor.js';
-import { initConti, renderConti, renderSaved } from './conti.js';
+import { initConti, renderConti, renderSaved, contiState } from './conti.js';
 import { openViewer } from './viewer.js';
 import { exportDialog } from './export.js';
 import { renderSettings, applyTheme } from './settings.js';
@@ -24,7 +24,7 @@ function goTab(t) {
   if (t === 'saved') renderSaved();
   if (t === 'settings') renderSettings();
   window.scrollTo(0, 0);
-  history.replaceState(null, '', '#' + t);
+  history.replaceState(history.state, '', '#' + t);
 }
 $('#tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) goTab(b.dataset.tab); };
 
@@ -61,6 +61,37 @@ on('changed', d => {
   if (tab === 'library') library.render();
   else if (tab === 'saved') renderSaved();
   else if (tab === 'conti') renderConti();
+});
+
+// ---- 뒤로 가기 보호: 열린 창부터 닫고, 첫 화면에서는 종료 확인 ----
+const guard = () => history.pushState({ seGuard: Date.now() }, '', location.href);
+let exitAsking = false;
+function closeTopOverlay() {
+  const pop = document.querySelector('.menu-pop, .stamp-panel, .chord-panel, .layer-pop, .v-songlist');
+  if (pop) { pop.remove(); return true; }
+  const modals = [...document.querySelectorAll('#modalRoot .modal-back')];
+  const top = modals[modals.length - 1];
+  if (top) { const c = top.querySelector('[data-close]'); if (c) c.click(); return true; } // 진행 중 창(닫기 없음)은 그대로 둠
+  const viewer = document.querySelector('.viewer');
+  if (viewer) { (viewer.querySelector('.v-close') || viewer).click(); return true; }
+  const editor = document.querySelector('.editor');
+  if (editor) { editor.querySelector('.back').click(); return true; }
+  return false;
+}
+window.addEventListener('popstate', async () => {
+  if (exitAsking) return;
+  if (closeTopOverlay()) { guard(); return; }
+  if (tab !== 'library') { goTab('library'); guard(); return; }
+  exitAsking = true;
+  const ok = await confirmDialog('셀라 콘티를 종료할까요?', { ok: '종료', title: '앱 종료' });
+  exitAsking = false;
+  if (ok) { history.back(); setTimeout(() => toast('한 번 더 뒤로 가기를 누르면 앱이 닫혀요'), 400); } else guard();
+});
+guard();
+// 저장하지 않은 내용이 있으면 창 닫기·새로고침 전에 브라우저가 한 번 더 물어봄
+window.addEventListener('beforeunload', e => {
+  const editorDirty = document.querySelector('.editor .save-state')?.textContent === '저장 안 됨';
+  if (editorDirty || contiState().dirty) { e.preventDefault(); e.returnValue = ''; }
 });
 
 // 시작
