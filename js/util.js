@@ -263,3 +263,8 @@ export const ytOpenUrl = ({ id, list, ids }) => {
   if (id) return `https://www.youtube.com/watch?v=${id}${list ? '&list=' + list : ''}`;
   return `https://www.youtube.com/playlist?list=${list}`;
 };
+
+/* ---------- 펜 지우개 버튼 ---------- */
+// S펜 버튼(buttons 2), 펜 지우개 끝(buttons 32 / button 5), PC 마우스 오른쪽 버튼
+export const isEraseButton = e => (e.pointerType === 'pen' || e.pointerType === 'mouse') &&
+  (!!(e.buttons & 2) || !!(e.buttons & 32) || e.button === 2 || e.button === 5);

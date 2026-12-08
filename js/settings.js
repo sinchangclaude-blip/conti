@@ -1,5 +1,5 @@
 // 설정: 구글 시트 연결, 동기화, 오프라인 준비, 화면, 백업, 저장공간
-import { $, h, esc, icons, toast, modal, confirmDialog, download, fmtDate } from './util.js';
+import { $, $$, h, esc, icons, toast, modal, confirmDialog, download, fmtDate, isEraseButton } from './util.js';
 import { cfg, api, sync, state, pendingCount, prefetchAll, exportBackup, importBackup, on, db } from './store.js';
 
 export function applyTheme() {
@@ -39,6 +39,14 @@ export async function renderSettings() {
       <p class="muted">예배당 인터넷이 불안할 때를 대비해, 모든 악보와 주석을 이 기기에 미리 받아 둬요. 한 번 본 악보는 자동으로 저장돼요.</p>
       <button class="btn ghost" id="prefetch" ${cfg.connected ? '' : 'disabled'}><i data-lucide="download-cloud"></i>모든 악보 미리 받기</button>
       <div id="prefetchState" class="muted small"></div>
+    </section>
+
+    <section class="card set-card">
+      <h2><i data-lucide="pen-tool"></i>펜 버튼 시험</h2>
+      <p class="muted">S펜(또는 지우개 끝이 있는 펜)의 <b>버튼을 누른 채</b> 아래 칸을 문질러 보세요. "지우기 인식됨"이 나오면 주석 편집기에서도 버튼으로 지워져요.</p>
+      <div class="pen-test" id="penTest"><span>여기를 펜으로 문질러 보세요</span></div>
+      <div class="muted small" id="penTestInfo">아직 신호 없음</div>
+      <div class="seg" id="inputSeg"><button data-v="pen">기본 그리기: ✍ 펜</button><button data-v="finger">☝ 손가락</button><button data-v="auto">자동(펜 감지)</button></div>
     </section>
 
     <section class="card set-card">
@@ -89,6 +97,20 @@ export async function renderSettings() {
   };
   $('#gsSync').onclick = async () => { try { await sync(); toast('동기화 완료', 'ok'); } catch (e) { toast('동기화 오류: ' + e.message, 'error'); } renderSettings(); };
   $('#gsGuide').onclick = showGuide;
+  // 펜 버튼 시험
+  const pt = $('#penTest'), pti = $('#penTestInfo');
+  const showPen = e => {
+    const erase = isEraseButton(e);
+    pti.innerHTML = `종류: <b>${e.pointerType}</b> · button ${e.button} · buttons ${e.buttons} · 압력 ${(e.pressure || 0).toFixed(2)}`;
+    if (e.buttons || e.type === 'pointerdown') { pt.classList.toggle('erase', erase); pt.querySelector('span').textContent = erase ? '✓ 지우기 인식됨' : (e.pointerType === 'pen' ? '✍ 펜으로 그리기' : e.pointerType === 'touch' ? '☝ 손가락' : '🖱 마우스'); }
+  };
+  ['pointerdown', 'pointermove'].forEach(t => pt.addEventListener(t, e => { e.preventDefault(); showPen(e); }));
+  pt.addEventListener('contextmenu', e => e.preventDefault());
+  const curIn = localStorage.getItem('drawInput2') || 'auto';
+  $$('#inputSeg button').forEach(b => {
+    b.classList.toggle('on', b.dataset.v === curIn);
+    b.onclick = () => { if (b.dataset.v === 'auto') localStorage.removeItem('drawInput2'); else localStorage.setItem('drawInput2', b.dataset.v); renderSettings(); toast('주석 편집기의 기본 그리기 방법을 바꿨어요'); };
+  });
   $('#installBtn2').onclick = () => window.showInstall && window.showInstall();
   if ($('#gsOff')) $('#gsOff').onclick = async () => {
     if (!(await confirmDialog('이 기기에서 구글 연결을 해제할까요?\n시트와 드라이브의 자료는 그대로 남아요.', { ok: '해제' }))) return;

@@ -1,6 +1,6 @@
 // 주석 편집기: 원본 악보 위 투명 레이어에 필기·형광펜·텍스트·도형 (Fabric.js)
 // 좌표는 '원본 사진 픽셀' 기준으로 저장 → 어떤 화면·인쇄 크기에서도 위치가 정확히 맞음
-import { $, $$, h, esc, icons, toast, modal, confirmDialog, promptDialog, keyName } from './util.js';
+import { $, $$, h, esc, icons, toast, modal, confirmDialog, promptDialog, keyName, isEraseButton } from './util.js';
 import { listAnnos, saveAnnoMeta, saveAnnoContent, getAnnoContent, deleteAnno, saveSong, getSong, pageAnno } from './store.js';
 import { loadPageImage } from './render.js';
 
@@ -25,6 +25,7 @@ export function openEditor(song, { annoId } = {}) {
           <select class="ver-select" title="주석 버전"></select>
           <button class="icon-btn ver-menu" title="버전 관리"><i data-lucide="more-vertical"></i></button>
         </div>
+        <button class="btn ghost sm ui-mode" title="도구 막대 크기: 전체보기 → 부분보기 → 최소보기"><i data-lucide="panel-top"></i><span>전체보기</span></button>
         <button class="btn ghost sm toggle-vis" title="주석 보기/숨기기"><i data-lucide="eye"></i><span>주석 보기</span></button>
         <span class="save-state"></span>
         <button class="btn primary save"><i data-lucide="save"></i><span>저장</span></button>
@@ -56,7 +57,17 @@ export function openEditor(song, { annoId } = {}) {
           <button class="icon-btn zoom-in" title="확대"><i data-lucide="zoom-in"></i></button>
         </div>
       </div>
-      <div class="ed-stage"><canvas></canvas><div class="ed-loading"><span class="spinner"></span>악보를 불러오는 중…</div></div>
+      <div class="ed-stage"><canvas></canvas>
+        <div class="mini-bar">
+          <button data-mtool="pen" title="펜"><i data-lucide="pen-line"></i></button>
+          <button data-mtool="hl" title="형광펜"><i data-lucide="highlighter"></i></button>
+          <button data-mtool="text" title="텍스트"><i data-lucide="type"></i></button>
+          <button data-mtool="eraser" title="지우개"><i data-lucide="eraser"></i></button>
+          <button class="m-color" title="색 바꾸기"><span></span></button>
+          <button class="m-undo" title="실행 취소"><i data-lucide="undo-2"></i></button>
+          <button class="m-redo" title="다시 실행"><i data-lucide="redo-2"></i></button>
+          <button class="m-expand" title="도구 펼치기"><i data-lucide="chevrons-up"></i></button>
+        </div><div class="ed-loading"><span class="spinner"></span>악보를 불러오는 중…</div></div>
     </div>`);
     document.body.appendChild(el);
     document.body.classList.add('no-scroll');
@@ -81,7 +92,9 @@ export function openEditor(song, { annoId } = {}) {
     if (!anno) anno = { songId: song.id, name: '기본' };
     let page = 0, imgW = 1000, imgH = 1400;
     let tool = 'pen', color = PEN_COLORS[1], hlColor = HL_COLORS[0], wLevel = 2;
-    let visible = true, penOnly = localStorage.getItem('drawInput') === 'pen'; // 기본: 손가락으로도 그리기
+    // 그리기 방법: 직접 고른 값이 있으면 그대로, 없으면 펜이 있는 기기는 펜 모드(펜 우선), 펜이 없는 기기는 손가락
+    const chosenInput = localStorage.getItem('drawInput2');
+    let visible = true, penOnly = chosenInput ? chosenInput === 'pen' : localStorage.getItem('hasPen') === '1';
     let dirty = false, restoring = false, hist = [], histPos = -1;
     const fitVpt = () => {
       const W = canvas.getWidth(), H = canvas.getHeight();
@@ -305,6 +318,8 @@ export function openEditor(song, { annoId } = {}) {
       canvas.requestRenderAll();
       drawColors(); updateBtns();
       el.dataset.tool = t;
+      $$('[data-mtool]', el).forEach(b => b.classList.toggle('on', b.dataset.mtool === t));
+      const mc = $('.m-color span', el); if (mc) mc.style.background = curColor();
     }
     $('.tools', el).onclick = e => { const b = e.target.closest('[data-tool]'); if (b) setTool(b.dataset.tool); };
     $('.colors', el).onclick = e => {
@@ -511,29 +526,51 @@ export function openEditor(song, { annoId } = {}) {
       if (drag) { restoring = true; canvas.remove(drag.o); restoring = false; drag = null; }
       erasing = false;
     }
-    // ---- S펜 버튼(또는 펜 지우개 끝)을 누른 채 문지르면 지우기 ----
+    // ---- S펜 버튼(또는 펜 지우개 끝, PC는 마우스 오른쪽 버튼)을 누른 채 문지르면 지우기 ----
+    // 갤럭시는 펜이 화면에 닿은 '뒤에' 버튼 신호가 오는 경우가 많아서, 그리는 도중에 버튼이 눌려도 지우기로 바꿈
     let penErase = null;
-    const isPenEraser = e => e.pointerType === 'pen' && ((e.buttons & 2) || (e.buttons & 32) || e.button === 2 || e.button === 5);
-    stage.addEventListener('pointerdown', e => {
-      if (!isPenEraser(e) || !visible || !fabric.EraserBrush) return;
-      e.stopPropagation(); e.preventDefault();
+    function startPenErase(e) {
+      if (!visible || !fabric.EraserBrush) return false;
       cancelDrawing(e);
       penErase = { prev: tool, id: e.pointerId };
       setTool('eraser');
       try { stage.setPointerCapture(e.pointerId); } catch {}
+      canvas._resetTransformEventData && canvas._resetTransformEventData(); // 이전 획에서 남은 위치 정보 지우기
       canvas._onMouseDownInDrawingMode(e);
+      return true;
+    }
+    function stopPenErase(e, isUp) {
+      try { canvas._resetTransformEventData && canvas._resetTransformEventData(); canvas._onMouseUpInDrawingMode(e); } catch {}
+      canvas._resetTransformEventData && canvas._resetTransformEventData();
+      const prev = penErase.prev; penErase = null;
+      setTool(prev);
+      if (!isUp) ignorePointer = e.pointerId; // 버튼만 뗐을 때: 펜을 뗄 때까지 나머지 움직임은 무시
+    }
+    let ignorePointer = null;
+    stage.addEventListener('pointerdown', e => {
+      ignorePointer = null;
+      if (!isEraseButton(e)) return;
+      e.stopPropagation(); e.preventDefault();
+      startPenErase(e);
     }, true);
     stage.addEventListener('pointermove', e => {
+      if (ignorePointer === e.pointerId) { e.stopPropagation(); return; }
+      if (!penErase && e.pointerType === 'pen' && isEraseButton(e) && (e.buttons & 1)) { // 화면에 닿은 상태에서 버튼이 눌림
+        e.stopPropagation(); e.preventDefault();
+        startPenErase(e);
+        return;
+      }
       if (!penErase || e.pointerId !== penErase.id) return;
       e.stopPropagation(); e.preventDefault();
+      if (e.pointerType === 'pen' && e.buttons && !isEraseButton(e)) return stopPenErase(e, false);
+      canvas._resetTransformEventData && canvas._resetTransformEventData();
       canvas._onMouseMoveInDrawingMode(e);
     }, true);
     const endPenErase = e => {
+      if (ignorePointer === e.pointerId) { ignorePointer = null; e.stopPropagation(); return; }
       if (!penErase || e.pointerId !== penErase.id) return;
       e.stopPropagation(); e.preventDefault();
-      try { canvas._onMouseUpInDrawingMode(e); } catch {}
-      const prev = penErase.prev; penErase = null;
-      setTool(prev);
+      stopPenErase(e, true);
     };
     stage.addEventListener('pointerup', endPenErase, true);
     stage.addEventListener('pointercancel', endPenErase, true);
@@ -599,18 +636,46 @@ export function openEditor(song, { annoId } = {}) {
     $('.input-mode', el).onclick = e => {
       const b = e.target.closest('[data-im]'); if (!b) return;
       penOnly = b.dataset.im === 'pen';
-      localStorage.setItem('drawInput', penOnly ? 'pen' : 'finger');
+      localStorage.setItem('drawInput2', penOnly ? 'pen' : 'finger');
       paintIm();
       toast(penOnly ? '펜으로 그려요. 손가락으로는 화면을 움직이고 두 손가락으로 확대해요' : '손가락으로 그려요. 두 손가락으로 화면을 움직이고 확대해요');
     };
     paintIm();
-    let penHinted = !!localStorage.getItem('penHinted');
+    // 펜이 처음 감지되면 이 기기를 '펜 있는 기기'로 기억하고 펜 모드로 자동 전환(직접 고른 적이 없을 때)
     stage.addEventListener('pointerdown', e => {
-      if (e.pointerType === 'pen' && !penOnly && !penHinted) {
-        penHinted = true; localStorage.setItem('penHinted', '1');
-        toast('펜이 감지됐어요. 위쪽 "그리기"를 ✍ 펜으로 바꾸면 손바닥이 닿아도 그려지지 않아요');
+      if (e.pointerType !== 'pen') return;
+      if (localStorage.getItem('hasPen') !== '1') localStorage.setItem('hasPen', '1');
+      if (!penOnly && !localStorage.getItem('drawInput2')) {
+        penOnly = true; paintIm();
+        toast('펜이 감지돼서 ✍ 펜 모드로 바꿨어요. 손가락으로는 화면을 움직여요');
       }
     }, true);
+
+    // ---- 도구 막대 보기: 전체보기 / 부분보기 / 최소보기 ----
+    const UI_MODES = [['full', '전체보기', 'panel-top'], ['compact', '부분보기', 'panel-top-close'], ['min', '최소보기', 'minimize-2']];
+    let uiMode = localStorage.getItem('edUi') || (innerWidth < 600 ? 'compact' : 'full');
+    function setUi(m) {
+      uiMode = m; localStorage.setItem('edUi', m);
+      el.dataset.ui = m;
+      const [, label, ic] = UI_MODES.find(x => x[0] === m);
+      $('.ui-mode', el).innerHTML = `<i data-lucide="${ic}"></i><span>${label}</span>`; icons();
+    }
+    $('.ui-mode', el).onclick = () => { const i = UI_MODES.findIndex(x => x[0] === uiMode); setUi(UI_MODES[(i + 1) % 3][0]); toast(UI_MODES[(UI_MODES.findIndex(x => x[0] === uiMode))][1] + '로 바꿨어요'); };
+    $('.mini-bar', el).addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.mtool) setTool(b.dataset.mtool);
+      else if (b.classList.contains('m-undo')) $('.undo', el).click();
+      else if (b.classList.contains('m-redo')) $('.redo', el).click();
+      else if (b.classList.contains('m-expand')) setUi('compact');
+      else if (b.classList.contains('m-color')) {
+        const list = tool === 'hl' ? HL_COLORS : PEN_COLORS;
+        const cur = tool === 'hl' ? hlColor : color;
+        const next = list[(list.indexOf(cur) + 1) % list.length];
+        if (tool === 'hl') hlColor = next; else color = next;
+        setTool(tool);
+      }
+    });
+    setUi(uiMode);
 
     // ---- 기타 버튼 ----
     $('.undo', el).onclick = () => { if (histPos > 0) { histPos--; restore(hist[histPos]); } };

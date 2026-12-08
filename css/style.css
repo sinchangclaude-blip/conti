@@ -496,3 +496,31 @@ pre.code { background: #0f172a; color: #d8e1f3; padding: 14px; border-radius: 10
   .tool { width: 42px; height: 42px; }
   .ver-select { max-width: 110px; }
 }
+
+.pen-test { height: 120px; border: 2px dashed var(--line2); border-radius: 12px; display: flex; align-items: center; justify-content: center; color: var(--muted); font-weight: 700; touch-action: none; user-select: none; -webkit-user-select: none; }
+.pen-test.erase { border-color: var(--ok); color: var(--ok); background: color-mix(in srgb, var(--ok) 8%, transparent); }
+
+/* ---------- 도구 막대 보기: 부분보기 / 최소보기 ---------- */
+.mini-bar { display: none; position: absolute; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 5;
+  background: color-mix(in srgb, var(--surface) 94%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--line); border-radius: 999px; box-shadow: 0 8px 28px rgba(30,20,80,.22); padding: 5px; gap: 2px; }
+.mini-bar button { width: 44px; height: 44px; border: 0; background: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--text); }
+.mini-bar button.on { background: var(--primary); color: #fff; }
+.mini-bar .m-color span { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--line2); }
+.editor[data-ui="min"] .mini-bar { display: flex; }
+.editor[data-ui="min"] .ed-toolbar { display: none; }
+.editor[data-ui="min"] .ed-ver, .editor[data-ui="min"] .save-state, .editor[data-ui="min"] .ed-title .badge,
+.editor[data-ui="min"] .toggle-vis span, .editor[data-ui="min"] .back span { display: none; }
+.editor[data-ui="min"] .ed-top { padding-top: max(4px, env(safe-area-inset-top)); padding-bottom: 4px; }
+.editor[data-ui="compact"] .input-mode, .editor[data-ui="compact"] .tool span,
+.editor[data-ui="compact"] [data-tool="line"], .editor[data-ui="compact"] [data-tool="rect"], .editor[data-ui="compact"] [data-tool="hand"],
+.editor[data-ui="compact"] .zoom-in, .editor[data-ui="compact"] .zoom-out, .editor[data-ui="compact"] .songform-btn,
+.editor[data-ui="compact"] .ed-ver, .editor[data-ui="compact"] .save-state, .editor[data-ui="compact"] .toggle-vis span { display: none; }
+.editor[data-ui="compact"] .tool { width: 40px; height: 40px; }
+.editor[data-ui="compact"] .swatch { width: 28px; height: 28px; margin: 0 1px; }
+.editor[data-ui="compact"] .wbtn { width: 34px; height: 34px; }
+.editor[data-ui="compact"] .ed-toolbar { padding: 4px 8px; gap: 4px; }
+.editor[data-ui="compact"] .tool-group { padding-right: 4px; }
+.editor[data-ui="compact"] .ed-toolbar .tools { width: auto; }
+@media (max-width: 900px) { .ui-mode span { display: none; } }
+body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-inset-bottom)); }
