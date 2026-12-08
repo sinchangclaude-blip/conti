@@ -1,0 +1,347 @@
+// 데이터 저장소: 기기 캐시(IndexedDB) + 구글 시트/드라이브 동기화(Apps Script)
+import { uid, blobToBase64, base64ToBlob } from './util.js';
+
+export const db = new Dexie('contiMaker');
+db.version(1).stores({
+  songs: 'id, title, updatedAt',
+  annos: 'id, songId, updatedAt',
+  contis: 'id, date, updatedAt',
+  files: 'id',          // {id, blob, ver}
+  outbox: '++seq, k',   // {k, kind:'put'|'file'|'trash', table, id, ids}
+  meta: 'k'
+});
+
+const bus = new EventTarget();
+export const on = (ev, fn) => bus.addEventListener(ev, e => fn(e.detail));
+const emit = (ev, detail) => bus.dispatchEvent(new CustomEvent(ev, { detail }));
+
+/* ---------- 설정 ---------- */
+export const cfg = {
+  get url() { return localStorage.getItem('gs_url') || ''; },
+  set url(v) { localStorage.setItem('gs_url', v.trim()); },
+  get key() { return localStorage.getItem('gs_key') || ''; },
+  set key(v) { localStorage.setItem('gs_key', v); },
+  get connected() { return !!(this.url && this.key); }
+};
+
+/* ---------- 서버 호출 ---------- */
+export async function api(action, payload = {}, { url = cfg.url, key = cfg.key, timeout = 120000 } = {}) {
+  if (!url) throw new Error('구글 시트가 연결되지 않았어요');
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), timeout);
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action, key, ...payload }),
+      signal: ctrl.signal, redirect: 'follow'
+    });
+    const text = await res.text();
+    let data;
+    try { data = JSON.parse(text); } catch { throw new Error('연결 주소를 확인해 주세요(웹 앱 URL이 아니거나 권한 설정이 "모든 사용자"가 아니에요)'); }
+    if (!data.ok) { const err = new Error(data.error || '서버 오류'); err.code = data.code; throw err; }
+    return data;
+  } catch (e) {
+    if (e.code) throw e;
+    if (e.name === 'AbortError') throw new Error('서버 응답이 너무 늦어요');
+    if (e instanceof TypeError) throw new Error('인터넷 연결 또는 연결 주소를 확인해 주세요');
+    throw e;
+  } finally { clearTimeout(t); }
+}
+
+/* ---------- 기록 ---------- */
+const alive = r => r && !r.deleted;
+
+export async function listSongs() { return (await db.songs.toArray()).filter(alive); }
+export const getSong = id => db.songs.get(id);
+export async function listAnnos(songId) { return (await db.annos.where('songId').equals(songId).toArray()).filter(alive).sort((a, b) => a.createdAt - b.createdAt); }
+export const getAnno = id => db.annos.get(id);
+export async function listContis() { return (await db.contis.toArray()).filter(alive); }
+export const getConti = id => db.contis.get(id);
+
+async function enqueue(item) {
+  // 같은 대상의 이전 대기 작업은 지우고 최신 것만 남김
+  await db.outbox.where('k').equals(item.k).delete();
+  await db.outbox.add(item);
+  emit('pending', await db.outbox.count());
+  scheduleSync();
+}
+
+async function putRecord(table, rec) {
+  rec.updatedAt = Date.now();
+  await db[table].put(rec);
+  await enqueue({ k: table + ':' + rec.id, kind: 'put', table, id: rec.id });
+  emit('changed', { table, id: rec.id });
+  return rec;
+}
+
+export async function saveSong(song) {
+  if (!song.id) { song.id = uid(); song.createdAt = Date.now(); }
+  return putRecord('songs', song);
+}
+export async function saveConti(c) {
+  if (!c.id) { c.id = uid(); c.createdAt = Date.now(); }
+  return putRecord('contis', c);
+}
+export async function saveAnnoMeta(a) {
+  if (!a.id) { a.id = uid(); a.createdAt = Date.now(); }
+  return putRecord('annos', a);
+}
+
+export async function deleteSong(song) {
+  const annos = await listAnnos(song.id);
+  for (const a of annos) { a.deleted = true; await putRecord('annos', a); }
+  const ids = [...(song.pages || []).map(p => p.id), song.thumbId, ...annos.map(a => 'anno_' + a.id)].filter(Boolean);
+  song.deleted = true;
+  await putRecord('songs', song);
+  await enqueue({ k: 'trash:' + song.id, kind: 'trash', ids });
+  await db.files.bulkDelete(ids);
+}
+export async function deleteAnno(a) {
+  a.deleted = true;
+  await putRecord('annos', a);
+  await enqueue({ k: 'trash:' + a.id, kind: 'trash', ids: ['anno_' + a.id] });
+}
+export async function deleteConti(c) { c.deleted = true; return putRecord('contis', c); }
+
+/* ---------- 파일(사진·주석) ---------- */
+export async function addFile(blob, id = uid(), ver = 0) {
+  await db.files.put({ id, blob, ver });
+  await enqueue({ k: 'file:' + id, kind: 'file', id });
+  return id;
+}
+
+const inflight = new Map();
+export async function getFile(id, ver = 0, { strict = false } = {}) {
+  if (!id) return null;
+  const f = await db.files.get(id);
+  if (f && (f.ver || 0) >= (ver || 0)) return f.blob;
+  if (!cfg.connected) return f ? f.blob : null;
+  if (strict && inflight.has(id)) { try { return await inflight.get(id); } catch (e) { throw e; } }
+  if (inflight.has(id)) return inflight.get(id);
+  const p = (async () => {
+    try {
+      const r = await api('getFile', { id });
+      const blob = base64ToBlob(r.data, r.mime);
+      await db.files.put({ id, blob, ver });
+      return blob;
+    } catch (e) {
+      if (f && !strict) return f.blob;
+      throw e;
+    } finally { inflight.delete(id); }
+  })();
+  inflight.set(id, p);
+  return p;
+}
+export const isCached = async id => !!(await db.files.get(id));
+
+// 주석 내용: { pages: { "0": [fabric 객체...], ... } }
+// strict: 불러오기에 실패하면 빈 주석 대신 오류를 냄(편집기에서 서버 주석을 빈 내용으로 덮어쓰지 않도록)
+export async function getAnnoContent(anno, { strict = false } = {}) {
+  if (!anno || !anno.id) return { pages: {} };
+  try {
+    const blob = await getFile('anno_' + anno.id, anno.contentVer || 0, { strict });
+    if (!blob) { if (strict && anno.contentVer && cfg.connected) throw new Error('주석 파일이 없어요'); return { pages: {} }; }
+    return JSON.parse(await blob.text());
+  } catch (e) { if (strict) throw e; console.warn(e); return { pages: {} }; }
+}
+// 페이지별 주석 꺼내기: 페이지 고유 id 기준(순서를 바꾸거나 지워도 제자리)
+export const pageAnno = (content, page) => (content.pages && page && content.pages[page.id]) || [];
+export async function saveAnnoContent(anno, content) {
+  if (!anno.id) { anno.id = uid(); anno.createdAt = Date.now(); }
+  anno.contentVer = Date.now();
+  const blob = new Blob([JSON.stringify(content)], { type: 'application/json' });
+  await addFile(blob, 'anno_' + anno.id, anno.contentVer);
+  await saveAnnoMeta(anno);
+}
+
+/* ---------- 동기화 ---------- */
+let syncing = null, timer = null;
+export const state = { online: navigator.onLine, lastSync: Number(localStorage.getItem('lastSync') || 0), error: '' };
+
+export function scheduleSync(ms = 1500) {
+  clearTimeout(timer);
+  timer = setTimeout(() => sync().catch(() => {}), ms);
+}
+
+export async function pendingCount() { return db.outbox.count(); }
+
+export function sync() {
+  if (!cfg.connected) return Promise.resolve();
+  if (syncing) return syncing;
+  syncing = (async () => {
+    emit('sync', 'start');
+    try {
+      await push();
+      await pull();
+      state.error = '';
+      state.lastSync = Date.now();
+      localStorage.setItem('lastSync', state.lastSync);
+      emit('sync', 'done');
+    } catch (e) {
+      state.error = e.message;
+      emit('sync', 'error');
+      throw e;
+    } finally {
+      syncing = null;
+      emit('pending', await db.outbox.count());
+    }
+  })();
+  return syncing;
+}
+
+async function push() {
+  const items = await db.outbox.orderBy('seq').toArray();
+  for (const it of items) {
+    if (it.kind === 'file') {
+      const f = await db.files.get(it.id);
+      if (f) {
+        const mime = f.blob.type || 'application/octet-stream';
+        await api('putFile', { id: it.id, mime, ver: f.ver || 0, data: await blobToBase64(f.blob) });
+      }
+    } else if (it.kind === 'put') {
+      const rec = await db[it.table].get(it.id);
+      if (rec) {
+        const extra = it.table === 'contis' ? { pin: pins.get(it.id), newPin: pins.pending(it.id) } : {};
+        try {
+          const r = await api('put', { table: it.table, record: rec, ...extra });
+          if (extra.newPin) { pins.set(it.id, extra.newPin); pins.clearPending(it.id); }
+          if (r.stale) {
+            // 다른 기기에서 더 최근에 고친 내용이 있음 → 서버 내용으로 맞춤
+            await db[it.table].update(it.id, { updatedAt: 0 });
+            await db.meta.delete('pullSince');
+            emit('stale', { table: it.table, rec });
+          }
+        } catch (e) {
+          if (e.code !== 'PIN') throw e;
+          // 비밀번호가 맞지 않음: 이 기기의 변경을 버리고 서버 내용으로 되돌림
+          await db.outbox.delete(it.seq);
+          await db.contis.update(it.id, { updatedAt: 0 });
+          await db.meta.delete('pullSince');
+          pins.remove(it.id);
+          pins.clearPending(it.id);
+          emit('pinRejected', rec);
+          continue;
+        }
+      }
+    } else if (it.kind === 'trash') {
+      await api('trashFiles', { ids: it.ids });
+    }
+    await db.outbox.delete(it.seq);
+    emit('pending', await db.outbox.count());
+  }
+}
+
+async function pull() {
+  const since = Number((await db.meta.get('pullSince'))?.v || 0);
+  const r = await api('pull', { since: Math.max(0, since - 5000) });
+  const pending = new Set((await db.outbox.toArray()).map(o => o.k));
+  let changed = 0;
+  for (const table of ['songs', 'annos', 'contis']) {
+    for (const rec of r[table] || []) {
+      if (pending.has(table + ':' + rec.id)) continue;
+      const cur = await db[table].get(rec.id);
+      if (cur && cur.updatedAt >= rec.updatedAt) continue;
+      await db[table].put(rec);
+      changed++;
+    }
+  }
+  await db.meta.put({ k: 'pullSince', v: r.now });
+  if (changed) emit('changed', { remote: true, count: changed });
+}
+
+window.addEventListener('online', () => { state.online = true; scheduleSync(500); });
+window.addEventListener('offline', () => { state.online = false; emit('sync', 'offline'); });
+setInterval(() => { if (document.visibilityState === 'visible') scheduleSync(0); }, 60000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') scheduleSync(300); });
+
+/* ---------- 오프라인 준비: 모든 악보 내려받기 ---------- */
+export async function prefetchAll(onProgress) {
+  const songs = await listSongs();
+  const ids = [];
+  for (const s of songs) { (s.pages || []).forEach(p => ids.push([p.id, 0])); if (s.thumbId) ids.push([s.thumbId, 0]); }
+  for (const a of (await db.annos.toArray()).filter(alive)) ids.push(['anno_' + a.id, a.contentVer || 0]);
+  let done = 0, fail = 0;
+  for (const [id, ver] of ids) {
+    try { await getFile(id, ver); } catch { fail++; }
+    onProgress && onProgress(++done, ids.length);
+  }
+  return { total: ids.length, fail };
+}
+
+/* ---------- 백업 ---------- */
+export async function exportBackup() {
+  const zip = new JSZip();
+  const data = { app: 'conti-maker', v: 1, at: Date.now(), songs: await db.songs.toArray(), annos: await db.annos.toArray(), contis: await db.contis.toArray() };
+  zip.file('data.json', JSON.stringify(data));
+  const files = await db.files.toArray();
+  const vers = {};
+  for (const f of files) { zip.file('files/' + f.id, f.blob); vers[f.id] = { ver: f.ver || 0, type: f.blob.type }; }
+  zip.file('files.json', JSON.stringify(vers));
+  return zip.generateAsync({ type: 'blob' });
+}
+
+export async function importBackup(file, mode = 'merge') {
+  const zip = await JSZip.loadAsync(file);
+  const data = JSON.parse(await zip.file('data.json').async('string'));
+  if (data.app !== 'conti-maker') throw new Error('셀라 콘티 백업 파일이 아니에요');
+  const vers = JSON.parse(await zip.file('files.json').async('string'));
+  if (mode === 'replace') { await db.songs.clear(); await db.annos.clear(); await db.contis.clear(); }
+  let n = 0;
+  for (const id of Object.keys(vers)) {
+    const local = await db.files.get(id);
+    if (local && (local.ver || 0) >= (vers[id].ver || 0)) continue; // 이미 같거나 더 새 파일이 있으면 건너뜀
+    if (!local && cfg.connected && !id.startsWith('anno_') && mode === 'merge') {
+      // 서버에 이미 있을 수 있는 사진은 기기에만 넣고 다시 올리지 않음
+      const b0 = await zip.file('files/' + id).async('blob');
+      await db.files.put({ id, blob: new Blob([b0], { type: vers[id].type }), ver: vers[id].ver || 0 });
+      continue;
+    }
+    const b = await zip.file('files/' + id).async('blob');
+    await addFile(new Blob([b], { type: vers[id].type }), id, vers[id].ver);
+  }
+  for (const table of ['songs', 'annos', 'contis']) {
+    for (const rec of data[table]) {
+      const cur = await db[table].get(rec.id);
+      if (mode === 'merge' && cur && cur.updatedAt >= rec.updatedAt) continue;
+      await db[table].put(rec);
+      await enqueue({ k: table + ':' + rec.id, kind: 'put', table, id: rec.id });
+      n++;
+    }
+  }
+  emit('changed', { import: true });
+  return n;
+}
+
+export async function trashFiles(ids) {
+  ids = ids.filter(Boolean);
+  if (!ids.length) return;
+  await db.files.bulkDelete(ids);
+  await enqueue({ k: 'trash:' + ids.join(','), kind: 'trash', ids });
+}
+
+/* ---------- 콘티 수정 비밀번호(숫자 4자리) ---------- */
+const PK = 'contiPins', PPK = 'contiPinsPending';
+const rd = k => { try { return JSON.parse(localStorage.getItem(k) || '{}'); } catch { return {}; } };
+const wr = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+export const pins = {
+  get: id => rd(PK)[id] || '',
+  has: id => !!rd(PK)[id],
+  set(id, pin) { const m = rd(PK); m[id] = pin; wr(PK, m); },
+  remove(id) { const m = rd(PK); delete m[id]; wr(PK, m); },
+  pending: id => rd(PPK)[id] || '',
+  setPending(id, pin) { const m = rd(PPK); m[id] = pin; wr(PPK, m); if (!this.has(id)) this.set(id, pin); },
+  clearPending(id) { const m = rd(PPK); delete m[id]; wr(PPK, m); }
+};
+// 이 기기에서 수정할 수 있는 콘티인가?
+export const canEdit = c => !c || !c.id || !c.locked || pins.has(c.id);
+export async function verifyPin(c, pin) {
+  if (!/^[0-9]{4}$/.test(pin)) return false;
+  if (cfg.connected) {
+    const r = await api('checkPin', { id: c.id, pin });
+    if (r.none) return pins.get(c.id) ? pins.get(c.id) === pin : true;
+    if (r.valid) pins.set(c.id, pin);
+    return r.valid;
+  }
+  return pins.get(c.id) === pin;
+}

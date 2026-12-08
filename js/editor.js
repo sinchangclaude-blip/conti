@@ -1,0 +1,524 @@
+// 주석 편집기: 원본 악보 위 투명 레이어에 필기·형광펜·텍스트·도형 (Fabric.js)
+// 좌표는 '원본 사진 픽셀' 기준으로 저장 → 어떤 화면·인쇄 크기에서도 위치가 정확히 맞음
+import { $, $$, h, esc, icons, toast, confirmDialog, promptDialog, keyName } from './util.js';
+import { listAnnos, saveAnnoMeta, saveAnnoContent, getAnnoContent, deleteAnno, saveSong, getSong, pageAnno } from './store.js';
+import { loadPageImage } from './render.js';
+
+const PEN_COLORS = ['#111111', '#e03131', '#1c64f2', '#2b8a3e', '#f08c00', '#7048e8'];
+const HL_COLORS = ['#ffd43b', '#8ce99a', '#faa2c1', '#74c0fc'];
+const TOOLS = [
+  ['select', 'mouse-pointer-2', '선택·이동'], ['pen', 'pen-line', '펜'], ['hl', 'highlighter', '형광펜'], ['text', 'type', '텍스트'],
+  ['line', 'minus', '직선'], ['arrow', 'move-up-right', '화살표'], ['circle', 'circle', '동그라미'], ['rect', 'square', '네모'],
+  ['eraser', 'eraser', '지우개'], ['hand', 'hand', '화면 이동']
+];
+
+export function openEditor(song, { annoId } = {}) {
+  return new Promise(async resolve => {
+    const el = h(`<div class="editor">
+      <header class="ed-top">
+        <button class="btn ghost back"><i data-lucide="arrow-left"></i><span>닫기</span></button>
+        <div class="ed-title"><b>${esc(song.title)}</b><span class="badge key">${esc(keyName(song.key, song.mode))}</span></div>
+        <div class="ed-pages"></div>
+        <div class="ed-ver">
+          <select class="ver-select" title="주석 버전"></select>
+          <button class="icon-btn ver-menu" title="버전 관리"><i data-lucide="more-vertical"></i></button>
+        </div>
+        <span class="save-state"></span>
+        <button class="btn primary save"><i data-lucide="save"></i><span>저장</span></button>
+      </header>
+      <div class="ed-toolbar">
+        <div class="tool-group tools">${TOOLS.map(([id, ic, label]) => `<button class="tool" data-tool="${id}" title="${label}"><i data-lucide="${ic}"></i><span>${label}</span></button>`).join('')}</div>
+        <div class="tool-group colors"></div>
+        <div class="tool-group widths">
+          <button class="wbtn" data-w="1" title="가늘게"><span style="height:2px"></span></button>
+          <button class="wbtn" data-w="2" title="보통"><span style="height:4px"></span></button>
+          <button class="wbtn" data-w="4" title="굵게"><span style="height:7px"></span></button>
+        </div>
+        <div class="tool-group actions">
+          <button class="icon-btn undo" title="실행 취소 (Ctrl+Z)"><i data-lucide="undo-2"></i></button>
+          <button class="icon-btn redo" title="다시 실행 (Ctrl+Y)"><i data-lucide="redo-2"></i></button>
+          <button class="icon-btn del-sel" title="선택한 주석 삭제"><i data-lucide="trash-2"></i></button>
+          <button class="icon-btn zoom-out" title="축소"><i data-lucide="zoom-out"></i></button>
+          <button class="icon-btn zoom-fit" title="화면에 맞추기"><i data-lucide="scan"></i></button>
+          <button class="icon-btn zoom-in" title="확대"><i data-lucide="zoom-in"></i></button>
+          <button class="icon-btn toggle-vis" title="주석 보기/숨기기"><i data-lucide="eye"></i></button>
+          <button class="chip pen-only" title="켜면 손가락은 화면 이동만, 필기는 펜(애플펜슬·S펜)으로만">펜 전용</button>
+        </div>
+      </div>
+      <div class="ed-stage"><canvas></canvas><div class="ed-loading"><span class="spinner"></span>악보를 불러오는 중…</div></div>
+    </div>`);
+    document.body.appendChild(el);
+    document.body.classList.add('no-scroll');
+    icons();
+
+    const stage = $('.ed-stage', el);
+    const canvas = new fabric.Canvas($('canvas', el), {
+      enablePointerEvents: true, preserveObjectStacking: true, selection: true,
+      targetFindTolerance: 8, fireRightClick: false, stopContextMenu: true
+    });
+    canvas.setDimensions({ width: stage.clientWidth, height: stage.clientHeight });
+
+    // ---- 상태 ----
+    let annos = await listAnnos(song.id);
+    let anno = annos.find(a => a.id === annoId) || annos.find(a => a.id === song.activeAnnoId) || annos[0] || null;
+    let loadFailed = false;
+    const loadContent = async a => {
+      try { const c = await getAnnoContent(a, { strict: true }); loadFailed = false; return c; }
+      catch (e) { loadFailed = true; toast('주석을 불러오지 못했어요(인터넷 확인). 지금은 보기만 할 수 있어요', 'error'); return { pages: {} }; }
+    };
+    let content = anno ? await loadContent(anno) : { pages: {} };
+    if (!anno) anno = { songId: song.id, name: '기본' };
+    let page = 0, imgW = 1000, imgH = 1400;
+    let tool = 'pen', color = PEN_COLORS[1], hlColor = HL_COLORS[0], wLevel = 2;
+    let visible = true, penOnly = localStorage.getItem('penOnly') === '1';
+    let dirty = false, restoring = false, hist = [], histPos = -1;
+    const fitVpt = () => {
+      const W = canvas.getWidth(), H = canvas.getHeight();
+      const z = Math.min(W / imgW, H / imgH) * 0.97;
+      return [z, 0, 0, z, (W - imgW * z) / 2, (H - imgH * z) / 2];
+    };
+
+    // ---- 저장 ----
+    const setState = t => $('.save-state', el).textContent = t;
+    const markDirty = () => { dirty = true; setState('저장 안 됨'); };
+    const snapshot = () => canvas.getObjects().filter(o => !o._temp).map(o => o.toObject(['hl']));
+    async function save(silent) {
+      if (loadFailed) { if (!silent) toast('주석을 불러오지 못한 상태라 저장하지 않았어요. 인터넷 연결 후 다시 열어 주세요', 'error'); dirty = false; return; }
+      if (pageLoaded) content.pages[song.pages[page].id] = snapshot();
+      Object.keys(content.pages).forEach(k => { if (!content.pages[k] || !content.pages[k].length) delete content.pages[k]; });
+      setState('저장 중…');
+      const isNew = !anno.id;
+      await saveAnnoContent(anno, content);
+      if (isNew) { annos.push(anno); drawVersions(); }
+      const fresh = await getSong(song.id);
+      if (fresh && fresh.activeAnnoId !== anno.id) { fresh.activeAnnoId = anno.id; await saveSong(fresh); song.activeAnnoId = anno.id; }
+      dirty = false;
+      setState('저장됨 ' + new Date().toTimeString().slice(0, 5));
+      if (!silent) toast('주석을 저장했어요', 'ok');
+    }
+    const autosave = setInterval(() => { if (dirty) save(true).catch(e => setState('저장 실패')); }, 30000);
+
+    // ---- 기록(실행 취소) ----
+    function pushHist() {
+      if (restoring) return;
+      hist = hist.slice(0, histPos + 1);
+      hist.push(JSON.stringify(snapshot()));
+      if (hist.length > 60) hist.shift();
+      histPos = hist.length - 1;
+      markDirty();
+      updateBtns();
+    }
+    async function restore(json) {
+      restoring = true;
+      canvas.discardActiveObject();
+      canvas.getObjects().slice().forEach(o => canvas.remove(o));
+      const objs = await new Promise(r => fabric.util.enlivenObjects(JSON.parse(json), r));
+      objs.forEach(o => { prepObj(o); canvas.add(o); });
+      canvas.requestRenderAll();
+      restoring = false;
+      markDirty(); updateBtns();
+    }
+    function updateBtns() {
+      $('.undo', el).disabled = histPos <= 0;
+      $('.redo', el).disabled = histPos >= hist.length - 1;
+      $('.del-sel', el).disabled = !canvas.getActiveObject();
+    }
+    function prepObj(o) {
+      o.perPixelTargetFind = o.type !== 'i-text' && o.type !== 'textbox';
+      o.visible = visible;
+      o.set({ borderColor: '#4263eb', cornerColor: '#4263eb', cornerStyle: 'circle', transparentCorners: false, cornerSize: 14 });
+      applyToolToObj(o);
+    }
+    function applyToolToObj(o) {
+      const sel = tool === 'select' || (tool === 'text' && (o.type === 'i-text'));
+      o.selectable = sel && visible;
+      o.evented = (sel || tool === 'eraser') && visible;
+    }
+
+    // ---- 페이지 불러오기 ----
+    let pageLoaded = false;
+    async function loadPage(i, keep = true) {
+      $('.ed-loading', el).style.display = 'flex';
+      if (keep && pageLoaded) content.pages[song.pages[page].id] = snapshot();
+      pageLoaded = false;
+      page = i;
+      drawPages();
+      try {
+        const p = song.pages[i];
+        const { img } = await loadPageImage(p);
+        imgW = p.w || img.naturalWidth; imgH = p.h || img.naturalHeight;
+        restoring = true;
+        canvas.discardActiveObject();
+        canvas.getObjects().slice().forEach(o => canvas.remove(o));
+        const bg = new fabric.Image(img, { scaleX: imgW / img.naturalWidth, scaleY: imgH / img.naturalHeight, objectCaching: false });
+        canvas.setBackgroundImage(bg, () => {});
+        canvas.backgroundColor = '#ffffff';
+        const objs = await new Promise(r => fabric.util.enlivenObjects(pageAnno(content, p), r));
+        objs.forEach(o => { prepObj(o); canvas.add(o); });
+        restoring = false;
+        canvas.setViewportTransform(fitVpt());
+        canvas.requestRenderAll();
+        hist = [JSON.stringify(snapshot())]; histPos = 0; updateBtns();
+        pageLoaded = true;
+      } catch (e) {
+        restoring = false;
+        toast(e.message, 'error');
+      }
+      $('.ed-loading', el).style.display = 'none';
+    }
+    function drawPages() {
+      const n = song.pages.length;
+      $('.ed-pages', el).innerHTML = n > 1 ? song.pages.map((_, i) => `<button class="pg ${i === page ? 'on' : ''}" data-pg="${i}">${i + 1}쪽</button>`).join('') : '';
+    }
+    $('.ed-pages', el).onclick = e => { const b = e.target.closest('[data-pg]'); if (b && +b.dataset.pg !== page) loadPage(+b.dataset.pg); };
+
+    // ---- 버전 ----
+    function drawVersions() {
+      const sel = $('.ver-select', el);
+      const list = anno.id ? annos : [...annos, anno];
+      sel.innerHTML = list.map(a => `<option value="${a.id || ''}" ${a === anno ? 'selected' : ''}>${esc(a.name || '이름 없음')}${a.id === song.activeAnnoId ? ' ★' : ''}</option>`).join('');
+    }
+    $('.ver-select', el).onchange = async e => {
+      const next = annos.find(a => a.id === e.target.value);
+      if (!next || next === anno) return;
+      if (dirty) await save(true);
+      anno = next; content = await loadContent(anno);
+      await loadPage(0, false);
+      const fresh = await getSong(song.id); fresh.activeAnnoId = anno.id; await saveSong(fresh); song.activeAnnoId = anno.id;
+      drawVersions();
+      toast(`"${anno.name}" 주석을 불러왔어요`);
+    };
+    $('.ver-menu', el).onclick = () => {
+      const m = h(`<div class="menu-pop">
+        <button data-a="new"><i data-lucide="file-plus"></i>새 버전 만들기 (빈 악보)</button>
+        <button data-a="copy"><i data-lucide="copy"></i>지금 버전 복사해서 새로 만들기</button>
+        <button data-a="rename"><i data-lucide="pencil"></i>이 버전 이름 바꾸기</button>
+        <hr>
+        <button data-a="clearPage" class="danger"><i data-lucide="eraser"></i>이 페이지 주석 모두 지우기</button>
+        <button data-a="clearAll" class="danger"><i data-lucide="trash"></i>모든 페이지 주석 지우기</button>
+        <button data-a="delete" class="danger"><i data-lucide="trash-2"></i>이 버전 삭제</button>
+      </div>`);
+      const r = $('.ver-menu', el).getBoundingClientRect();
+      m.style.top = r.bottom + 6 + 'px'; m.style.right = Math.max(8, innerWidth - r.right) + 'px';
+      el.appendChild(m); icons();
+      const off = ev => { if (!m.contains(ev.target)) { m.remove(); document.removeEventListener('pointerdown', off, true); } };
+      setTimeout(() => document.addEventListener('pointerdown', off, true));
+      m.onclick = async ev => {
+        const a = ev.target.closest('[data-a]')?.dataset.a; if (!a) return;
+        m.remove(); document.removeEventListener('pointerdown', off, true);
+        await verAction(a);
+      };
+    };
+    async function verAction(a) {
+      if (a === 'new' || a === 'copy') {
+        const name = await promptDialog('새 주석 버전 이름', a === 'new' ? '예) 청년부용' : (anno.name || '') + ' 복사본', { title: '새 버전' });
+        if (!name) return;
+        if (dirty) await save(true);
+        if (loadFailed) { toast('주석을 불러오지 못한 상태에서는 새 버전을 만들 수 없어요', 'error'); return; }
+        if (pageLoaded) content.pages[song.pages[page].id] = snapshot();
+        const nextContent = a === 'copy' ? JSON.parse(JSON.stringify(content)) : { pages: {} };
+        const na = { songId: song.id, name };
+        await saveAnnoContent(na, nextContent);
+        annos.push(na); anno = na; content = nextContent;
+        const fresh = await getSong(song.id); fresh.activeAnnoId = na.id; await saveSong(fresh); song.activeAnnoId = na.id;
+        drawVersions(); await loadPage(page, false);
+        dirty = false; setState('저장됨');
+        toast(`"${name}" 버전을 만들었어요`, 'ok');
+      } else if (a === 'rename') {
+        const name = await promptDialog('버전 이름', anno.name || '', { title: '이름 바꾸기' });
+        if (!name) return;
+        anno.name = name;
+        if (anno.id) await saveAnnoMeta(anno);
+        drawVersions();
+      } else if (a === 'clearPage') {
+        if (!(await confirmDialog('이 페이지의 주석을 모두 지울까요?\n(저장 전에는 실행 취소로 되돌릴 수 있어요)', { ok: '지우기', danger: true }))) return;
+        canvas.getObjects().slice().forEach(o => canvas.remove(o)); canvas.requestRenderAll(); pushHist();
+      } else if (a === 'clearAll') {
+        if (!(await confirmDialog('이 버전의 모든 페이지 주석을 지울까요?\n저장하면 되돌릴 수 없어요.', { ok: '모두 지우기', danger: true }))) return;
+        content = { pages: {} };
+        canvas.getObjects().slice().forEach(o => canvas.remove(o)); canvas.requestRenderAll(); pushHist();
+        await save(true); toast('주석을 모두 지웠어요. 새로 메모해 보세요');
+      } else if (a === 'delete') {
+        if (!anno.id) { canvas.getObjects().slice().forEach(o => canvas.remove(o)); content = { pages: {} }; dirty = false; return; }
+        if (!(await confirmDialog(`"${anno.name}" 주석 버전을 삭제할까요?\n되돌릴 수 없어요.`, { ok: '삭제', danger: true }))) return;
+        await deleteAnno(anno);
+        annos = annos.filter(x => x !== anno);
+        anno = annos[0] || { songId: song.id, name: '기본' };
+        content = anno.id ? await loadContent(anno) : { pages: {} };
+        const fresh = await getSong(song.id); fresh.activeAnnoId = anno.id || ''; await saveSong(fresh); song.activeAnnoId = fresh.activeAnnoId;
+        dirty = false; drawVersions(); await loadPage(0, false);
+        toast('삭제했어요');
+      }
+    }
+
+    // ---- 도구 ----
+    const unit = () => imgW / 1000;
+    const penWidth = () => unit() * 2 * wLevel;
+    const hlWidth = () => unit() * 9 * wLevel;
+    const fontSize = () => unit() * [0, 22, 30, 0, 44][wLevel];
+    const curColor = () => tool === 'hl' ? hlColor : color;
+    function drawColors() {
+      const list = tool === 'hl' ? HL_COLORS : PEN_COLORS;
+      $('.colors', el).innerHTML = list.map(c => `<button class="swatch ${c === curColor() ? 'on' : ''}" data-c="${c}" style="--c:${c}" title="${c}"></button>`).join('');
+    }
+    function setTool(t) {
+      if (!visible && t !== 'hand' && t !== 'select') { toast('주석이 숨겨져 있어요. 눈 버튼을 눌러 다시 보이게 하세요'); return; }
+      tool = t;
+      $$('[data-tool]', el).forEach(b => b.classList.toggle('on', b.dataset.tool === t));
+      canvas.isDrawingMode = t === 'pen' || t === 'hl';
+      if (canvas.isDrawingMode) {
+        const b = new fabric.PencilBrush(canvas);
+        b.color = t === 'hl' ? hexA(hlColor, 0.4) : color;
+        b.width = t === 'hl' ? hlWidth() : penWidth();
+        b.decimate = 0.4;
+        b.strokeLineCap = t === 'hl' ? 'square' : 'round';
+        canvas.freeDrawingBrush = b;
+      }
+      canvas.selection = t === 'select';
+      canvas.skipTargetFind = !(t === 'select' || t === 'eraser' || t === 'text');
+      canvas.defaultCursor = t === 'hand' ? 'grab' : t === 'eraser' ? 'cell' : t === 'text' ? 'text' : (t === 'select' ? 'default' : 'crosshair');
+      if (t !== 'select') canvas.discardActiveObject();
+      canvas.getObjects().forEach(applyToolToObj);
+      canvas.requestRenderAll();
+      drawColors(); updateBtns();
+      el.dataset.tool = t;
+    }
+    $('.tools', el).onclick = e => { const b = e.target.closest('[data-tool]'); if (b) setTool(b.dataset.tool); };
+    $('.colors', el).onclick = e => {
+      const b = e.target.closest('[data-c]'); if (!b) return;
+      if (tool === 'hl') hlColor = b.dataset.c; else color = b.dataset.c;
+      const sel = canvas.getActiveObjects();
+      if (tool === 'select' && sel.length) {
+        sel.forEach(o => { if (o.type === 'i-text') o.set('fill', b.dataset.c); else if (o.hl) o.set('stroke', hexA(b.dataset.c, 0.4)); else o.set('stroke', b.dataset.c); });
+        canvas.requestRenderAll(); pushHist();
+      }
+      setTool(tool);
+    };
+    $('.widths', el).onclick = e => {
+      const b = e.target.closest('[data-w]'); if (!b) return;
+      wLevel = +b.dataset.w;
+      $$('[data-w]', el).forEach(x => x.classList.toggle('on', x === b));
+      const sel = canvas.getActiveObject();
+      if (tool === 'select' && sel && sel.type === 'i-text') { sel.set('fontSize', fontSize()); canvas.requestRenderAll(); pushHist(); }
+      setTool(tool);
+    };
+    $(`[data-w="${wLevel}"]`, el).classList.add('on');
+
+    canvas.on('path:created', e => {
+      const p = e.path;
+      if (discardNext) { discardNext = false; canvas.remove(p); return; }
+      if (tool === 'hl') { p.hl = true; p.globalCompositeOperation = 'multiply'; }
+      prepObj(p);
+    });
+    canvas.on('object:added', e => { if (!restoring && !e.target._temp) pushHist(); });
+    canvas.on('object:modified', () => pushHist());
+    canvas.on('object:removed', e => { if (!restoring && !e.target._temp) pushHist(); });
+    canvas.on('selection:created', updateBtns);
+    canvas.on('selection:updated', updateBtns);
+    canvas.on('selection:cleared', updateBtns);
+    canvas.on('text:editing:exited', e => {
+      const t = e.target;
+      if (!t.text.trim()) { canvas.remove(t); return; }
+      pushHist();
+    });
+
+    // 텍스트·도형·지우개
+    let drag = null, erasing = false;
+    canvas.on('mouse:down', opt => {
+      if (navActive) return;
+      const p = canvas.getPointer(opt.e);
+      if (tool === 'text') {
+        if (opt.target && opt.target.type === 'i-text') return;
+        const t = new fabric.IText('', { left: p.x, top: p.y - fontSize() / 2, fontSize: fontSize(), fill: color, fontFamily: 'Pretendard Variable, Pretendard, sans-serif', fontWeight: '600' });
+        prepObj(t); t.selectable = true; t.evented = true;
+        restoring = true; canvas.add(t); restoring = false;
+        canvas.setActiveObject(t); t.enterEditing(); t.hiddenTextarea && t.hiddenTextarea.focus();
+      } else if (tool === 'eraser') {
+        erasing = true; eraseAt(opt);
+      } else if (['line', 'arrow', 'circle', 'rect'].includes(tool)) {
+        const common = { stroke: color, strokeWidth: penWidth(), fill: 'transparent', strokeLineCap: 'round', strokeUniform: true, _temp: true, selectable: false, evented: false };
+        let o;
+        if (tool === 'line' || tool === 'arrow') o = new fabric.Line([p.x, p.y, p.x, p.y], common);
+        else if (tool === 'circle') o = new fabric.Ellipse({ ...common, left: p.x, top: p.y, rx: 1, ry: 1, originX: 'left', originY: 'top' });
+        else o = new fabric.Rect({ ...common, left: p.x, top: p.y, width: 1, height: 1 });
+        o._temp = true;
+        drag = { o, x: p.x, y: p.y };
+        canvas.add(o);
+      }
+    });
+    canvas.on('mouse:move', opt => {
+      if (navActive) return;
+      if (tool === 'eraser' && erasing) return eraseAt(opt);
+      if (!drag) return;
+      const p = canvas.getPointer(opt.e), o = drag.o;
+      if (o.type === 'line') o.set({ x2: p.x, y2: p.y });
+      else if (o.type === 'ellipse') o.set({ left: Math.min(p.x, drag.x), top: Math.min(p.y, drag.y), rx: Math.abs(p.x - drag.x) / 2, ry: Math.abs(p.y - drag.y) / 2 });
+      else o.set({ left: Math.min(p.x, drag.x), top: Math.min(p.y, drag.y), width: Math.abs(p.x - drag.x), height: Math.abs(p.y - drag.y) });
+      o.setCoords(); canvas.requestRenderAll();
+    });
+    canvas.on('mouse:up', () => {
+      erasing = false;
+      if (!drag) return;
+      const o = drag.o; drag = null;
+      restoring = true; canvas.remove(o); restoring = false;
+      const tiny = (o.type === 'line' ? Math.hypot(o.x2 - o.x1, o.y2 - o.y1) : Math.max(o.width || o.rx * 2, o.height || o.ry * 2)) < unit() * 6;
+      if (tiny) { canvas.requestRenderAll(); return; }
+      let fin;
+      if (tool === 'arrow') fin = arrowPath(o.x1, o.y1, o.x2, o.y2, color, penWidth());
+      else { o._temp = false; delete o._temp; fin = o; }
+      prepObj(fin);
+      canvas.add(fin);
+      canvas.requestRenderAll();
+    });
+    function eraseAt(opt) {
+      const t = canvas.findTarget(opt.e, true);
+      if (t && !t._temp) { canvas.remove(t); canvas.requestRenderAll(); }
+    }
+
+    // ---- 화면 이동·확대 (휠, 두 손가락, 손 도구, 펜 전용 모드) ----
+    let navActive = false, discardNext = false;
+    const ptrs = new Map();
+    let nav = null;
+    const upper = canvas.upperCanvasEl;
+    const vpt = () => canvas.viewportTransform.slice();
+    function startNav() {
+      const pts = [...ptrs.values()];
+      const c = pts.length === 2 ? { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 } : pts[0];
+      nav = { v: vpt(), c, d: pts.length === 2 ? Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) : 0, n: pts.length };
+    }
+    function cancelDrawing(ev) {
+      if (canvas._isCurrentlyDrawing) {
+        discardNext = true;
+        try { canvas._isCurrentlyDrawing = canvas.freeDrawingBrush.onMouseUp({ e: ev, pointer: canvas.getPointer(ev) }); } catch {}
+        canvas._isCurrentlyDrawing = false;
+        canvas.clearContext(canvas.contextTop);
+      }
+      if (drag) { restoring = true; canvas.remove(drag.o); restoring = false; drag = null; }
+      erasing = false;
+    }
+    stage.addEventListener('pointerdown', e => {
+      const r = upper.getBoundingClientRect();
+      ptrs.set(e.pointerId, { x: e.clientX - r.left, y: e.clientY - r.top, type: e.pointerType });
+      const touches = [...ptrs.values()].filter(p => p.type === 'touch').length;
+      const wantNav = tool === 'hand' || (e.pointerType === 'touch' && (penOnly || touches >= 2)) || e.button === 1;
+      if (wantNav) {
+        if (!navActive) cancelDrawing(e);
+        navActive = true; startNav();
+        e.stopPropagation(); e.preventDefault();
+        if (tool === 'hand') canvas.setCursor('grabbing');
+      }
+    }, true);
+    stage.addEventListener('pointermove', e => {
+      if (!ptrs.has(e.pointerId)) return;
+      const r = upper.getBoundingClientRect();
+      ptrs.set(e.pointerId, { ...ptrs.get(e.pointerId), x: e.clientX - r.left, y: e.clientY - r.top });
+      if (!navActive) return;
+      e.stopPropagation(); e.preventDefault();
+      const pts = [...ptrs.values()];
+      if (pts.length !== nav.n) startNav();
+      const v = nav.v.slice();
+      if (pts.length >= 2) {
+        const c = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+        const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        let z = clampZoom(nav.v[0] * d / (nav.d || d));
+        const k = z / nav.v[0];
+        v[0] = v[3] = z;
+        v[4] = c.x - (nav.c.x - nav.v[4]) * k;
+        v[5] = c.y - (nav.c.y - nav.v[5]) * k;
+      } else {
+        v[4] = nav.v[4] + pts[0].x - nav.c.x;
+        v[5] = nav.v[5] + pts[0].y - nav.c.y;
+      }
+      canvas.setViewportTransform(v);
+    }, true);
+    const endPtr = e => {
+      ptrs.delete(e.pointerId);
+      if (!navActive) return;
+      e.stopPropagation();
+      if (ptrs.size === 0) { navActive = false; nav = null; if (tool === 'hand') canvas.setCursor('grab'); }
+      else startNav();
+    };
+    stage.addEventListener('pointerup', endPtr, true);
+    stage.addEventListener('pointercancel', endPtr, true);
+    const clampZoom = z => { const f = fitVpt()[0]; return Math.min(f * 8, Math.max(f * 0.5, z)); };
+    canvas.on('mouse:wheel', opt => {
+      const e = opt.e;
+      const z = clampZoom(canvas.getZoom() * Math.pow(0.999, e.deltaY));
+      canvas.zoomToPoint({ x: e.offsetX, y: e.offsetY }, z);
+      e.preventDefault(); e.stopPropagation();
+    });
+    const zoomBy = k => canvas.zoomToPoint({ x: canvas.getWidth() / 2, y: canvas.getHeight() / 2 }, clampZoom(canvas.getZoom() * k));
+    $('.zoom-in', el).onclick = () => zoomBy(1.25);
+    $('.zoom-out', el).onclick = () => zoomBy(0.8);
+    $('.zoom-fit', el).onclick = () => canvas.setViewportTransform(fitVpt());
+    const po = $('.pen-only', el);
+    po.classList.toggle('on', penOnly);
+    po.onclick = () => { penOnly = !penOnly; localStorage.setItem('penOnly', penOnly ? '1' : '0'); po.classList.toggle('on', penOnly); toast(penOnly ? '펜 전용: 손가락으로는 화면만 움직여요' : '손가락으로도 필기할 수 있어요'); };
+
+    // ---- 기타 버튼 ----
+    $('.undo', el).onclick = () => { if (histPos > 0) { histPos--; restore(hist[histPos]); } };
+    $('.redo', el).onclick = () => { if (histPos < hist.length - 1) { histPos++; restore(hist[histPos]); } };
+    $('.del-sel', el).onclick = () => { const s = canvas.getActiveObjects(); if (!s.length) return; canvas.discardActiveObject(); s.forEach(o => canvas.remove(o)); canvas.requestRenderAll(); };
+    $('.toggle-vis', el).onclick = () => {
+      visible = !visible;
+      canvas.discardActiveObject();
+      canvas.getObjects().forEach(o => { o.visible = visible; applyToolToObj(o); });
+      canvas.requestRenderAll();
+      $('.toggle-vis', el).innerHTML = `<i data-lucide="${visible ? 'eye' : 'eye-off'}"></i>`; icons();
+      $('.toggle-vis', el).classList.toggle('on', !visible);
+      if (!visible) { setTool('hand'); toast('주석을 숨겼어요(지워지지 않아요)'); } else setTool('pen');
+    };
+    $('.save', el).onclick = () => save().catch(e => toast('저장 실패: ' + e.message, 'error'));
+
+    const onKey = e => {
+      const editing = canvas.getActiveObject()?.isEditing;
+      if (editing) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? $('.redo', el).click() : $('.undo', el).click(); }
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); $('.redo', el).click(); }
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); $('.save', el).click(); }
+      else if ((e.key === 'Delete' || e.key === 'Backspace') && canvas.getActiveObject()) { e.preventDefault(); $('.del-sel', el).click(); }
+      else if (e.key === 'Escape') setTool('select');
+    };
+    document.addEventListener('keydown', onKey);
+
+    const ro = new ResizeObserver(() => {
+      const W0 = canvas.getWidth(), H0 = canvas.getHeight();
+      if (W0 === stage.clientWidth && H0 === stage.clientHeight) return;
+      const v = canvas.viewportTransform.slice();
+      const wasFit = Math.abs(v[0] - fitVpt()[0]) < 1e-6;
+      // 화면 가운데에 있던 악보 위치를 기억해 두었다가 그대로 유지(키보드가 떠도 확대가 풀리지 않게)
+      const cx = (W0 / 2 - v[4]) / v[0], cy = (H0 / 2 - v[5]) / v[3];
+      canvas.setDimensions({ width: stage.clientWidth, height: stage.clientHeight });
+      if (wasFit) canvas.setViewportTransform(fitVpt());
+      else { v[4] = stage.clientWidth / 2 - cx * v[0]; v[5] = stage.clientHeight / 2 - cy * v[3]; canvas.setViewportTransform(v); }
+    });
+    ro.observe(stage);
+
+    async function close() {
+      if (dirty) { try { await save(true); } catch (e) { if (!(await confirmDialog('저장에 실패했어요. 그래도 닫을까요?\n' + e.message, { ok: '닫기', danger: true }))) return; } }
+      clearInterval(autosave); ro.disconnect();
+      document.removeEventListener('keydown', onKey);
+      canvas.dispose(); el.remove();
+      document.body.classList.remove('no-scroll');
+      resolve();
+    }
+    $('.back', el).onclick = close;
+
+    drawVersions();
+    setTool('pen');
+    await loadPage(0);
+  });
+}
+
+function hexA(hex, a) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`;
+}
+
+function arrowPath(x1, y1, x2, y2, color, w) {
+  const ang = Math.atan2(y2 - y1, x2 - x1);
+  const head = Math.max(w * 4, 14);
+  const a1 = ang + Math.PI * 0.85, a2 = ang - Math.PI * 0.85;
+  const d = `M ${x1} ${y1} L ${x2} ${y2} M ${x2 + head * Math.cos(a1)} ${y2 + head * Math.sin(a1)} L ${x2} ${y2} L ${x2 + head * Math.cos(a2)} ${y2 + head * Math.sin(a2)}`;
+  return new fabric.Path(d, { stroke: color, strokeWidth: w, fill: '', strokeLineCap: 'round', strokeLineJoin: 'round' });
+}

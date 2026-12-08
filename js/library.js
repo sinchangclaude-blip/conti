@@ -1,0 +1,429 @@
+// 악보 라이브러리: 목록·검색·필터(키/빠르기/주제/가사), 업로드, 곡 정보 입력, 가사 인식(OCR)
+import { $, $$, h, esc, icons, toast, modal, confirmDialog, parseYouTube, KEYS, KEY_LABEL, keyName, TEMPOS, tempoLabel, tempoFromBpm, THEMES, textMatch, lyricSnippet, normalizeImage, makeThumb, uid, loadScript, blobToImage } from './util.js';
+import { listSongs, saveSong, deleteSong, getFile, addFile, trashFiles } from './store.js';
+
+/* ---------- 썸네일 ---------- */
+const thumbUrls = new Map();
+export async function thumbUrl(song) {
+  const id = song.thumbId;
+  if (!id) return '';
+  if (thumbUrls.has(id)) return thumbUrls.get(id);
+  try {
+    const b = await getFile(id);
+    if (!b) return '';
+    const u = URL.createObjectURL(b);
+    thumbUrls.set(id, u);
+    return u;
+  } catch { return ''; }
+}
+export function fillThumbs(root, songsById) {
+  $$('img[data-thumb]', root).forEach(async img => {
+    const s = songsById.get(img.dataset.thumb);
+    if (!s) return;
+    const u = await thumbUrl(s);
+    if (u) { img.src = u; img.classList.add('loaded'); }
+  });
+}
+
+/* ---------- 필터 ---------- */
+export function newFilter() {
+  return { q: '', scope: 'all', keys: new Set(), mode: '', tempos: new Set(), themes: new Set(), sort: 'title', group: '' };
+}
+
+export function applyFilter(songs, f) {
+  const q = f.q.trim();
+  let list = songs.filter(s => {
+    if (q) {
+      const t = s.title + ' ' + (s.artist || '');
+      const ok = f.scope === 'title' ? textMatch(t, q)
+        : f.scope === 'lyrics' ? textMatch(s.lyrics, q)
+        : textMatch(t, q) || textMatch(s.lyrics, q) || (s.themes || []).some(x => textMatch(x, q));
+      if (!ok) return false;
+    }
+    if (f.keys.size && !f.keys.has(s.key)) return false;
+    if (f.mode && (s.mode || 'major') !== f.mode) return false;
+    if (f.tempos.size && !f.tempos.has(s.tempo)) return false;
+    if (f.themes.size && !(s.themes || []).some(t => f.themes.has(t))) return false;
+    return true;
+  });
+  const by = {
+    title: (a, b) => a.title.localeCompare(b.title, 'ko'),
+    recent: (a, b) => (b.createdAt || 0) - (a.createdAt || 0),
+    used: (a, b) => (b.lastUsedAt || 0) - (a.lastUsedAt || 0),
+    bpm: (a, b) => (a.bpm || 999) - (b.bpm || 999),
+    key: (a, b) => KEYS.indexOf(a.key) - KEYS.indexOf(b.key)
+  };
+  return list.sort(by[f.sort] || by.title);
+}
+
+const activeCount = f => f.keys.size + f.tempos.size + f.themes.size + (f.mode ? 1 : 0);
+
+function filterBar(f, allThemes, onChange, { compact = false } = {}) {
+  const el = h(`<div class="filters ${compact ? 'compact' : ''}">
+    <div class="filter-top">
+      <div class="search-box"><i data-lucide="search"></i><input type="search" placeholder="제목·가사·주제 검색 (초성 검색 가능: ㅇㄹㄷ)" value="${esc(f.q)}"></div>
+      <div class="seg scope">
+        <button data-scope="all">전체</button><button data-scope="title">제목</button><button data-scope="lyrics">가사</button>
+      </div>
+      <button class="btn ghost toggle-filters"><i data-lucide="sliders-horizontal"></i>필터 <b class="fcount"></b></button>
+    </div>
+    <div class="filter-panel">
+      <div class="frow"><span class="flabel">키(Key)</span><div class="chips keys">
+        ${KEYS.map(k => `<button class="chip" data-key="${k}">${KEY_LABEL[k] || k}</button>`).join('')}
+        <span class="sep"></span>
+        <button class="chip" data-mode="major">장조</button><button class="chip" data-mode="minor">단조</button>
+      </div></div>
+      <div class="frow"><span class="flabel">빠르기</span><div class="chips">
+        ${TEMPOS.map(t => `<button class="chip" data-tempo="${t.id}">${t.label} <small>${t.range}</small></button>`).join('')}
+      </div></div>
+      <div class="frow"><span class="flabel">주제</span><div class="chips themes">
+        ${allThemes.map(t => `<button class="chip" data-theme="${esc(t)}">${esc(t)}</button>`).join('')}
+      </div></div>
+      <div class="frow tools">
+        <label class="mini">정렬 <select class="sort">
+          <option value="title">제목순</option><option value="recent">최근 추가순</option><option value="used">최근 사용순</option><option value="bpm">빠르기(BPM)순</option><option value="key">키순</option>
+        </select></label>
+        ${compact ? '' : `<label class="mini">묶어 보기 <select class="group">
+          <option value="">없음</option><option value="key">키별</option><option value="tempo">빠르기별</option><option value="theme">주제별</option>
+        </select></label>`}
+        <button class="btn text reset"><i data-lucide="rotate-ccw"></i>필터 초기화</button>
+      </div>
+    </div>
+  </div>`);
+  const sync = () => {
+    $$('[data-scope]', el).forEach(b => b.classList.toggle('on', b.dataset.scope === f.scope));
+    $$('[data-key]', el).forEach(b => b.classList.toggle('on', f.keys.has(b.dataset.key)));
+    $$('[data-mode]', el).forEach(b => b.classList.toggle('on', f.mode === b.dataset.mode));
+    $$('[data-tempo]', el).forEach(b => b.classList.toggle('on', f.tempos.has(b.dataset.tempo)));
+    $$('[data-theme]', el).forEach(b => b.classList.toggle('on', f.themes.has(b.dataset.theme)));
+    $('.sort', el).value = f.sort;
+    if ($('.group', el)) $('.group', el).value = f.group;
+    const n = activeCount(f);
+    $('.fcount', el).textContent = n ? n : '';
+  };
+  const toggle = (set, v) => set.has(v) ? set.delete(v) : set.add(v);
+  let t;
+  $('input', el).addEventListener('input', e => { f.q = e.target.value; clearTimeout(t); t = setTimeout(onChange, 150); });
+  el.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.scope) f.scope = b.dataset.scope;
+    else if (b.dataset.key) toggle(f.keys, b.dataset.key);
+    else if (b.dataset.mode) f.mode = f.mode === b.dataset.mode ? '' : b.dataset.mode;
+    else if (b.dataset.tempo) toggle(f.tempos, b.dataset.tempo);
+    else if (b.dataset.theme) toggle(f.themes, b.dataset.theme);
+    else if (b.classList.contains('reset')) { Object.assign(f, newFilter(), { q: f.q, scope: f.scope }); }
+    else if (b.classList.contains('toggle-filters')) { el.classList.toggle('open'); return; }
+    else return;
+    sync(); onChange();
+  });
+  $('.sort', el).onchange = e => { f.sort = e.target.value; onChange(); };
+  if ($('.group', el)) $('.group', el).onchange = e => { f.group = e.target.value; onChange(); };
+  if (!compact && window.innerWidth > 900) el.classList.add('open');
+  sync();
+  return el;
+}
+
+export const filterBarFor = (f, themes, onChange) => filterBar(f, themes, onChange, { compact: true });
+
+export function songCard(s, f, { pick = false, inConti = false } = {}) {
+  const snip = f && f.q && f.scope !== 'title' ? lyricSnippet(s.lyrics, f.q) : '';
+  return `<div class="song-card" data-id="${esc(s.id)}">
+    <div class="thumb"><img data-thumb="${esc(s.id)}" alt=""><span class="pages">${(s.pages || []).length > 1 ? (s.pages.length + '장') : ''}</span>${parseYouTube(s.youtube) ? '<span class="yt-mark" title="레퍼런스 영상 있음">▶</span>' : ''}</div>
+    <div class="info">
+      <div class="title">${esc(s.title)}</div>
+      <div class="artist">${esc(s.artist || '')}</div>
+      <div class="badges"><span class="badge key">${esc(keyName(s.key, s.mode))}</span>${s.bpm ? `<span class="badge">${esc(s.bpm)} BPM</span>` : ''}${s.tempo ? `<span class="badge tempo-${s.tempo}">${tempoLabel(s.tempo)}</span>` : ''}</div>
+      ${(s.themes || []).length ? `<div class="theme-tags">${s.themes.slice(0, 4).map(t => `<span>#${esc(t)}</span>`).join('')}</div>` : ''}
+      ${snip ? `<div class="snippet">♪ ${snip}</div>` : ''}
+      ${inConti ? '<div class="in-conti">콘티에 있음</div>' : ''}
+    </div>
+    ${pick ? `<button class="btn primary pick-btn"><i data-lucide="plus"></i>추가</button>` : `<button class="icon-btn more" aria-label="곡 정보 수정"><i data-lucide="pencil"></i></button>`}
+  </div>`;
+}
+
+export function groupSongs(list, group) {
+  if (!group) return [['', list]];
+  const map = new Map();
+  const add = (k, s) => { if (!map.has(k)) map.set(k, []); map.get(k).push(s); };
+  for (const s of list) {
+    if (group === 'key') add(s.key ? keyName(s.key, s.mode) : '키 미정', s);
+    else if (group === 'tempo') add(s.tempo ? tempoLabel(s.tempo) : '빠르기 미정', s);
+    else if (group === 'theme') { if ((s.themes || []).length) s.themes.forEach(t => add('#' + t, s)); else add('주제 없음', s); }
+  }
+  let entries = [...map.entries()];
+  if (group === 'key') entries.sort((a, b) => keyOrder(a[0]) - keyOrder(b[0]));
+  if (group === 'tempo') entries.sort((a, b) => ['느림', '보통', '빠름'].indexOf(a[0]) - ['느림', '보통', '빠름'].indexOf(b[0]));
+  if (group === 'theme') entries.sort((a, b) => a[0].localeCompare(b[0], 'ko'));
+  return entries;
+}
+const keyOrder = k => { const base = k.replace(/m$/, ''); const i = KEYS.indexOf(base); return i < 0 ? 99 : i * 2 + (k.endsWith('m') ? 1 : 0); };
+
+export async function allThemesOf(songs) {
+  const set = new Set(THEMES);
+  songs.forEach(s => (s.themes || []).forEach(t => set.add(t)));
+  return [...set];
+}
+
+/* ---------- 라이브러리 화면 ---------- */
+export function createLibrary({ onOpen }) {
+  const f = newFilter();
+  const listEl = $('#libraryList');
+  let songs = [];
+  async function render() {
+    songs = await listSongs();
+    const filterWrap = $('#libraryFilters');
+    if (!filterWrap.firstChild || filterWrap.dataset.themes !== String((await allThemesOf(songs)).length)) {
+      const themes = await allThemesOf(songs);
+      filterWrap.dataset.themes = themes.length;
+      filterWrap.innerHTML = '';
+      filterWrap.appendChild(filterBar(f, themes, draw));
+    }
+    draw();
+  }
+  function draw() {
+    const list = applyFilter(songs, f);
+    if (!songs.length) {
+      listEl.innerHTML = `<div class="empty"><i data-lucide="music-4"></i><h3>아직 악보가 없어요</h3><p>위의 <b>악보 올리기</b>를 눌러 첫 악보를 등록해 보세요.<br>JPG, PNG, HEIC(아이폰), WEBP 등 사진 파일을 쓸 수 있어요.</p></div>`;
+      icons(); return;
+    }
+    const groups = groupSongs(list, f.group);
+    listEl.innerHTML = `<div class="result-count">${list.length}곡${list.length !== songs.length ? ` / 전체 ${songs.length}곡` : ''}</div>` +
+      (list.length ? groups.map(([g, arr]) => `${g ? `<h3 class="group-head">${esc(g)} <small>${arr.length}곡</small></h3>` : ''}<div class="song-grid">${arr.map(s => songCard(s, f)).join('')}</div>`).join('')
+        : `<div class="empty small"><p>조건에 맞는 곡이 없어요. 검색어나 필터를 바꿔 보세요.</p></div>`);
+    icons();
+    fillThumbs(listEl, new Map(songs.map(s => [s.id, s])));
+  }
+  listEl.addEventListener('click', async e => {
+    const card = e.target.closest('.song-card'); if (!card) return;
+    const s = songs.find(x => x.id === card.dataset.id); if (!s) return;
+    if (e.target.closest('.more')) { await editSongInfo(s); render(); }
+    else onOpen(s);
+  });
+
+  // 업로드
+  const fileInput = $('#fileInput');
+  $('#btnUpload').onclick = () => fileInput.click();
+  fileInput.onchange = async () => { const files = [...fileInput.files]; fileInput.value = ''; if (files.length) { await handleUpload(files); render(); } };
+  const dz = $('#view-library');
+  dz.addEventListener('dragover', e => { e.preventDefault(); $('#dropZone').classList.add('on'); });
+  dz.addEventListener('dragleave', e => { if (!dz.contains(e.relatedTarget)) $('#dropZone').classList.remove('on'); });
+  dz.addEventListener('drop', async e => {
+    e.preventDefault(); $('#dropZone').classList.remove('on');
+    const files = [...e.dataTransfer.files].filter(isImageFile);
+    if (files.length) { await handleUpload(files); render(); }
+  });
+  return { render };
+}
+
+const isImageFile = f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|gif|bmp|heic|heif|tiff?)$/i.test(f.name);
+
+async function preparePages(files) {
+  const pages = [];
+  const prog = toastProgress('사진을 준비하는 중…');
+  for (let i = 0; i < files.length; i++) {
+    prog(`사진을 준비하는 중… (${i + 1}/${files.length})`);
+    try {
+      const r = await normalizeImage(files[i]);
+      pages.push({ id: uid(), w: r.w, h: r.h, mime: r.mime, _blob: r.blob, _name: files[i].name });
+    } catch (e) { toast(`${files[i].name}: ${e.message}`, 'error'); }
+  }
+  prog(null);
+  return pages;
+}
+
+function toastProgress(msg) {
+  const el = h(`<div class="toast show sticky"><span class="spinner"></span><span class="t"></span></div>`);
+  $('#toastRoot').appendChild(el);
+  const set = m => { if (m === null) el.remove(); else $('.t', el).textContent = m; };
+  set(msg);
+  return set;
+}
+
+async function handleUpload(files) {
+  files = files.filter(isImageFile);
+  if (!files.length) return toast('사진 파일만 올릴 수 있어요', 'error');
+  let together = false;
+  if (files.length > 1) {
+    together = await new Promise(res => modal({
+      title: `사진 ${files.length}장을 올려요`,
+      body: `<p class="confirm-msg">이 사진들이 <b>한 곡의 여러 페이지</b>인가요, 아니면 <b>각각 다른 곡</b>인가요?</p>`,
+      actions: [{ label: '각각 다른 곡', cls: 'ghost', value: false }, { label: '한 곡의 여러 페이지', cls: 'primary', value: true }],
+      onClose: v => res(v)
+    }));
+    if (together === undefined) return;
+  }
+  const pages = await preparePages(files);
+  if (!pages.length) return;
+  const groups = together ? [pages] : pages.map(p => [p]);
+  for (let i = 0; i < groups.length; i++) {
+    const title = groups[i][0]._name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+    const draft = { title, artist: '', key: '', mode: 'major', bpm: null, tempo: '', themes: [], lyrics: '', pages: groups[i] };
+    const saved = await songForm(draft, { isNew: true, step: groups.length > 1 ? `${i + 1}/${groups.length}` : '' });
+    if (saved === 'stop') break;
+  }
+}
+
+export async function editSongInfo(song) {
+  const copy = JSON.parse(JSON.stringify(song));
+  return songForm(copy, { isNew: false });
+}
+
+/* ---------- 곡 정보 입력 ---------- */
+async function songForm(song, { isNew, step }) {
+  const origPages = (song.pages || []).map(p => p.id);
+  const allThemes = await allThemesOf(await listSongs());
+  const body = h(`<form class="song-form" onsubmit="return false">
+    <div class="sf-pages"></div>
+    <div class="sf-fields">
+      <label class="field full"><span>곡 제목 *</span><input name="title" required value="${esc(song.title)}"></label>
+      <label class="field full"><span>아티스트 / 출처</span><input name="artist" value="${esc(song.artist || '')}" placeholder="예) 마커스워십, 어노인팅"></label>
+      <label class="field full"><span>레퍼런스 영상 (유튜브 링크)</span><input name="youtube" inputmode="url" value="${esc(song.youtube || '')}" placeholder="https://youtu.be/…  — 콘티에 넣으면 단원들이 바로 들을 수 있어요"><small class="yt-check"></small></label>
+      <div class="field full"><span>키(Key)</span>
+        <div class="chips single keypick">${KEYS.map(k => `<button type="button" class="chip" data-k="${k}">${KEY_LABEL[k] || k}</button>`).join('')}</div>
+        <div class="seg modepick"><button type="button" data-m="major">장조</button><button type="button" data-m="minor">단조(m)</button></div>
+      </div>
+      <div class="field"><span>빠르기 BPM</span><input name="bpm" type="number" min="30" max="250" inputmode="numeric" value="${song.bpm || ''}" placeholder="예) 72"></div>
+      <div class="field"><span>빠르기 분류</span><div class="seg tempopick">${TEMPOS.map(t => `<button type="button" data-t="${t.id}">${t.label}</button>`).join('')}</div></div>
+      <div class="field full"><span>주제 (여러 개 선택)</span>
+        <div class="chips themepick">${allThemes.map(t => `<button type="button" class="chip" data-th="${esc(t)}">${esc(t)}</button>`).join('')}
+          <button type="button" class="chip add-theme"><i data-lucide="plus"></i>직접 추가</button></div>
+      </div>
+      <div class="field full"><span class="row-between">가사 <button type="button" class="btn text ocr"><i data-lucide="scan-text"></i>사진에서 가사 인식</button></span>
+        <textarea name="lyrics" rows="7" placeholder="가사를 붙여넣으면 가사로 곡을 찾을 수 있어요">${esc(song.lyrics || '')}</textarea>
+      </div>
+    </div>
+  </form>`);
+  const themes = new Set(song.themes || []);
+  const paint = () => {
+    $$('[data-k]', body).forEach(b => b.classList.toggle('on', b.dataset.k === song.key));
+    $$('[data-m]', body).forEach(b => b.classList.toggle('on', b.dataset.m === (song.mode || 'major')));
+    $$('[data-t]', body).forEach(b => b.classList.toggle('on', b.dataset.t === song.tempo));
+    $$('[data-th]', body).forEach(b => b.classList.toggle('on', themes.has(b.dataset.th)));
+  };
+  body.addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.k) song.key = song.key === b.dataset.k ? '' : b.dataset.k;
+    else if (b.dataset.m) song.mode = b.dataset.m;
+    else if (b.dataset.t) song.tempo = song.tempo === b.dataset.t ? '' : b.dataset.t;
+    else if (b.dataset.th) themes.has(b.dataset.th) ? themes.delete(b.dataset.th) : themes.add(b.dataset.th);
+    else if (b.classList.contains('add-theme')) {
+      const v = prompt('추가할 주제를 입력하세요 (예: 어린이, 결혼식)');
+      if (v && v.trim()) {
+        const t = v.trim().replace(/^#/, '');
+        themes.add(t);
+        if (!$(`[data-th="${CSS.escape(t)}"]`, body)) b.before(h(`<button type="button" class="chip" data-th="${esc(t)}">${esc(t)}</button>`));
+      }
+    } else if (b.classList.contains('ocr')) { await runOcr(song, body, b); return; }
+    else return;
+    paint();
+  });
+  const ytIn = $('[name=youtube]', body);
+  const ytCheck = () => { const v = ytIn.value.trim(); $('.yt-check', body).textContent = !v ? '' : parseYouTube(v) ? '✓ 유튜브 링크 확인됨' : '⚠ 유튜브 링크가 아닌 것 같아요'; };
+  ytIn.addEventListener('input', ytCheck); ytCheck();
+  $('[name=bpm]', body).addEventListener('input', e => { const v = Number(e.target.value); if (v) { song.tempo = tempoFromBpm(v); paint(); } });
+
+  // 페이지 관리
+  const pagesEl = $('.sf-pages', body);
+  const pageUrls = new Map();
+  async function drawPages() {
+    pagesEl.innerHTML = song.pages.map((p, i) => `<div class="sf-page" data-i="${i}"><img alt=""><span class="pn">${i + 1}</span>
+      <div class="pbtns">${i > 0 ? `<button type="button" class="icon-btn sm" data-up="${i}" title="앞으로"><i data-lucide="chevron-left"></i></button>` : ''}
+      ${song.pages.length > 1 ? `<button type="button" class="icon-btn sm" data-del="${i}" title="이 페이지 빼기"><i data-lucide="trash-2"></i></button>` : ''}</div></div>`).join('') +
+      `<label class="sf-page add"><i data-lucide="image-plus"></i><span>페이지 추가</span><input type="file" accept="image/*,.heic,.heif" multiple hidden></label>`;
+    icons();
+    $$('.sf-page[data-i]', pagesEl).forEach(async el => {
+      const p = song.pages[el.dataset.i];
+      let u = pageUrls.get(p.id);
+      if (!u) { const b = p._blob || await getFile(p.id).catch(() => null); if (b) { u = URL.createObjectURL(b); pageUrls.set(p.id, u); } }
+      if (u) $('img', el).src = u;
+    });
+    $('input', pagesEl).onchange = async ev => {
+      const more = await preparePages([...ev.target.files]);
+      song.pages.push(...more); drawPages();
+    };
+  }
+  pagesEl.addEventListener('click', e => {
+    const up = e.target.closest('[data-up]'), del = e.target.closest('[data-del]');
+    if (up) { const i = +up.dataset.up; [song.pages[i - 1], song.pages[i]] = [song.pages[i], song.pages[i - 1]]; drawPages(); }
+    if (del) { song.pages.splice(+del.dataset.del, 1); drawPages(); }
+  });
+  drawPages();
+  paint();
+
+  return new Promise(res => {
+    const actions = [];
+    if (!isNew) actions.push({ label: '곡 삭제', cls: 'danger ghost left', icon: 'trash-2', onClick: async () => {
+      if (!(await confirmDialog(`"${song.title}" 악보를 삭제할까요?\n주석도 함께 지워지고 되돌릴 수 없어요.`, { ok: '삭제', danger: true }))) return false;
+      await deleteSong(song); toast('삭제했어요'); res('deleted');
+    } });
+    if (step) actions.push({ label: '여기서 그만', cls: 'ghost', onClick: () => res('stop') });
+    actions.push({ label: isNew ? '등록' : '저장', cls: 'primary', icon: 'check', onClick: async () => {
+      const title = $('[name=title]', body).value.trim();
+      if (!title) { toast('곡 제목을 입력해 주세요', 'error'); $('[name=title]', body).focus(); return false; }
+      song.title = title;
+      song.artist = $('[name=artist]', body).value.trim();
+      song.youtube = $('[name=youtube]', body).value.trim();
+      if (song.youtube && !parseYouTube(song.youtube)) { toast('유튜브 링크를 확인해 주세요', 'error'); $('[name=youtube]', body).focus(); return false; }
+      song.bpm = Number($('[name=bpm]', body).value) || null;
+      song.lyrics = $('[name=lyrics]', body).value.trim();
+      song.themes = [...themes];
+      const firstChanged = !song.thumbId || (song.pages[0] && song.pages[0].id !== origPages[0]);
+      for (const p of song.pages) {
+        if (p._blob) { await addFile(p._blob, p.id); if (firstChanged && p === song.pages[0]) song._thumbSrc = p._blob; delete p._blob; delete p._name; }
+      }
+      if (firstChanged && song.pages[0]) {
+        const src = song._thumbSrc || await getFile(song.pages[0].id);
+        const oldThumb = song.thumbId;
+        song.thumbId = await addFile(await makeThumb(src));
+        if (oldThumb) trashFiles([oldThumb]);
+      }
+      delete song._thumbSrc;
+      const removed = origPages.filter(id => !song.pages.some(p => p.id === id));
+      if (removed.length) trashFiles(removed);
+      await saveSong(song);
+      toast(isNew ? `"${title}" 등록 완료` : '저장했어요', 'ok');
+      res('saved');
+    } });
+    modal({ title: (isNew ? '새 악보 등록' : '곡 정보 수정') + (step ? ` (${step})` : ''), body, actions, wide: true, onClose: v => { pageUrls.forEach(u => URL.revokeObjectURL(u)); res(v); } });
+  });
+}
+
+/* ---------- 가사 인식(OCR) ---------- */
+let ocrWorker = null;
+async function runOcr(song, body, btn) {
+  const ta = $('[name=lyrics]', body);
+  const old = btn.innerHTML;
+  btn.disabled = true;
+  const set = t => btn.innerHTML = `<span class="spinner"></span>${t}`;
+  try {
+    set('인식 도구 불러오는 중…');
+    await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+    if (!ocrWorker) {
+      ocrWorker = await Tesseract.createWorker('kor+eng', 1, {
+        logger: m => { if (m.status && m.progress != null && m.status.includes('loading')) set(`언어 데이터 받는 중… ${Math.round(m.progress * 100)}%`); }
+      });
+    }
+    const texts = [];
+    for (let i = 0; i < song.pages.length; i++) {
+      set(`가사 인식 중… (${i + 1}/${song.pages.length})`);
+      const blob = song.pages[i]._blob || await getFile(song.pages[i].id);
+      const img = await blobToImage(blob);
+      const { data } = await ocrWorker.recognize(img);
+      texts.push(cleanLyrics(data.text));
+    }
+    const result = texts.filter(Boolean).join('\n\n');
+    if (!result) { toast('가사를 찾지 못했어요. 직접 입력해 주세요', 'error'); return; }
+    ta.value = (ta.value.trim() ? ta.value.trim() + '\n\n' : '') + result;
+    toast('가사를 인식했어요. 틀린 글자는 고쳐 주세요', 'ok');
+  } catch (e) {
+    toast('가사 인식 실패: ' + e.message, 'error');
+  } finally { btn.disabled = false; btn.innerHTML = old; icons(); }
+}
+
+// 코드(Chord)·숫자·기호만 있는 줄은 빼고, 한글이 있는 줄만 가사로 남김
+function cleanLyrics(text) {
+  return String(text || '').split('\n')
+    .map(l => l.replace(/[|_~=<>{}\[\]]/g, ' ').replace(/\s+/g, ' ').trim())
+    .filter(l => (l.match(/[가-힣]/g) || []).length >= 2)
+    .join('\n');
+}

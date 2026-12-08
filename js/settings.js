@@ -1,0 +1,148 @@
+// 설정: 구글 시트 연결, 동기화, 오프라인 준비, 화면, 백업, 저장공간
+import { $, h, esc, icons, toast, modal, confirmDialog, download, fmtDate } from './util.js';
+import { cfg, api, sync, state, pendingCount, prefetchAll, exportBackup, importBackup, on, db } from './store.js';
+
+export function applyTheme() {
+  const t = localStorage.getItem('theme') || 'auto';
+  const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+
+export async function renderSettings() {
+  const el = $('#settingsBody');
+  const pend = await pendingCount();
+  const est = navigator.storage?.estimate ? await navigator.storage.estimate() : null;
+  const persisted = navigator.storage?.persisted ? await navigator.storage.persisted() : false;
+  const theme = localStorage.getItem('theme') || 'auto';
+  el.innerHTML = `
+  <div class="settings-grid">
+    <section class="card set-card">
+      <h2><i data-lucide="cloud"></i>구글 시트·드라이브 연결</h2>
+      <p class="muted">악보 사진은 구글 드라이브에, 곡 정보·콘티·주석은 구글 시트에 저장돼요. 같은 주소와 팀 비밀번호를 입력한 팀원은 모두 같은 자료를 함께 써요.</p>
+      <div class="conn-state ${cfg.connected ? (state.error ? 'err' : 'ok') : 'off'}">
+        ${cfg.connected ? (state.error ? `⚠ 동기화 오류: ${esc(state.error)}` : `● 연결됨 · 마지막 동기화 ${state.lastSync ? new Date(state.lastSync).toLocaleString('ko-KR') : '없음'}`) : '○ 연결 안 됨 — 지금은 이 기기에만 저장돼요'}
+        ${pend ? `<br><small>올릴 변경 ${pend}건 대기 중</small>` : ''}
+      </div>
+      <label class="field full"><span>웹 앱 주소 (…/exec)</span><input id="gsUrl" value="${esc(cfg.url)}" placeholder="https://script.google.com/macros/s/……/exec" autocomplete="off"></label>
+      <label class="field full"><span>팀 비밀번호</span><input id="gsKey" type="password" value="${esc(cfg.key)}" autocomplete="off"></label>
+      <div class="btn-row">
+        <button class="btn primary" id="gsSave"><i data-lucide="plug"></i>연결 테스트 후 저장</button>
+        <button class="btn ghost" id="gsSync" ${cfg.connected ? '' : 'disabled'}><i data-lucide="refresh-cw"></i>지금 동기화</button>
+        <button class="btn text" id="gsGuide"><i data-lucide="book-open"></i>처음 설치 방법</button>
+        ${cfg.connected ? '<button class="btn text danger" id="gsOff"><i data-lucide="unplug"></i>연결 해제</button>' : ''}
+      </div>
+    </section>
+
+    <section class="card set-card">
+      <h2><i data-lucide="wifi-off"></i>오프라인 준비</h2>
+      <p class="muted">예배당 인터넷이 불안할 때를 대비해, 모든 악보와 주석을 이 기기에 미리 받아 둬요. 한 번 본 악보는 자동으로 저장돼요.</p>
+      <button class="btn ghost" id="prefetch" ${cfg.connected ? '' : 'disabled'}><i data-lucide="download-cloud"></i>모든 악보 미리 받기</button>
+      <div id="prefetchState" class="muted small"></div>
+    </section>
+
+    <section class="card set-card">
+      <h2><i data-lucide="sun-moon"></i>화면</h2>
+      <div class="seg" id="themeSeg"><button data-v="auto">기기 설정 따르기</button><button data-v="light">밝게</button><button data-v="dark">어둡게</button></div>
+    </section>
+
+    <section class="card set-card">
+      <h2><i data-lucide="archive"></i>백업 파일</h2>
+      <p class="muted">이 기기에 있는 악보·주석·콘티를 파일 하나(.zip)로 저장하거나 불러와요. 구글 연결 없이 다른 기기로 옮길 때 써요.</p>
+      <div class="btn-row">
+        <button class="btn ghost" id="bkExport"><i data-lucide="file-down"></i>백업 파일 만들기</button>
+        <label class="btn ghost"><i data-lucide="file-up"></i>백업 파일 불러오기<input type="file" id="bkImport" accept=".zip" hidden></label>
+      </div>
+      <div class="muted small">마지막 백업: ${localStorage.getItem('lastBackup') ? fmtDate(+localStorage.getItem('lastBackup')) : '없음'}</div>
+    </section>
+
+    <section class="card set-card">
+      <h2><i data-lucide="hard-drive"></i>이 기기 저장공간</h2>
+      <p>${est ? `사용 ${(est.usage / 1048576).toFixed(1)}MB / 사용 가능 ${(est.quota / 1073741824).toFixed(1)}GB` : '확인할 수 없어요'}</p>
+      <p class="muted small">${persisted ? '✓ 브라우저가 이 앱의 자료를 임의로 지우지 않도록 설정됨' : '브라우저가 공간이 부족할 때 임시 자료를 지울 수 있어요.'}</p>
+      ${persisted ? '' : '<button class="btn ghost sm" id="persist"><i data-lucide="shield-check"></i>자료 보존 요청</button>'}
+      <button class="btn text sm danger" id="clearCache"><i data-lucide="trash"></i>내려받은 사진 캐시 비우기</button>
+    </section>
+
+    <section class="card set-card">
+      <h2><i data-lucide="info"></i>앱 정보</h2>
+      <div class="about"><img src="icons/icon-192.png" alt=""><div><b>셀라찬양단 콘티메이커</b> <small>v1.1</small><br><span class="muted">창녕중앙교회 셀라찬양단</span><br><span class="muted small">만든 사람 · 짱구쌤</span></div></div>
+      <button class="btn primary" id="installBtn2"><i data-lucide="smartphone"></i>휴대폰·태블릿에 앱 설치하기</button>
+    </section>
+  </div>`;
+  icons();
+  $('#themeSeg').querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.v === theme); b.onclick = () => { localStorage.setItem('theme', b.dataset.v); applyTheme(); renderSettings(); }; });
+
+  $('#gsSave').onclick = async () => {
+    const url = $('#gsUrl').value.trim(), key = $('#gsKey').value;
+    if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)) return toast('주소는 https://script.google.com/…/exec 형태여야 해요', 'error');
+    if (!key) return toast('팀 비밀번호를 입력해 주세요', 'error');
+    const b = $('#gsSave'); b.disabled = true; b.innerHTML = '<span class="spinner"></span>확인 중…';
+    try {
+      const r = await api('ping', {}, { url, key, timeout: 30000 });
+      cfg.url = url; cfg.key = key;
+      toast(`"${r.name}" 시트와 연결했어요`, 'ok');
+      await db.meta.delete('pullSince');
+      await sync().catch(e => toast('동기화 오류: ' + e.message, 'error'));
+    } catch (e) { toast('연결 실패: ' + e.message, 'error'); }
+    renderSettings();
+  };
+  $('#gsSync').onclick = async () => { try { await sync(); toast('동기화 완료', 'ok'); } catch (e) { toast('동기화 오류: ' + e.message, 'error'); } renderSettings(); };
+  $('#gsGuide').onclick = showGuide;
+  $('#installBtn2').onclick = () => window.showInstall && window.showInstall();
+  if ($('#gsOff')) $('#gsOff').onclick = async () => {
+    if (!(await confirmDialog('이 기기에서 구글 연결을 해제할까요?\n시트와 드라이브의 자료는 그대로 남아요.', { ok: '해제' }))) return;
+    localStorage.removeItem('gs_url'); localStorage.removeItem('gs_key'); renderSettings();
+  };
+  $('#prefetch').onclick = async () => {
+    const st = $('#prefetchState'); $('#prefetch').disabled = true;
+    try {
+      const r = await prefetchAll((d, t) => st.textContent = `받는 중… ${d} / ${t}`);
+      st.textContent = r.fail ? `완료 (${r.fail}개 실패 — 인터넷 연결 확인 후 다시 시도)` : `✓ ${r.total}개 파일 준비 완료. 오프라인에서도 볼 수 있어요`;
+    } catch (e) { st.textContent = '실패: ' + e.message; }
+    $('#prefetch').disabled = false;
+  };
+  $('#bkExport').onclick = async () => {
+    const b = $('#bkExport'); b.disabled = true; b.innerHTML = '<span class="spinner"></span>만드는 중…';
+    try { download(await exportBackup(), `셀라콘티_백업_${new Date().toISOString().slice(0, 10)}.zip`); localStorage.setItem('lastBackup', Date.now()); toast('백업 파일을 만들었어요', 'ok'); }
+    catch (e) { toast('백업 실패: ' + e.message, 'error'); }
+    renderSettings();
+  };
+  $('#bkImport').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    const replace = await new Promise(res => modal({ title: '백업 불러오기', body: '<p class="confirm-msg">지금 자료와 <b>합칠까요</b>, 아니면 백업 내용으로 <b>바꿀까요</b>?</p>', actions: [{ label: '바꾸기', cls: 'danger ghost', value: 'replace' }, { label: '합치기', cls: 'primary', value: 'merge' }], onClose: v => res(v) }));
+    if (!replace) return;
+    try { const n = await importBackup(f, replace); toast(`${n}개 항목을 불러왔어요`, 'ok'); } catch (err) { toast('불러오기 실패: ' + err.message, 'error'); }
+    renderSettings();
+  };
+  if ($('#persist')) $('#persist').onclick = async () => { const ok = await navigator.storage.persist(); toast(ok ? '보존 설정 완료' : '브라우저가 요청을 거절했어요(홈 화면에 앱을 추가하면 허용되는 경우가 많아요)'); renderSettings(); };
+  $('#clearCache').onclick = async () => {
+    if (!cfg.connected) return toast('구글에 연결되지 않은 상태에서는 사진이 이 기기에만 있어서 비울 수 없어요', 'error');
+    if (await pendingCount()) return toast('아직 올리지 않은 변경이 있어요. 동기화 후 다시 시도하세요', 'error');
+    if (!(await confirmDialog('내려받아 둔 악보 사진 캐시를 비울까요?\n(구글 드라이브의 원본은 그대로예요. 다시 볼 때 새로 받아요)', { ok: '비우기' }))) return;
+    await db.files.clear(); toast('캐시를 비웠어요'); renderSettings();
+  };
+}
+
+async function showGuide() {
+  let code = '';
+  try { code = await (await fetch('apps-script/Code.gs')).text(); } catch { code = '코드를 불러오지 못했어요. GitHub 저장소의 apps-script/Code.gs 파일을 열어 복사하세요.'; }
+  const body = h(`<div class="guide">
+    <ol class="steps">
+      <li><b>구글 시트 만들기</b> — 구글 드라이브 → 새로 만들기 → Google 스프레드시트. 이름은 <code>셀라찬양단 콘티 DB</code> 처럼 지어 주세요.</li>
+      <li><b>Apps Script 열기</b> — 시트 메뉴 <b>확장 프로그램 → Apps Script</b>. 처음 보이는 코드를 모두 지우고 아래 코드를 붙여넣어요.</li>
+      <li><b>팀 비밀번호 정하기</b> — 코드 맨 위 <code>TEAM_KEY = '여기에-팀-비밀번호'</code> 의 따옴표 안을 원하는 비밀번호로 바꾸고 저장(💾)해요.</li>
+      <li><b>준비 실행</b> — 위쪽 함수 목록에서 <code>setup</code> 선택 → <b>실행</b> → 권한 검토 → 계정 선택 → <b>고급 → (안전하지 않음)으로 이동 → 허용</b>. 시트에 songs·annos·contis·files 탭이 생기면 성공!</li>
+      <li><b>웹 앱으로 배포</b> — 오른쪽 위 <b>배포 → 새 배포</b> → 톱니바퀴에서 <b>웹 앱</b> 선택 → 실행: <b>나</b>, 액세스 권한: <b>모든 사용자</b> → 배포. 나오는 <b>웹 앱 URL</b>을 복사해요.</li>
+      <li><b>앱에 연결</b> — 이 화면의 <b>웹 앱 주소</b>와 <b>팀 비밀번호</b> 칸에 붙여넣고 <b>연결 테스트 후 저장</b>. 팀원에게도 주소와 비밀번호를 알려 주면 같은 자료를 함께 써요.</li>
+    </ol>
+    <div class="code-head"><b>Code.gs</b><button class="btn primary sm" id="copyCode"><i data-lucide="copy"></i>코드 복사</button></div>
+    <pre class="code">${esc(code)}</pre>
+    <p class="muted small">※ "모든 사용자"로 배포해도 팀 비밀번호가 없으면 자료를 읽거나 쓸 수 없어요. 비밀번호는 찬양팀 안에서만 나눠 주세요.</p>
+  </div>`);
+  modal({ title: '구글 시트 연결 — 처음 한 번만', body, wide: true });
+  $('#copyCode', body).onclick = async () => {
+    try { await navigator.clipboard.writeText(code); toast('복사했어요. Apps Script에 붙여넣으세요', 'ok'); }
+    catch { const r = document.createRange(); r.selectNodeContents($('.code', body)); getSelection().removeAllRanges(); getSelection().addRange(r); toast('코드가 선택됐어요. 복사(Ctrl+C)하세요'); }
+  };
+}

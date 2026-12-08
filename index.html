@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>셀라찬양단 콘티메이커</title>
+<meta name="description" content="창녕중앙교회 셀라찬양단의 찬양 콘티 · 악보 주석 · 레퍼런스 영상 앱">
+<meta name="apple-mobile-web-app-title" content="셀라 콘티">
+<meta name="application-name" content="셀라 콘티">
+<meta name="theme-color" content="#4b45a6">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <div class="brand"><img src="icons/icon-192.png" alt=""><div class="brand-text"><small>창녕중앙교회</small><span>셀라찬양단 <b>콘티메이커</b></span></div></div>
+    <nav class="tabs" id="tabs">
+      <button data-tab="library" class="active"><i data-lucide="music"></i><span>악보 라이브러리</span></button>
+      <button data-tab="conti"><i data-lucide="list-music"></i><span>콘티 만들기</span></button>
+      <button data-tab="saved"><i data-lucide="folder-open"></i><span>저장된 콘티</span></button>
+      <button data-tab="settings"><i data-lucide="settings"></i><span>설정</span></button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- 악보 라이브러리 -->
+    <section id="view-library" class="view active">
+      <div class="view-head">
+        <h1>악보 라이브러리</h1>
+        <div class="head-actions">
+          <button class="btn primary" id="btnUpload"><i data-lucide="upload"></i>악보 올리기</button>
+          <input type="file" id="fileInput" accept="image/*,.heic,.heif" multiple hidden>
+        </div>
+      </div>
+      <div id="libraryFilters"></div>
+      <div id="dropZone" class="drop-hint">여기에 악보 사진을 끌어다 놓아도 돼요</div>
+      <div id="libraryList"></div>
+    </section>
+
+    <!-- 콘티 만들기 -->
+    <section id="view-conti" class="view">
+      <div class="view-head">
+        <h1 id="contiHeading">콘티 만들기</h1>
+        <div class="head-actions">
+          <button class="btn ghost" id="btnContiNew"><i data-lucide="file-plus"></i>새 콘티</button>
+          <button class="btn ghost" id="btnContiView"><i data-lucide="maximize"></i>보기 모드</button>
+          <button class="btn ghost" id="btnContiExport"><i data-lucide="printer"></i>내보내기</button>
+          <button class="btn primary" id="btnContiSave"><i data-lucide="save"></i>저장</button>
+        </div>
+      </div>
+      <div class="lock-banner" id="lockBanner" hidden>
+        <i data-lucide="lock"></i><div><b>보기 전용 콘티예요</b><br><small>작성자가 정한 수정 비밀번호(숫자 4자리)를 입력하면 함께 고칠 수 있어요.</small></div>
+        <button class="btn primary sm" id="btnUnlock"><i data-lucide="key-round"></i>수정 권한 받기</button>
+      </div>
+      <div class="conti-layout"><div class="conti-main">
+      <div class="conti-meta card">
+        <label class="field grow"><span>콘티 제목</span><input id="cTitle" placeholder="예) 12월 셋째 주 주일 2부"></label>
+        <label class="field"><span>날짜</span><input type="date" id="cDate"></label>
+        <label class="field"><span>예배</span><input id="cService" list="serviceList" placeholder="주일 1부"></label>
+        <datalist id="serviceList"><option>주일 1부</option><option>주일 2부</option><option>주일 오후</option><option>수요예배</option><option>금요기도회</option><option>청년부</option><option>중고등부</option><option>새벽기도</option></datalist>
+        <label class="field"><span>인도자</span><input id="cLeader" placeholder="이름"></label>
+        <label class="field full"><span>콘티 메모</span><textarea id="cMemo" rows="2" placeholder="전체 흐름, 기도 제목, 팀 공지 등"></textarea></label>
+        <label class="field full"><span>유튜브 재생목록 링크 (선택)</span><input id="cPlaylist" inputmode="url" placeholder="https://www.youtube.com/playlist?list=…  — 콘티 전체를 한 번에 들을 수 있어요"></label>
+        <div class="field full pin-row" id="pinRow" hidden><span>수정 권한</span><div class="pin-state"><i data-lucide="unlock"></i><span id="pinText"></span><button class="btn text sm" id="btnPinChange">비밀번호 바꾸기</button></div></div>
+      </div>
+      <div class="conti-items-head">
+        <h2>곡 순서 <small id="contiCount"></small></h2>
+        <button class="btn primary" id="btnAddSong"><i data-lucide="plus"></i>곡 추가</button>
+      </div>
+      <ol id="contiItems" class="conti-items"></ol>
+      </div>
+      <aside class="conti-side card" id="contiRef"></aside>
+      </div>
+    </section>
+
+    <!-- 저장된 콘티 -->
+    <section id="view-saved" class="view">
+      <div class="view-head">
+        <h1>저장된 콘티</h1>
+        <div class="search-box"><i data-lucide="search"></i><input id="savedSearch" placeholder="콘티 제목, 날짜, 곡 이름으로 검색"></div>
+      </div>
+      <div id="savedList" class="saved-list"></div>
+    </section>
+
+    <!-- 설정 -->
+    <section id="view-settings" class="view">
+      <div class="view-head"><h1>설정</h1></div>
+      <div id="settingsBody"></div>
+    </section>
+  </main>
+</div>
+
+<footer class="credit">창녕중앙교회 셀라찬양단 · 만든 사람 <b>짱구쌤</b></footer>
+<div id="modalRoot"></div>
+<div id="toastRoot"></div>
+
+<script src="lib/lucide.min.js"></script>
+<script src="lib/dexie.min.js"></script>
+<script src="lib/fabric.min.js"></script>
+<script src="lib/Sortable.min.js"></script>
+<script src="lib/jspdf.umd.min.js"></script>
+<script src="lib/jszip.min.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
