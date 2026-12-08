@@ -1,6 +1,6 @@
-// B4 등 고해상도 인쇄용 내보내기 (PDF / PNG 묶음)
-// - PDF: 원본 악보 사진을 다시 압축하지 않고 그대로 넣고, 주석은 300dpi로 새로 그려 위에 겹침 → 흐려지지 않음
-// - PNG: 용지 크기 300dpi 이미지로 합성
+// 고해상도 인쇄용 내보내기 (PDF / PNG 묶음)
+// - 연주 순서 번호, 한 페이지에 여러 곡 자동 배치(곡 수 또는 전체 페이지 수 선택)
+// - PDF: 원본 악보 사진을 다시 압축하지 않고 넣고, 주석은 300dpi로 새로 그려 위에 겹침
 import { $, $$, h, esc, toast, modal, keyName, fmtDate, canvasToBlob, download, safeName } from './util.js';
 import { pageObjects, loadPageImage, renderAnnoLayer, renderComposite } from './render.js';
 import { resolveItems } from './viewer.js';
@@ -9,84 +9,180 @@ const PAPERS = { B4: [257, 364], A4: [210, 297], A3: [297, 420] };
 const DPI = 300;
 const mm2px = mm => Math.round(mm / 25.4 * DPI);
 const FONT = '"Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
+const GAP = 5; // 악보 사이 간격(mm)
+const DEFAULT = { fmt: 'pdf', paper: 'B4', orient: 'auto', margin: 10, mode: 'per', per: 1, pages: 1, anno: true, number: true, header: true, cover: false };
 
-export async function exportDialog(conti, { single = false } = {}) {
+/* ---------- 배치 계산 ---------- */
+function tilesOf(items) {
+  const tiles = [];
+  items.forEach((it, idx) => it.song.pages.forEach((p, pi) => tiles.push({ it, idx, p, pi, w: p.w || 1000, h: p.h || 1400 })));
+  return tiles;
+}
+const capHeight = (n, opt) => (!opt.number && !opt.header) ? 0 : n <= 1 ? 9 : n <= 2 ? 8 : n <= 4 ? 7 : 6;
+
+// 칸 나누기(가로 c칸 × 세로 r줄) 중에서 악보가 가장 크게 보이는 배치를 고름
+function bestGrid(tiles, pw, ph, opt) {
+  const n = tiles.length;
+  const W = pw - 2 * opt.margin, H = ph - 2 * opt.margin;
+  const cap = capHeight(n, opt);
+  let best = null;
+  for (let c = 1; c <= n; c++) {
+    const r = Math.ceil(n / c);
+    const cw = (W - (c - 1) * GAP) / c, chAll = (H - (r - 1) * GAP) / r, ch = chAll - cap;
+    if (cw <= 10 || ch <= 10) continue;
+    let score = 0;
+    tiles.forEach(t => { const s = Math.min(cw / t.w, ch / t.h); score += s * s * t.w * t.h; });
+    if (!best || score > best.score) best = { c, r, cw, ch, chAll, cap, score, pw, ph };
+  }
+  return best;
+}
+
+export function planSheets(items, opt) {
+  const tiles = tilesOf(items);
+  const n = opt.mode === 'fit' ? Math.max(1, Math.ceil(tiles.length / Math.max(1, opt.pages))) : Math.max(1, opt.per);
+  const sheets = [];
+  for (let i = 0; i < tiles.length; i += n) {
+    const group = tiles.slice(i, i + n);
+    let [pw, ph] = PAPERS[opt.paper];
+    let g;
+    if (opt.orient === 'auto') {
+      const a = bestGrid(group, pw, ph, opt), b = bestGrid(group, ph, pw, opt);
+      g = (!b || (a && a.score >= b.score * 1.02)) ? a : b; // 비슷하면 세로를 우선
+    } else {
+      if (opt.orient === 'landscape') [pw, ph] = [ph, pw];
+      g = bestGrid(group, pw, ph, opt);
+    }
+    const cells = group.map((t, k) => {
+      const col = k % g.c, row = Math.floor(k / g.c);
+      const x = opt.margin + col * (g.cw + GAP), y = opt.margin + row * (g.chAll + GAP);
+      const s = Math.min(g.cw / t.w, g.ch / t.h);
+      const dw = t.w * s, dh = t.h * s;
+      return { ...t, x, y, cw: g.cw, cap: g.cap, ix: x + (g.cw - dw) / 2, iy: y + g.cap, dw, dh, dpi: Math.round(t.w / (dw / 25.4)) };
+    });
+    sheets.push({ pw: g.pw, ph: g.ph, cells, per: n });
+  }
+  return sheets;
+}
+
+/* ---------- 대화상자 ---------- */
+export async function exportDialog(conti) {
   const items = await resolveItems(conti);
   if (!items.length) return toast('내보낼 곡이 없어요');
-  const opt = JSON.parse(localStorage.getItem('exportOpt') || 'null') || { fmt: 'pdf', paper: 'B4', orient: 'portrait', margin: 10, anno: true, cover: true, header: true };
+  const saved = JSON.parse(localStorage.getItem('exportOpt2') || 'null');
+  const opt = { ...DEFAULT, ...(saved || {}) };
+  const nTiles = tilesOf(items).length;
   const body = h(`<div class="export-form">
-    <div class="field"><span>형식</span><div class="seg" data-o="fmt"><button data-v="pdf">PDF (인쇄 추천)</button><button data-v="png">PNG 이미지(ZIP)</button></div></div>
+    <div class="field"><span>배치</span>
+      <div class="seg" data-o="mode"><button data-v="per">한 페이지에 곡 수 정하기</button><button data-v="fit">전체 페이지 수 정하기</button></div>
+      <div class="chips mode-per" style="margin-top:8px">${[1, 2, 3, 4, 5, 6].map(n => `<button class="chip" data-per="${n}">${n}곡</button>`).join('')}</div>
+      <div class="chips mode-fit" style="margin-top:8px">${[1, 2, 3, 4].map(n => `<button class="chip" data-pages="${n}">${n}페이지에 모두</button>`).join('')}</div>
+      ${nTiles !== items.length ? `<small class="muted">※ 악보가 여러 장인 곡은 장 수만큼 자리를 차지해요 (${items.length}곡 · 악보 ${nTiles}장)</small>` : ''}
+    </div>
+    <div class="layout-preview"></div>
     <div class="field"><span>용지</span><div class="seg" data-o="paper"><button data-v="B4">B4</button><button data-v="A4">A4</button><button data-v="A3">A3</button></div></div>
-    <div class="field"><span>방향</span><div class="seg" data-o="orient"><button data-v="portrait">세로</button><button data-v="landscape">가로</button></div></div>
-    <div class="field"><span>여백</span><div class="seg" data-o="margin"><button data-v="5">좁게 5mm</button><button data-v="10">보통 10mm</button><button data-v="15">넓게 15mm</button></div></div>
+    <div class="field"><span>방향</span><div class="seg" data-o="orient"><button data-v="auto">자동</button><button data-v="portrait">세로</button><button data-v="landscape">가로</button></div></div>
+    <div class="field"><span>여백</span><div class="seg" data-o="margin"><button data-v="5">좁게</button><button data-v="10">보통</button><button data-v="15">넓게</button></div></div>
+    <div class="field"><span>형식</span><div class="seg" data-o="fmt"><button data-v="pdf">PDF (인쇄 추천)</button><button data-v="png">PNG 이미지(ZIP)</button></div></div>
     <div class="checks">
+      <label><input type="checkbox" data-c="number"> 연주 순서 번호 붙이기</label>
+      <label><input type="checkbox" data-c="header"> 곡 정보(제목·키·송폼) 함께 넣기</label>
       <label><input type="checkbox" data-c="anno"> 주석(필기·메모) 포함</label>
-      <label><input type="checkbox" data-c="header"> 위쪽에 곡 정보(순서·키·진행) 넣기</label>
-      ${single ? '' : '<label><input type="checkbox" data-c="cover"> 첫 장에 콘티 순서표 넣기</label>'}
+      <label><input type="checkbox" data-c="cover"> 첫 장에 콘티 순서표 넣기</label>
     </div>
     <div class="dpi-check"></div>
   </div>`);
   const paint = () => {
     $$('.seg[data-o]', body).forEach(s => $$('button', s).forEach(b => b.classList.toggle('on', String(opt[s.dataset.o]) === b.dataset.v)));
+    $$('[data-per]', body).forEach(b => b.classList.toggle('on', +b.dataset.per === opt.per));
+    $$('[data-pages]', body).forEach(b => b.classList.toggle('on', +b.dataset.pages === opt.pages));
+    $('.mode-per', body).hidden = opt.mode !== 'per';
+    $('.mode-fit', body).hidden = opt.mode !== 'fit';
     $$('[data-c]', body).forEach(c => c.checked = !!opt[c.dataset.c]);
-    dpiCheck(items, opt, $('.dpi-check', body));
+    const sheets = planSheets(items, opt);
+    preview(sheets, opt, $('.layout-preview', body));
+    dpiCheck(sheets, $('.dpi-check', body));
   };
   body.addEventListener('click', e => {
-    const b = e.target.closest('.seg[data-o] button'); if (!b) return;
-    const k = b.parentElement.dataset.o; opt[k] = k === 'margin' ? +b.dataset.v : b.dataset.v; paint();
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.per) opt.per = +b.dataset.per;
+    else if (b.dataset.pages) opt.pages = +b.dataset.pages;
+    else if (b.parentElement.dataset.o) { const k = b.parentElement.dataset.o; opt[k] = k === 'margin' ? +b.dataset.v : b.dataset.v; }
+    else return;
+    paint();
   });
-  body.addEventListener('change', e => { if (e.target.dataset.c) { opt[e.target.dataset.c] = e.target.checked; } });
+  body.addEventListener('change', e => { if (e.target.dataset.c) { opt[e.target.dataset.c] = e.target.checked; paint(); } });
   paint();
   modal({
-    title: '인쇄용 내보내기', body, actions: [
+    title: '인쇄용 내보내기', body, wide: true, actions: [
       { label: '취소', cls: 'ghost' },
       { label: '만들기', cls: 'primary', icon: 'download', onClick: async () => {
-        localStorage.setItem('exportOpt', JSON.stringify(opt));
-        await runExport(conti, items, { ...opt, cover: !single && opt.cover });
+        localStorage.setItem('exportOpt2', JSON.stringify(opt));
+        await runExport(conti, items, opt);
       } }
     ]
   });
 }
 
-function layout(opt, w, hh) {
-  let [pw, ph] = PAPERS[opt.paper];
-  if (opt.orient === 'landscape') [pw, ph] = [ph, pw];
-  const m = opt.margin, head = opt.header ? 9 : 0;
-  const aw = pw - 2 * m, ah = ph - 2 * m - head;
-  const s = Math.min(aw / w, ah / hh); // mm per px
-  const dw = w * s, dh = hh * s;
-  return { pw, ph, m, head, x: m + (aw - dw) / 2, y: m + head, dw, dh, dpi: Math.round(w / (dw / 25.4)) };
+function preview(sheets, opt, el) {
+  const total = sheets.length + (opt.cover ? 1 : 0);
+  const show = sheets.slice(0, 8);
+  el.innerHTML = `<div class="lp-sum"><b>${opt.paper} · 총 ${total}페이지</b>${opt.cover ? ' (순서표 1장 포함)' : ''} <span class="muted">— 미리보기</span></div>
+    <div class="lp-sheets">${show.map((sh, i) => {
+      const sc = 96 / Math.max(sh.pw, sh.ph);
+      return `<div class="lp-sheet" style="width:${sh.pw * sc}px;height:${sh.ph * sc}px">${sh.cells.map(c =>
+        `<div class="lp-cell" style="left:${c.ix / sh.pw * 100}%;top:${c.iy / sh.ph * 100}%;width:${c.dw / sh.pw * 100}%;height:${c.dh / sh.ph * 100}%"><span>${c.idx + 1}${c.pi ? `<small>-${c.pi + 1}</small>` : ''}</span></div>`).join('')}<i>${i + 1 + (opt.cover ? 1 : 0)}</i></div>`;
+    }).join('')}${sheets.length > show.length ? `<div class="lp-more">+${sheets.length - show.length}</div>` : ''}</div>`;
 }
 
-function dpiCheck(items, opt, el) {
+function dpiCheck(sheets, el) {
   const low = [];
-  items.forEach(it => it.song.pages.forEach((p, i) => {
-    if (!p.w) return;
-    const L = layout(opt, p.w, p.h);
-    if (L.dpi < 150) low.push(`${it.song.title}${it.song.pages.length > 1 ? ` ${i + 1}쪽` : ''} (약 ${L.dpi}dpi)`);
-  }));
+  sheets.forEach(sh => sh.cells.forEach(c => { if (c.dpi < 150) low.push(`${c.idx + 1}. ${c.it.song.title}${c.it.song.pages.length > 1 ? ` ${c.pi + 1}쪽` : ''} (약 ${c.dpi}dpi)`); }));
   el.innerHTML = low.length
-    ? `<div class="warn"><b>⚠ 원본 사진 해상도가 낮은 악보가 있어요</b><br>${low.map(esc).join(', ')}<br><small>주석은 선명하게 나오지만, 사진 자체가 작아서 악보 글씨가 흐릴 수 있어요. 스캔하거나 더 가까이서 찍은 사진으로 바꾸면 좋아요.</small></div>`
-    : `<div class="ok-note">✓ 모든 악보가 ${opt.paper} 인쇄에 충분한 해상도예요(150dpi 이상). 주석은 300dpi로 그려져요.</div>`;
+    ? `<div class="warn"><b>⚠ 원본 사진 해상도가 낮은 악보가 있어요</b><br>${low.map(esc).join(', ')}<br><small>번호·글자·주석은 선명하지만, 사진 자체가 작아 악보가 흐릴 수 있어요. 한 페이지에 넣는 곡 수를 늘리면(악보가 작아지면) 더 선명해져요.</small></div>`
+    : `<div class="ok-note">✓ 모든 악보가 이 배치로 선명하게 인쇄돼요(150dpi 이상). 번호·글자·주석은 300dpi로 그려져요.</div>`;
 }
 
-function headerText(it, idx, song) {
-  const k = it.key ? keyName(it.key, song.mode) + (it.key !== song.key ? ` (원키 ${keyName(song.key, song.mode)})` : '') : keyName(song.key, song.mode);
-  return [`${idx + 1}. ${song.title}`, `Key ${k}`, song.bpm ? `${song.bpm} BPM` : '', (it.flow || song.songForm) ? `진행 ${it.flow || song.songForm}` : '', it.memo || ''].filter(Boolean).join('   ·   ');
-}
+/* ---------- 그리기 도우미 ---------- */
+const songKey = (it, song) => it.key ? keyName(it.key, song.mode) : keyName(song.key, song.mode);
 
-function headerCanvas(text, wmm, hmm) {
-  const c = document.createElement('canvas');
-  c.width = mm2px(wmm); c.height = mm2px(hmm);
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
-  let size = mm2px(4.2);
-  ctx.font = `600 ${size}px ${FONT}`;
-  while (ctx.measureText(text).width > c.width && size > mm2px(2.6)) { size -= 2; ctx.font = `600 ${size}px ${FONT}`; }
-  ctx.fillStyle = '#1d2433'; ctx.textBaseline = 'middle';
-  ctx.fillText(text, 0, c.height * 0.45, c.width);
-  ctx.fillStyle = '#c5cbd8'; ctx.fillRect(0, c.height - 4, c.width, 3);
-  return c;
+// 악보 위 머리줄: ①번호 + 제목 + 키·BPM·송폼
+function captionCanvas(c, opt) {
+  const W = mm2px(c.cw), H = mm2px(c.cap);
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+  const s = c.it.song;
+  let x = 0;
+  const mid = H * 0.48;
+  if (opt.number) {
+    const r = H * 0.42;
+    ctx.fillStyle = '#4b45a6';
+    ctx.beginPath(); ctx.arc(r, mid, r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `800 ${r * (c.idx + 1 >= 10 ? 1.0 : 1.25)}px ${FONT}`;
+    ctx.fillText(String(c.idx + 1), r, mid + r * 0.06);
+    x = r * 2 + H * 0.22;
+  }
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  const title = s.title + (s.pages.length > 1 ? ` (${c.pi + 1}/${s.pages.length})` : '');
+  const avail = W - x;
+  let size = H * 0.5;
+  ctx.font = `800 ${size}px ${FONT}`;
+  let tw = ctx.measureText(title).width;
+  const limit = opt.header ? avail * 0.62 : avail;
+  while (tw > limit && size > H * 0.3) { size -= 2; ctx.font = `800 ${size}px ${FONT}`; tw = ctx.measureText(title).width; }
+  ctx.fillStyle = '#1b1a2e'; ctx.fillText(title, x, mid, limit);
+  if (opt.header) {
+    const info = [`Key ${songKey(c.it, s)}`, s.bpm ? `${s.bpm} BPM` : '', c.it.flow || s.songForm || ''].filter(Boolean).join('  ·  ');
+    let isz = H * 0.36;
+    ctx.font = `600 ${isz}px ${FONT}`;
+    const ix = x + Math.min(tw, limit) + H * 0.35, room = W - ix;
+    while (ctx.measureText(info).width > room && isz > H * 0.22) { isz -= 2; ctx.font = `600 ${isz}px ${FONT}`; }
+    ctx.fillStyle = '#5b55bd'; ctx.fillText(info, ix, mid + H * 0.02, Math.max(10, room));
+  }
+  ctx.fillStyle = '#d6d3e6'; ctx.fillRect(0, H - Math.max(2, H * 0.04), W, Math.max(2, H * 0.04));
+  return cv;
 }
 
 function coverCanvas(conti, items, pw, ph) {
@@ -105,10 +201,11 @@ function coverCanvas(conti, items, pw, ph) {
   ctx.strokeStyle = '#d1d5db'; ctx.lineWidth = 0.4 * u; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + W, y); ctx.stroke(); y += 8 * u;
   items.forEach((it, i) => {
     const s = it.song;
-    ctx.fillStyle = '#4b45a6'; ctx.font = `800 ${6 * u}px ${FONT}`; ctx.fillText(String(i + 1).padStart(2, '0'), x, y);
+    ctx.fillStyle = '#4b45a6'; ctx.beginPath(); ctx.arc(x + 4.5 * u, y + 3.2 * u, 4.5 * u, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = `800 ${5 * u}px ${FONT}`; ctx.textAlign = 'center'; ctx.fillText(String(i + 1), x + 4.5 * u, y + 0.6 * u); ctx.textAlign = 'left';
     ctx.fillStyle = '#111827'; ctx.font = `700 ${6 * u}px ${FONT}`; ctx.fillText(s.title, x + 16 * u, y, W - 70 * u);
     ctx.fillStyle = '#4b45a6'; ctx.font = `700 ${5.2 * u}px ${FONT}`; ctx.textAlign = 'right';
-    ctx.fillText((it.key ? keyName(it.key, s.mode) : keyName(s.key, s.mode)) + (s.bpm ? `  ·  ${s.bpm}` : ''), x + W, y + 0.6 * u);
+    ctx.fillText(songKey(it, s) + (s.bpm ? `  ·  ${s.bpm}` : ''), x + W, y + 0.6 * u);
     ctx.textAlign = 'left'; y += 8.5 * u;
     const sub = [it.flow || s.songForm, it.memo].filter(Boolean).join('   |   ');
     if (sub) { ctx.fillStyle = '#6b7280'; ctx.font = `400 ${4 * u}px ${FONT}`; ctx.fillText(sub, x + 16 * u, y, W - 16 * u); y += 7 * u; }
@@ -129,43 +226,40 @@ function wrap(ctx, text, x, y, w, lh, max) {
   ctx._lines = out.length;
 }
 
+/* ---------- 만들기 ---------- */
 async function runExport(conti, items, opt) {
-  const total = items.reduce((n, it) => n + it.song.pages.length, 0) + (opt.cover ? 1 : 0);
+  const sheets = planSheets(items, opt);
+  const total = sheets.reduce((n, s) => n + s.cells.length, 0) + (opt.cover ? 1 : 0);
   const prog = progressModal(total);
   try {
     await document.fonts.ready;
     const name = safeName(conti.title || items[0].song.title);
+    let n = 0;
     if (opt.fmt === 'pdf') {
       const { jsPDF } = window.jspdf;
       let doc = null;
       const addPage = (pw, ph) => { const o = pw > ph ? 'l' : 'p'; if (!doc) doc = new jsPDF({ unit: 'mm', format: [pw, ph], orientation: o, compress: true }); else doc.addPage([pw, ph], o); };
-      let n = 0;
       if (opt.cover) {
-        const L = layout(opt, 1, 1);
-        addPage(L.pw, L.ph);
-        doc.addImage(coverCanvas(conti, items, L.pw, L.ph), 'PNG', 0, 0, L.pw, L.ph, undefined, 'FAST');
+        const [pw, ph] = PAPERS[opt.paper];
+        addPage(pw, ph);
+        doc.addImage(coverCanvas(conti, items, pw, ph), 'PNG', 0, 0, pw, ph, undefined, 'FAST');
         prog(++n);
       }
-      for (let idx = 0; idx < items.length; idx++) {
-        const it = items[idx];
-        for (let pi = 0; pi < it.song.pages.length; pi++) {
-          const p = it.song.pages[pi];
-          const { blob, img } = await loadPageImage(p);
-          const w = p.w || img.naturalWidth, hh = p.h || img.naturalHeight;
-          const L = layout(opt, w, hh);
-          addPage(L.pw, L.ph);
+      for (const sh of sheets) {
+        addPage(sh.pw, sh.ph);
+        for (const c of sh.cells) {
+          const { blob, img } = await loadPageImage(c.p);
+          const w = c.p.w || img.naturalWidth, hh = c.p.h || img.naturalHeight;
           const bytes = new Uint8Array(await blob.arrayBuffer());
-          const fmt = blob.type === 'image/png' ? 'PNG' : 'JPEG';
-          doc.addImage(bytes, fmt, L.x, L.y, L.dw, L.dh, 'img_' + p.id, 'NONE');
+          doc.addImage(bytes, blob.type === 'image/png' ? 'PNG' : 'JPEG', c.ix, c.iy, c.dw, c.dh, 'img_' + c.p.id, 'NONE');
           if (opt.anno) {
-            const objs = await pageObjects(it.song, it.annoId, pi);
+            const objs = await pageObjects(c.it.song, c.it.annoId, c.pi);
             if (objs.length) {
-              const scale = Math.min(mm2px(L.dw) / w, Math.sqrt(16e6 / (w * hh)));
-              const layer = await renderAnnoLayer(objs, w, hh, scale);
-              doc.addImage(layer, 'PNG', L.x, L.y, L.dw, L.dh, undefined, 'FAST');
+              const scale = Math.min(mm2px(c.dw) / w, Math.sqrt(16e6 / (w * hh)));
+              doc.addImage(await renderAnnoLayer(objs, w, hh, scale), 'PNG', c.ix, c.iy, c.dw, c.dh, undefined, 'FAST');
             }
           }
-          if (opt.header && pi === 0) doc.addImage(headerCanvas(headerText(it, idx, it.song), L.pw - 2 * L.m, 7), 'PNG', L.m, L.m, L.pw - 2 * L.m, 7, undefined, 'FAST');
+          if (c.cap) doc.addImage(captionCanvas(c, opt), 'PNG', c.x, c.y, c.cw, c.cap, undefined, 'FAST');
           prog(++n);
           await new Promise(r => setTimeout(r, 0));
         }
@@ -173,31 +267,29 @@ async function runExport(conti, items, opt) {
       download(doc.output('blob'), `${name}_${opt.paper}.pdf`);
     } else {
       const zip = new JSZip();
-      let n = 0;
       if (opt.cover) {
-        const L = layout(opt, 1, 1);
-        zip.file('00_콘티순서.png', await canvasToBlob(coverCanvas(conti, items, L.pw, L.ph)));
+        const [pw, ph] = PAPERS[opt.paper];
+        zip.file('00_콘티순서.png', await canvasToBlob(coverCanvas(conti, items, pw, ph)));
         prog(++n);
       }
-      for (let idx = 0; idx < items.length; idx++) {
-        const it = items[idx];
-        for (let pi = 0; pi < it.song.pages.length; pi++) {
-          const p = it.song.pages[pi];
-          const { img } = await loadPageImage(p);
-          const w = p.w || img.naturalWidth, hh = p.h || img.naturalHeight;
-          const L = layout(opt, w, hh);
-          const page = document.createElement('canvas');
-          page.width = mm2px(L.pw); page.height = mm2px(L.ph);
-          const ctx = page.getContext('2d');
-          ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, page.width, page.height);
-          const objs = opt.anno ? await pageObjects(it.song, it.annoId, pi) : [];
-          const comp = await renderComposite(img, objs, w, hh, mm2px(L.dw) / w);
-          ctx.drawImage(comp, mm2px(L.x), mm2px(L.y), mm2px(L.dw), mm2px(L.dh));
-          if (opt.header && pi === 0) ctx.drawImage(headerCanvas(headerText(it, idx, it.song), L.pw - 2 * L.m, 7), mm2px(L.m), mm2px(L.m));
-          const fname = `${String(idx + 1).padStart(2, '0')}_${safeName(it.song.title)}${it.song.pages.length > 1 ? '_' + (pi + 1) : ''}.png`;
-          zip.file(fname, await canvasToBlob(page));
+      let si = 0;
+      for (const sh of sheets) {
+        si++;
+        const page = document.createElement('canvas');
+        page.width = mm2px(sh.pw); page.height = mm2px(sh.ph);
+        const ctx = page.getContext('2d');
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, page.width, page.height);
+        for (const c of sh.cells) {
+          const { img } = await loadPageImage(c.p);
+          const w = c.p.w || img.naturalWidth, hh = c.p.h || img.naturalHeight;
+          const objs = opt.anno ? await pageObjects(c.it.song, c.it.annoId, c.pi) : [];
+          const comp = await renderComposite(img, objs, w, hh, mm2px(c.dw) / w);
+          ctx.drawImage(comp, mm2px(c.ix), mm2px(c.iy), mm2px(c.dw), mm2px(c.dh));
+          if (c.cap) ctx.drawImage(captionCanvas(c, opt), mm2px(c.x), mm2px(c.y));
           prog(++n);
         }
+        const label = [...new Set(sh.cells.map(c => c.idx + 1))].join('-');
+        zip.file(`${String(si).padStart(2, '0')}쪽_${label}번.png`, await canvasToBlob(page));
       }
       download(await zip.generateAsync({ type: 'blob' }), `${name}_${opt.paper}_300dpi.zip`);
     }

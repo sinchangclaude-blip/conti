@@ -97,4 +97,12 @@ if (!isStandalone() && isIOS) { $('.topbar').insertBefore(installBtn, ind); icon
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
+  // 새 버전이 적용되면 알려 주고 다시 불러오기
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) return;
+    const bar = h(`<div class="toast show sticky update-bar"><span>새 버전이 준비됐어요</span><button class="btn primary sm">지금 적용</button></div>`);
+    $('#toastRoot').appendChild(bar);
+    bar.querySelector('button').onclick = () => location.reload();
+  });
 }

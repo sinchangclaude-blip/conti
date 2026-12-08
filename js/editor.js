@@ -277,6 +277,11 @@ export function openEditor(song, { annoId } = {}) {
       tool = t;
       $$('[data-tool]', el).forEach(b => b.classList.toggle('on', b.dataset.tool === t));
       canvas.isDrawingMode = t === 'pen' || t === 'hl' || t === 'eraser';
+      if (t === 'eraser' && !fabric.EraserBrush) {
+        // 옛 라이브러리가 남아 있는 경우: 선 통째 지우기로 대신
+        toast('앱을 새로고침하면 부분 지우개를 쓸 수 있어요. 지금은 선 통째 지우기로 동작해요', 'error');
+        return setTool('objEraser');
+      }
       if (t === 'eraser') {
         const b = new fabric.EraserBrush(canvas);
         b.width = eraserWidth();
@@ -503,6 +508,34 @@ export function openEditor(song, { annoId } = {}) {
       if (drag) { restoring = true; canvas.remove(drag.o); restoring = false; drag = null; }
       erasing = false;
     }
+    // ---- S펜 버튼(또는 펜 지우개 끝)을 누른 채 문지르면 지우기 ----
+    let penErase = null;
+    const isPenEraser = e => e.pointerType === 'pen' && ((e.buttons & 2) || (e.buttons & 32) || e.button === 2 || e.button === 5);
+    stage.addEventListener('pointerdown', e => {
+      if (!isPenEraser(e) || !visible || !fabric.EraserBrush) return;
+      e.stopPropagation(); e.preventDefault();
+      cancelDrawing(e);
+      penErase = { prev: tool, id: e.pointerId };
+      setTool('eraser');
+      try { stage.setPointerCapture(e.pointerId); } catch {}
+      canvas._onMouseDownInDrawingMode(e);
+    }, true);
+    stage.addEventListener('pointermove', e => {
+      if (!penErase || e.pointerId !== penErase.id) return;
+      e.stopPropagation(); e.preventDefault();
+      canvas._onMouseMoveInDrawingMode(e);
+    }, true);
+    const endPenErase = e => {
+      if (!penErase || e.pointerId !== penErase.id) return;
+      e.stopPropagation(); e.preventDefault();
+      try { canvas._onMouseUpInDrawingMode(e); } catch {}
+      const prev = penErase.prev; penErase = null;
+      setTool(prev);
+    };
+    stage.addEventListener('pointerup', endPenErase, true);
+    stage.addEventListener('pointercancel', endPenErase, true);
+    stage.addEventListener('contextmenu', e => e.preventDefault());
+
     stage.addEventListener('pointerdown', e => {
       const r = upper.getBoundingClientRect();
       ptrs.set(e.pointerId, { x: e.clientX - r.left, y: e.clientY - r.top, type: e.pointerType });

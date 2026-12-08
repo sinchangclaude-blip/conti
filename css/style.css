@@ -427,3 +427,42 @@ pre.code { background: #0f172a; color: #d8e1f3; padding: 14px; border-radius: 10
   .install-btn span { display: none; }
   .install-btn { padding: 7px 10px; }
 }
+
+/* ---------- v1.4: 인쇄 배치 미리보기 · 공유 페이지 ---------- */
+.layout-preview { background: var(--surface2); border-radius: 12px; padding: 12px; }
+.lp-sum { font-size: 14px; margin-bottom: 10px; }
+.lp-sheets { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.lp-sheet { position: relative; background: #fff; border: 1px solid var(--line2); border-radius: 3px; box-shadow: 0 1px 3px rgba(0,0,0,.08); flex: none; }
+.lp-sheet > i { position: absolute; bottom: -18px; left: 0; right: 0; text-align: center; font-style: normal; font-size: 11px; color: var(--muted); }
+.lp-cell { position: absolute; background: #eeedfb; border: 1px solid #b9b4ef; border-radius: 2px; display: flex; align-items: center; justify-content: center; }
+.lp-cell span { font-size: 12px; font-weight: 800; color: #4b45a6; }
+.lp-cell small { font-size: 9px; color: #4b45a6; }
+.lp-more { font-size: 13px; color: var(--muted); padding: 0 6px 20px; }
+.lp-sheets { padding-bottom: 18px; }
+.update-bar { pointer-events: auto; gap: 12px; }
+.share-box .share-link { margin: 12px 0; }
+.share-box .share-link input { font-size: 13px; }
+
+.share-page main { max-width: 1100px; }
+.share-top-btns { display: flex; gap: 6px; margin-left: auto; }
+.share-head { padding: 20px; margin-bottom: 16px; }
+.share-head h1 { font-size: 24px; margin: 4px 0; }
+.share-memo { margin: 10px 0 0; line-height: 1.7; color: var(--text); background: var(--surface2); padding: 10px 12px; border-radius: 10px; }
+.share-layout { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: start; margin-bottom: 24px; }
+.share-order { padding: 16px; }
+.share-order h2, .ss-head { font-size: 18px; display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.share-order ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.share-order li { display: flex; gap: 12px; align-items: flex-start; padding: 10px 4px; border-top: 1px solid var(--line); }
+.share-order li:first-child { border-top: 0; }
+.share-order .num, .ss-song .num { margin-top: 0; }
+.so-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.so-title { font-weight: 800; font-size: 16.5px; color: var(--text); text-decoration: none; }
+.so-flow { font-size: 13.5px; font-weight: 600; color: var(--primary); }
+.so-memo { font-size: 13.5px; color: var(--muted); }
+.ss-song { margin-bottom: 26px; }
+.ss-song h3 { display: flex; align-items: center; gap: 10px; font-size: 18px; margin-bottom: 10px; }
+.ss-page { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-bottom: 10px; }
+.ss-page img { width: 100%; display: block; cursor: zoom-in; background: #fff; }
+.ss-ph { display: flex; align-items: center; justify-content: center; background: var(--surface2); max-height: 70vh; width: 100%; }
+@media (max-width: 1000px) { .share-layout { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { .share-top-btns .btn span { display: none; } .share-head h1 { font-size: 21px; } }

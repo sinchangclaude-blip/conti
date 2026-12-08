@@ -17,6 +17,7 @@
  *  - 이 시트의 songs / annos / contis / files 탭 : 곡 정보·주석 목록·콘티
  *  - 내 드라이브의 '셀라찬양단_콘티메이커_데이터' 폴더 : 악보 원본 사진, 주석 데이터 파일
  *  - contis 탭의 pin 열 : 콘티별 수정 비밀번호(앱으로는 내려보내지 않음)
+ *  - contis 탭의 share 열 : 공유 링크 열쇠(링크를 받은 사람은 그 콘티만 볼 수 있음)
  */
 
 const TEAM_KEY = '여기에-팀-비밀번호';   // ← 꼭 바꾸세요
@@ -29,7 +30,7 @@ const TABLES = {
   contis: ['id', 'title', 'date', 'service', 'leader', 'playlist']
 };
 const TAIL = ['updatedAt', 'serverTs', 'deleted', 'json'];
-const tailOf = name => name === 'contis' ? TAIL.concat(['pin']) : TAIL;
+const tailOf = name => name === 'contis' ? TAIL.concat(['pin', 'share']) : TAIL;
 
 function setup() {
   const ss = getSs_();
@@ -76,6 +77,11 @@ function doGet() {
 function doPost(e) {
   let req;
   try { req = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, error: '잘못된 요청' }); }
+  // 공유 링크: 팀 비밀번호 없이, 링크 열쇠로 그 콘티 하나만 볼 수 있음
+  if (req.action === 'shared' || req.action === 'sharedFile') {
+    try { return json_(req.action === 'shared' ? shared_(req.c, req.t) : sharedFile_(req.c, req.t, req.id)); }
+    catch (err) { return json_({ ok: false, error: String(err && err.message || err) }); }
+  }
   if (String(req.key || '') !== TEAM_KEY) return json_({ ok: false, error: '팀 비밀번호가 맞지 않습니다.' });
   try {
     switch (req.action) {
@@ -86,6 +92,7 @@ function doPost(e) {
       case 'putFile':  return putFile_(req.id, req.mime, req.data, Number(req.ver) || 0);
       case 'getFile':  return json_(getFile_(req.id));
       case 'trashFiles': return withLock_(() => trashFiles_(req.ids || []));
+      case 'makeShare': return withLock_(() => json_(makeShare_(req.id, !!req.renew)));
       default:         return json_({ ok: false, error: '알 수 없는 요청: ' + req.action });
     }
   } catch (err) {
@@ -120,12 +127,13 @@ function put_(table, rec, pin, newPin) {
   const sh = getSheet_(table);
   const cols = TABLES[table].concat(tailOf(table));
   const row = findRow_(sh, rec.id);
-  let savedPin = '';
+  let savedPin = '', savedShare = '';
   if (table === 'contis' && newPin && !/^[0-9]{4}$/.test(String(newPin))) throw new Error('비밀번호는 숫자 4자리여야 해요');
   if (row) {
     const cur = sh.getRange(row, 1, 1, cols.length).getValues()[0];
     if (table === 'contis') {
       savedPin = pinStr_(cur[cols.indexOf('pin')]);
+      savedShare = String(cur[cols.indexOf('share')] || '');
       if (savedPin) {
         if (tooMany_(rec.id)) return json_({ ok: false, code: 'PIN', error: '비밀번호를 여러 번 틀려서 10분 동안 막혔어요.' });
         if (pinStr_(pin) !== savedPin) { failed_(rec.id); return json_({ ok: false, code: 'PIN', error: '수정 비밀번호가 맞지 않아 콘티를 고칠 수 없어요.' }); }
@@ -148,6 +156,7 @@ function put_(table, rec, pin, newPin) {
     if (c === 'serverTs') return ts;
     if (c === 'json') return text;
     if (c === 'pin') return savedPin;
+    if (c === 'share') return savedShare;
     if (c === 'deleted') return rec.deleted ? 'Y' : '';
     const v = rec[c];
     if (v === undefined || v === null) return '';
@@ -180,6 +189,58 @@ function failed_(id) {
 function pinStr_(v) {
   const s = String(v === undefined || v === null ? '' : v).trim();
   return s ? s.padStart(4, '0') : '';
+}
+
+/* ---------- 공유 링크 ---------- */
+
+function contiRow_(id) {
+  const sh = getSheet_('contis');
+  const cols = TABLES.contis.concat(tailOf('contis'));
+  const row = findRow_(sh, id);
+  if (!row) return null;
+  const v = sh.getRange(row, 1, 1, cols.length).getValues()[0];
+  return { sh, cols, row, rec: JSON.parse(v[cols.indexOf('json')] || '{}'), share: String(v[cols.indexOf('share')] || '') };
+}
+
+function makeShare_(id, renew) {
+  const r = contiRow_(id);
+  if (!r) return { ok: false, error: '콘티가 아직 서버에 올라가지 않았어요. 잠시 후 다시 해 주세요.' };
+  let t = r.share;
+  if (!t || renew) {
+    t = Utilities.getUuid().replace(/-/g, '').slice(0, 20);
+    r.sh.getRange(r.row, r.cols.indexOf('share') + 1).setValue(t);
+  }
+  return { ok: true, token: t };
+}
+
+function sharedCheck_(c, t) {
+  const r = contiRow_(String(c || ''));
+  if (!r || !r.share || r.share !== String(t || '') || r.rec.deleted) throw new Error('공유 링크가 없거나 만료되었어요. 콘티를 만든 분께 새 링크를 받아 주세요.');
+  return r.rec;
+}
+
+function sharedData_(conti) {
+  const ids = (conti.items || []).map(it => it.songId);
+  const songs = pull_(0);
+  const list = songs.songs.filter(s => ids.indexOf(s.id) >= 0 && !s.deleted);
+  const annos = songs.annos.filter(a => ids.indexOf(a.songId) >= 0 && !a.deleted);
+  return { songs: list, annos };
+}
+
+function shared_(c, t) {
+  const conti = sharedCheck_(c, t);
+  const d = sharedData_(conti);
+  return { ok: true, conti, songs: d.songs.map(s => { const x = Object.assign({}, s); delete x.lyrics; return x; }), annos: d.annos };
+}
+
+function sharedFile_(c, t, id) {
+  const conti = sharedCheck_(c, t);
+  const d = sharedData_(conti);
+  const allowed = {};
+  d.songs.forEach(s => { (s.pages || []).forEach(p => allowed[p.id] = 1); if (s.thumbId) allowed[s.thumbId] = 1; });
+  d.annos.forEach(a => allowed['anno_' + a.id] = 1);
+  if (!allowed[id]) throw new Error('이 콘티에 없는 파일이에요');
+  return getFile_(id);
 }
 
 /* ---------- 파일(악보 사진, 주석 데이터) ---------- */
@@ -230,6 +291,15 @@ function trashFiles_(ids) {
 function getSheet_(name) {
   const ss = getSs_();
   let sh = ss.getSheetByName(name);
+  if (sh) {
+    // 새 버전에서 열이 늘어난 경우 제목 줄만 보충(기존 자료는 그대로)
+    const cols = TABLES[name].concat(tailOf(name));
+    const lastCol = sh.getLastColumn();
+    if (lastCol < cols.length) {
+      sh.getRange(1, lastCol + 1, 1, cols.length - lastCol).setValues([cols.slice(lastCol)]).setFontWeight('bold').setBackground('#e8ecf5');
+      if (name === 'contis') { try { sh.hideColumns(cols.length - 1, 2); } catch (e) {} }
+    }
+  }
   if (!sh) {
     sh = ss.insertSheet(name);
     const cols = TABLES[name].concat(tailOf(name));
@@ -238,7 +308,7 @@ function getSheet_(name) {
     sh.getRange(colLetter_(1) + ':' + colLetter_(cols.length)).setNumberFormat('@'); // 열 전체를 글자 형식으로(0123 같은 번호 보존)
     sh.setFrozenRows(1);
     sh.setColumnWidth(TABLES[name].length + TAIL.length, 300);
-    if (name === 'contis') sh.hideColumns(cols.length); // 비밀번호 열 숨김
+    if (name === 'contis') sh.hideColumns(cols.length - 1, 2); // 비밀번호·공유 열 숨김
   }
   return sh;
 }

@@ -1,6 +1,6 @@
 // 콘티 만들기 / 저장된 콘티 / 수정 권한(숫자 4자리) / 레퍼런스 영상
 import { $, $$, h, esc, icons, toast, modal, confirmDialog, KEYS, KEY_LABEL, keyName, tempoLabel, today, fmtDate, uid, textMatch, parseYouTube, debounce } from './util.js';
-import { listSongs, getSong, saveSong, listAnnos, listContis, getConti, saveConti, deleteConti, pins, canEdit, verifyPin, on } from './store.js';
+import { listSongs, getSong, saveSong, listAnnos, listContis, getConti, saveConti, deleteConti, pins, canEdit, verifyPin, on, makeShareLink, cfg } from './store.js';
 import { newFilter, applyFilter, songCard, fillThumbs, allThemesOf, filterBarFor } from './library.js';
 import { createRefPanel, openListen, itemVideo } from './media.js';
 
@@ -10,13 +10,20 @@ let songsById = new Map();
 let deps = {};
 let sortable = null, refPanel = null;
 
-const blank = () => ({ title: '', date: today(), service: '', leader: '', memo: '', playlist: '', items: [] });
+const SERVICES = ['주일오전예배', '오후찬양예배'];
+const blank = () => ({ title: '', date: today(), service: SERVICES[0], leader: '', memo: '', playlist: '', items: [] });
 const readOnly = () => !canEdit(cur);
 
 export function initConti(d) {
   deps = d;
   cur = JSON.parse(localStorage.getItem('contiDraft') || 'null') || blank();
   dirty = !!localStorage.getItem('contiDraft');
+  $('#cServiceSel').addEventListener('change', () => {
+    const custom = $('#cServiceSel').value === '__custom';
+    $('#cService').hidden = !custom;
+    if (custom) { $('#cService').value = ''; $('#cService').focus(); }
+    readMeta(); touch();
+  });
   ['cTitle', 'cDate', 'cService', 'cLeader', 'cMemo', 'cPlaylist'].forEach(id => {
     $('#' + id).addEventListener('input', () => { readMeta(); touch(); if (id === 'cPlaylist') updateRef(); });
   });
@@ -29,6 +36,7 @@ export function initConti(d) {
   $('#btnContiView').onclick = () => { if (!cur.items.length) return toast('곡을 먼저 추가해 주세요'); readMeta(); deps.view(cur); };
   $('#btnContiExport').onclick = () => { if (!cur.items.length) return toast('곡을 먼저 추가해 주세요'); readMeta(); deps.exportConti(cur); };
   $('#btnUnlock').onclick = unlock;
+  $('#btnContiShare').onclick = () => { if (!cur.id) return toast('콘티를 먼저 저장해 주세요'); if (dirty) return toast('바뀐 내용을 먼저 저장해 주세요'); shareDialog(cur); };
   $('#btnPinChange').onclick = changePin;
   refPanel = createRefPanel($('#contiRef'));
 
@@ -68,7 +76,7 @@ function readMeta() {
   if (readOnly()) return;
   cur.title = $('#cTitle').value.trim();
   cur.date = $('#cDate').value;
-  cur.service = $('#cService').value.trim();
+  cur.service = $('#cServiceSel').value === '__custom' ? $('#cService').value.trim() : $('#cServiceSel').value;
   cur.leader = $('#cLeader').value.trim();
   cur.memo = $('#cMemo').value;
   cur.playlist = $('#cPlaylist').value.trim();
@@ -87,7 +95,7 @@ const updateRefSoon = debounce(updateRef, 400);
 function applyLock() {
   const ro = readOnly();
   $('#lockBanner').hidden = !ro;
-  $$('#view-conti .conti-meta input, #view-conti .conti-meta textarea').forEach(x => x.disabled = ro);
+  $$('#view-conti .conti-meta input, #view-conti .conti-meta textarea, #view-conti .conti-meta select').forEach(x => x.disabled = ro);
   $('#btnAddSong').hidden = ro;
   $('#btnContiSave').hidden = ro;
   $('#view-conti').classList.toggle('readonly', ro);
@@ -101,7 +109,10 @@ export async function renderConti() {
   await refreshSongs();
   $('#cTitle').value = cur.title || '';
   $('#cDate').value = cur.date || '';
-  $('#cService').value = cur.service || '';
+  const known = !cur.service || SERVICES.includes(cur.service);
+  $('#cServiceSel').value = known ? (cur.service || SERVICES[0]) : '__custom';
+  $('#cService').hidden = known;
+  $('#cService').value = known ? '' : cur.service;
   $('#cLeader').value = cur.leader || '';
   $('#cMemo').value = cur.memo || '';
   $('#cPlaylist').value = cur.playlist || '';
@@ -286,6 +297,7 @@ export async function renderSaved() {
     <div class="sc-actions">
       <button class="btn primary sm" data-a="open"><i data-lucide="${mine ? 'pencil' : 'eye'}"></i>${mine ? '열기·수정' : '열기'}</button>
       <button class="btn ghost sm" data-a="view"><i data-lucide="maximize"></i>악보 보기</button>
+      <button class="btn ghost sm" data-a="share"><i data-lucide="share-2"></i>공유</button>
       ${vids ? `<button class="btn ghost sm" data-a="listen"><i data-lucide="headphones"></i>듣기</button>` : ''}
       <button class="btn ghost sm" data-a="export"><i data-lucide="printer"></i>인쇄</button>
       <button class="btn ghost sm" data-a="copy" title="이 콘티를 바탕으로 새 콘티 만들기"><i data-lucide="copy"></i>복제</button>
@@ -302,6 +314,7 @@ async function onSavedClick(e) {
   if (a === 'open' || a === 'copy') { if (await loadConti(c, { copy: a === 'copy' })) { deps.goTab('conti'); if (a === 'copy') toast('복제했어요. 날짜와 곡을 바꾸고 저장하세요'); } }
   else if (a === 'view') deps.view(c);
   else if (a === 'listen') openListen(c, songsById);
+  else if (a === 'share') shareDialog(c);
   else if (a === 'export') deps.exportConti(c);
   else if (a === 'del') {
     if (!canEdit(c) && !(await askUnlock(c))) return;
@@ -310,6 +323,46 @@ async function onSavedClick(e) {
     if (cur.id === c.id) { cur = blank(); dirty = false; }
     toast('삭제했어요'); renderSaved();
   }
+}
+
+/* ---------- 공유 링크 ---------- */
+export async function shareDialog(c) {
+  if (!cfg.connected) return toast('설정에서 구글 시트를 연결해야 공유 링크를 만들 수 있어요', 'error');
+  const body = h(`<div class="share-box">
+    <p class="confirm-msg"><b>${esc(c.title || '콘티')}</b><br>링크를 받은 사람은 <b>앱 설치나 비밀번호 없이</b> 이 콘티의 순서·악보·주석·레퍼런스 영상을 볼 수 있어요. (보기만 가능, 수정은 안 돼요)</p>
+    <div class="share-link"><span class="spinner"></span> 링크를 만드는 중…</div>
+    <div class="btn-row share-btns" hidden>
+      <button class="btn primary" data-s="copy"><i data-lucide="copy"></i>링크 복사</button>
+      ${navigator.share ? '<button class="btn ghost" data-s="send"><i data-lucide="send"></i>카톡 등으로 보내기</button>' : ''}
+      <a class="btn ghost" data-s="open" target="_blank" rel="noopener"><i data-lucide="external-link"></i>열어 보기</a>
+    </div>
+    <p class="muted small" style="margin-top:14px">링크가 퍼져서 곤란하면 <button class="btn text sm" data-s="renew">새 링크 만들기</button>를 누르세요. 예전 링크는 더 이상 열리지 않아요.</p>
+  </div>`);
+  modal({ title: '콘티 공유 링크', body });
+  icons();
+  let url = '';
+  const load = async renew => {
+    $('.share-link', body).innerHTML = '<span class="spinner"></span> 링크를 만드는 중…';
+    try {
+      url = await makeShareLink(c, renew);
+      $('.share-link', body).innerHTML = `<input class="input" readonly value="${esc(url)}">`;
+      $('.share-btns', body).hidden = false;
+      $('[data-s=open]', body).href = url;
+      if (renew) toast('새 링크를 만들었어요. 예전 링크는 막혔어요', 'ok');
+    } catch (e) { $('.share-link', body).innerHTML = `<div class="warn">${esc(e.message)}</div>`; }
+  };
+  body.addEventListener('click', async e => {
+    const b = e.target.closest('[data-s]'); if (!b) return;
+    if (b.dataset.s === 'copy') {
+      try { await navigator.clipboard.writeText(url); toast('링크를 복사했어요. 단톡방에 붙여넣으세요', 'ok'); }
+      catch { const i = $('.share-link input', body); i.select(); toast('링크가 선택됐어요. 복사하세요'); }
+    } else if (b.dataset.s === 'send') {
+      navigator.share({ title: c.title || '찬양 콘티', text: `[셀라찬양단] ${c.title || '찬양 콘티'}${c.date ? ' (' + fmtDate(c.date) + ')' : ''}`, url }).catch(() => {});
+    } else if (b.dataset.s === 'renew') {
+      if (await confirmDialog('새 링크를 만들까요?\n예전에 보낸 링크는 더 이상 열리지 않아요.', { ok: '새로 만들기' })) load(true);
+    }
+  });
+  load(false);
 }
 
 export const contiState = () => ({ cur, dirty });
