@@ -26,6 +26,7 @@ export function openEditor(song, { annoId } = {}) {
           <select class="ver-select" title="주석 버전"></select>
           <button class="icon-btn ver-menu" title="버전 관리"><i data-lucide="more-vertical"></i></button>
         </div>
+        <button class="btn ghost sm songform-btn" title="송폼을 악보 위나 아래에 글자로 넣기"><i data-lucide="list-ordered"></i><span>송폼</span></button>
         <button class="btn ghost sm ui-mode" title="도구 막대 크기: 전체보기 → 부분보기 → 최소보기"><i data-lucide="panel-top"></i><span>전체보기</span></button>
         <button class="btn ghost sm toggle-vis" title="주석 보기/숨기기"><i data-lucide="eye"></i><span>주석 보기</span></button>
         <button class="btn ghost sm share-song" title="이 악보(주석 포함)를 링크로 공유"><i data-lucide="share-2"></i><span>공유</span></button>
@@ -58,7 +59,6 @@ export function openEditor(song, { annoId } = {}) {
           <button class="icon-btn redo" title="다시 실행 (Ctrl+Y)"><i data-lucide="redo-2"></i></button>
           <button class="icon-btn dup-sel" title="선택한 주석 복사 (Ctrl+D)"><i data-lucide="copy"></i></button>
           <button class="icon-btn del-sel" title="선택한 주석 삭제"><i data-lucide="trash-2"></i></button>
-          <button class="btn ghost sm songform-btn" title="송폼을 악보 위나 아래에 글자로 넣기"><i data-lucide="list-ordered"></i>송폼</button>
           <button class="icon-btn zoom-out" title="축소"><i data-lucide="zoom-out"></i></button>
           <button class="icon-btn zoom-fit" title="화면에 맞추기"><i data-lucide="scan"></i></button>
           <button class="icon-btn zoom-in" title="확대"><i data-lucide="zoom-in"></i></button>
