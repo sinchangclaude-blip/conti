@@ -272,7 +272,7 @@ export function openEditor(song, { annoId } = {}) {
       const sel = $('.ver-select', el);
       const list = anno.id ? annos : [...annos, anno];
       const base = findBase(annos, song);
-      const label = a => a._pending ? '✏️ 새 개인 메모 (저장 전)' : a.owner ? `${partIcon(a.owner)} ${a.name || a.owner}` : `${a.name || '이름 없음'}${a === base ? ' · 기본' : ''}`;
+      const label = a => (!a.id && !a.owner && !a._pending) ? `${a.name || '기본'} · 인도자` : a._pending ? '✏️ 새 개인 메모 (저장 전)' : a.owner ? `${partIcon(a.owner)} ${a.name || a.owner}` : (a === base ? `${a.name || '기본'} · 인도자` : `${a.name || '이름 없음'}`);
       if (anno._pending && !list.includes(anno)) list.push(anno);
       sel.innerHTML = list.map(a => `<option value="${a.id || (a._pending ? '__pending' : '')}" ${a === anno ? 'selected' : ''}>${esc(label(a))}</option>`).join('');
       applyViewOnly();
