@@ -206,8 +206,12 @@ export function allFoldersOf(songs) {
 }
 
 // 보기 방식: 목록(제목·키·첫 가사) / 사진
-export const libView = () => localStorage.getItem('libView') || 'list';
-export const setLibView = v => localStorage.setItem('libView', v);
+// 둘러볼 때는 악보 사진, 검색·필터 결과는 목록이 기본(각각 바꾸면 기억)
+let viewCtx = 'browse';
+export const isSearching = f => !!(f && (f.q.trim() || f.keys.size || f.mode || f.tempos.size || f.themes.size));
+export const setViewCtx = f => { viewCtx = isSearching(f) ? 'search' : 'browse'; };
+export const libView = () => localStorage.getItem('libView_' + viewCtx) || (viewCtx === 'search' ? 'list' : 'grid');
+export const setLibView = v => localStorage.setItem('libView_' + viewCtx, v);
 export const viewToggle = () => `<div class="seg view-toggle" role="group" aria-label="보기 방식"><button type="button" data-view="list" class="${libView() === 'list' ? 'on' : ''}" title="목록으로 보기"><i data-lucide="list"></i>목록</button><button type="button" data-view="grid" class="${libView() === 'grid' ? 'on' : ''}" title="악보 사진으로 보기"><i data-lucide="layout-grid"></i>사진</button></div>`;
 export const gridClass = () => 'song-grid' + (libView() === 'list' ? ' as-list' : '');
 const firstLine = t => (String(t || '').split('\n').map(l => l.trim()).find(l => l.length >= 2) || '');
@@ -297,6 +301,7 @@ export function createLibrary({ onOpen }) {
   }
   let shownLimit = {}, lastKey = '';
   function draw() {
+    setViewCtx(f);
     const list = applyFilter(songs, f);
     const key = JSON.stringify([f.q, f.scope, f.folder, f.group, f.sort, [...f.keys], f.mode, [...f.tempos], [...f.themes]]);
     if (key !== lastKey) { shownLimit = {}; lastKey = key; }
@@ -309,6 +314,7 @@ export function createLibrary({ onOpen }) {
     const filtering = f.q.trim() || activeCount(f) || f.folder;
     const recentAdd = [...songs].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 10);
     const recentUse = songs.filter(s => s.lastUsedAt).sort((a, b) => b.lastUsedAt - a.lastUsedAt).slice(0, 10);
+    const oftenUse = songs.filter(s => (s.usedIn || []).length >= 2).sort((a, b) => b.usedIn.length - a.usedIn.length || (b.lastUsedAt || 0) - (a.lastUsedAt || 0)).slice(0, 10);
     const strip = (title, icon, arr, dateOf) => arr.length ? `<section class="recent">
         <h3 class="recent-head"><i data-lucide="${icon}"></i>${title}</h3>
         <div class="recent-row">${arr.map(s => `<div class="song-card mini" data-id="${esc(s.id)}">
@@ -318,6 +324,7 @@ export function createLibrary({ onOpen }) {
       </section>` : '';
     const md = t => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}`; };
     const recents = filtering || songs.length < 3 ? '' :
+      strip('자주 사용한 곡', 'flame', oftenUse, s => `콘티 ${s.usedIn.length}번`) +
       strip('최근에 사용한 곡', 'history', recentUse, s => md(s.lastUsedAt) + ' 사용') +
       strip('최근에 추가한 곡', 'sparkles', recentAdd, s => s.createdAt ? md(s.createdAt) + ' 추가' : '');
     listEl.innerHTML = recents + (recents ? '<h3 class="recent-head all-head"><i data-lucide="library"></i>전체 악보</h3>' : '') + `<div class="result-bar"><div class="result-count">${list.length}곡${list.length !== songs.length ? ` / 전체 ${songs.length}곡` : ''}</div>${viewToggle()}</div>` +

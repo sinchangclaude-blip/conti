@@ -1,7 +1,7 @@
 // 콘티 만들기 / 저장된 콘티 / 수정 권한(숫자 4자리) / 레퍼런스 영상
 import { $, $$, h, esc, icons, toast, modal, confirmDialog, KEYS, KEY_LABEL, keyName, tempoLabel, today, fmtDate, uid, textMatch, parseYouTube, debounce } from './util.js';
 import { listSongs, getSong, saveSong, listAnnos, listContis, getConti, saveConti, deleteConti, pins, canEdit, verifyPin, on, cfg } from './store.js';
-import { newFilter, applyFilter, songCard, fillThumbs, allThemesOf, filterBarFor, viewToggle, gridClass, setLibView, listHead } from './library.js';
+import { newFilter, applyFilter, songCard, fillThumbs, allThemesOf, filterBarFor, viewToggle, gridClass, setLibView, listHead, setViewCtx } from './library.js';
 import { createRefPanel, openListen, itemVideo } from './media.js';
 import { shareDialog } from './shareui.js';
 
@@ -179,6 +179,7 @@ async function openPicker() {
   modal({ title: '콘티에 곡 추가', body, wide: true, className: 'picker-modal', actions: [{ label: '완료', cls: 'primary', icon: 'check' }] });
   let pickLimit = 150;
   const draw = () => {
+    setViewCtx(f);
     const list = applyFilter(songs, f);
     const opts = s => ({ pick: true, inConti: cur.items.some(x => x.songId === s.id) });
     const shown = list.slice(0, pickLimit);
@@ -264,7 +265,12 @@ async function save() {
   const now = Date.now();
   for (const it of cur.items) {
     const s = await getSong(it.songId);
-    if (s && !s.deleted && (!s.lastUsedAt || now - s.lastUsedAt > 60000)) { s.lastUsedAt = now; await saveSong(s); }
+    if (!s || s.deleted) continue;
+    const used = new Set(s.usedIn || []), fresh = !used.has(cur.id);
+    if (fresh || !s.lastUsedAt || now - s.lastUsedAt > 60000) {
+      if (fresh) { used.add(cur.id); s.usedIn = [...used].slice(-60); }   // 이 곡이 들어간 콘티 수 = 자주 쓴 정도
+      s.lastUsedAt = now; await saveSong(s);
+    }
   }
   dirty = false; localStorage.removeItem('contiDraft');
   $('#btnContiSave').classList.remove('pulse');

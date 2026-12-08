@@ -484,7 +484,8 @@ pre.code { background: #0f172a; color: #d8e1f3; padding: 14px; border-radius: 10
 .recent-head { font-size: 15px; display: flex; align-items: center; gap: 7px; margin: 4px 2px 10px; }
 .recent-head svg { color: var(--primary); }
 .recent-row { display: flex; gap: 10px; overflow-x: auto; padding: 2px 2px 8px; scroll-snap-type: x proximity; }
-.song-card.mini { width: 150px; flex: none; scroll-snap-align: start; }
+.song-card.mini { width: 150px; flex: none; scroll-snap-align: start; display: flex; flex-direction: column; align-items: stretch; gap: 0; font-size: inherit; color: var(--text); font-weight: inherit; white-space: normal; }
+.song-card.mini .thumb { width: 100%; }
 .song-card.mini .thumb { aspect-ratio: 4 / 3; }
 .song-card.mini .info { padding: 8px 10px 10px; gap: 4px; }
 .song-card.mini .title { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
