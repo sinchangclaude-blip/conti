@@ -1,15 +1,17 @@
 // 주석 편집기: 원본 악보 위 투명 레이어에 필기·형광펜·텍스트·도형 (Fabric.js)
 // 좌표는 '원본 사진 픽셀' 기준으로 저장 → 어떤 화면·인쇄 크기에서도 위치가 정확히 맞음
-import { $, $$, h, esc, icons, toast, confirmDialog, promptDialog, keyName } from './util.js';
+import { $, $$, h, esc, icons, toast, modal, confirmDialog, promptDialog, keyName } from './util.js';
 import { listAnnos, saveAnnoMeta, saveAnnoContent, getAnnoContent, deleteAnno, saveSong, getSong, pageAnno } from './store.js';
 import { loadPageImage } from './render.js';
 
+const FONT_SIZES = [16, 22, 30, 40, 54, 72]; // 원본 사진 폭 1000 기준 글자 크기
+const SF_PARTS = ['Intro', 'V1', 'V2', 'V3', 'Pre', 'C', 'C2', 'B', 'Interlude', 'Outro', 'Ending', '×2'];
 const PEN_COLORS = ['#111111', '#e03131', '#1c64f2', '#2b8a3e', '#f08c00', '#7048e8'];
 const HL_COLORS = ['#ffd43b', '#8ce99a', '#faa2c1', '#74c0fc'];
 const TOOLS = [
   ['select', 'mouse-pointer-2', '선택·이동'], ['pen', 'pen-line', '펜'], ['hl', 'highlighter', '형광펜'], ['text', 'type', '텍스트'],
   ['line', 'minus', '직선'], ['arrow', 'move-up-right', '화살표'], ['circle', 'circle', '동그라미'], ['rect', 'square', '네모'],
-  ['eraser', 'eraser', '지우개'], ['hand', 'hand', '화면 이동']
+  ['eraser', 'eraser', '지우개'], ['objEraser', 'x-circle', '선 지우기'], ['hand', 'hand', '화면 이동']
 ];
 
 export function openEditor(song, { annoId } = {}) {
@@ -29,6 +31,11 @@ export function openEditor(song, { annoId } = {}) {
       <div class="ed-toolbar">
         <div class="tool-group tools">${TOOLS.map(([id, ic, label]) => `<button class="tool" data-tool="${id}" title="${label}"><i data-lucide="${ic}"></i><span>${label}</span></button>`).join('')}</div>
         <div class="tool-group colors"></div>
+        <div class="tool-group text-size">
+          <button class="icon-btn fs-down" title="글자 작게"><b>가</b><small>−</small></button>
+          <select class="fs-select" title="글자 크기">${FONT_SIZES.map((v, i) => `<option value="${i}">${['아주 작게', '작게', '보통', '크게', '아주 크게', '제목'][i]}</option>`).join('')}</select>
+          <button class="icon-btn fs-up" title="글자 크게"><b>가</b><small>+</small></button>
+        </div>
         <div class="tool-group widths">
           <button class="wbtn" data-w="1" title="가늘게"><span style="height:2px"></span></button>
           <button class="wbtn" data-w="2" title="보통"><span style="height:4px"></span></button>
@@ -38,6 +45,7 @@ export function openEditor(song, { annoId } = {}) {
           <button class="icon-btn undo" title="실행 취소 (Ctrl+Z)"><i data-lucide="undo-2"></i></button>
           <button class="icon-btn redo" title="다시 실행 (Ctrl+Y)"><i data-lucide="redo-2"></i></button>
           <button class="icon-btn del-sel" title="선택한 주석 삭제"><i data-lucide="trash-2"></i></button>
+          <button class="btn ghost sm songform-btn" title="송폼을 악보 위나 아래에 글자로 넣기"><i data-lucide="list-ordered"></i>송폼</button>
           <button class="icon-btn zoom-out" title="축소"><i data-lucide="zoom-out"></i></button>
           <button class="icon-btn zoom-fit" title="화면에 맞추기"><i data-lucide="scan"></i></button>
           <button class="icon-btn zoom-in" title="확대"><i data-lucide="zoom-in"></i></button>
@@ -81,7 +89,7 @@ export function openEditor(song, { annoId } = {}) {
     // ---- 저장 ----
     const setState = t => $('.save-state', el).textContent = t;
     const markDirty = () => { dirty = true; setState('저장 안 됨'); };
-    const snapshot = () => canvas.getObjects().filter(o => !o._temp).map(o => o.toObject(['hl']));
+    const snapshot = () => canvas.getObjects().filter(o => !o._temp).map(o => o.toObject(['hl', 'sf', 'sfPos']));
     async function save(silent) {
       if (loadFailed) { if (!silent) toast('주석을 불러오지 못한 상태라 저장하지 않았어요. 인터넷 연결 후 다시 열어 주세요', 'error'); dirty = false; return; }
       if (pageLoaded) content.pages[song.pages[page].id] = snapshot();
@@ -130,9 +138,10 @@ export function openEditor(song, { annoId } = {}) {
       applyToolToObj(o);
     }
     function applyToolToObj(o) {
-      const sel = tool === 'select' || (tool === 'text' && (o.type === 'i-text'));
+      const sel = tool === 'select' || (tool === 'text' && (o.type === 'i-text' || o.type === 'textbox'));
       o.selectable = sel && visible;
-      o.evented = (sel || tool === 'eraser') && visible;
+      o.evented = (sel || tool === 'objEraser') && visible;
+      if (isText(o)) o.erasable = false; // 지우개(부분)는 펜·형광펜·도형만 지움
     }
 
     // ---- 페이지 불러오기 ----
@@ -150,7 +159,7 @@ export function openEditor(song, { annoId } = {}) {
         restoring = true;
         canvas.discardActiveObject();
         canvas.getObjects().slice().forEach(o => canvas.remove(o));
-        const bg = new fabric.Image(img, { scaleX: imgW / img.naturalWidth, scaleY: imgH / img.naturalHeight, objectCaching: false });
+        const bg = new fabric.Image(img, { scaleX: imgW / img.naturalWidth, scaleY: imgH / img.naturalHeight, objectCaching: false, erasable: false });
         canvas.setBackgroundImage(bg, () => {});
         canvas.backgroundColor = '#ffffff';
         const objs = await new Promise(r => fabric.util.enlivenObjects(pageAnno(content, p), r));
@@ -255,7 +264,9 @@ export function openEditor(song, { annoId } = {}) {
     const unit = () => imgW / 1000;
     const penWidth = () => unit() * 2 * wLevel;
     const hlWidth = () => unit() * 9 * wLevel;
-    const fontSize = () => unit() * [0, 22, 30, 0, 44][wLevel];
+    let fsLevel = Number(localStorage.getItem('fsLevel') || 2);
+    const fontSize = () => unit() * FONT_SIZES[fsLevel];
+    const eraserWidth = () => unit() * 10 * wLevel;
     const curColor = () => tool === 'hl' ? hlColor : color;
     function drawColors() {
       const list = tool === 'hl' ? HL_COLORS : PEN_COLORS;
@@ -265,8 +276,12 @@ export function openEditor(song, { annoId } = {}) {
       if (!visible && t !== 'hand' && t !== 'select') { toast('주석이 숨겨져 있어요. 눈 버튼을 눌러 다시 보이게 하세요'); return; }
       tool = t;
       $$('[data-tool]', el).forEach(b => b.classList.toggle('on', b.dataset.tool === t));
-      canvas.isDrawingMode = t === 'pen' || t === 'hl';
-      if (canvas.isDrawingMode) {
+      canvas.isDrawingMode = t === 'pen' || t === 'hl' || t === 'eraser';
+      if (t === 'eraser') {
+        const b = new fabric.EraserBrush(canvas);
+        b.width = eraserWidth();
+        canvas.freeDrawingBrush = b;
+      } else if (canvas.isDrawingMode) {
         const b = new fabric.PencilBrush(canvas);
         b.color = t === 'hl' ? hexA(hlColor, 0.4) : color;
         b.width = t === 'hl' ? hlWidth() : penWidth();
@@ -275,8 +290,8 @@ export function openEditor(song, { annoId } = {}) {
         canvas.freeDrawingBrush = b;
       }
       canvas.selection = t === 'select';
-      canvas.skipTargetFind = !(t === 'select' || t === 'eraser' || t === 'text');
-      canvas.defaultCursor = t === 'hand' ? 'grab' : t === 'eraser' ? 'cell' : t === 'text' ? 'text' : (t === 'select' ? 'default' : 'crosshair');
+      canvas.skipTargetFind = !(t === 'select' || t === 'objEraser' || t === 'text');
+      canvas.defaultCursor = t === 'hand' ? 'grab' : t === 'objEraser' ? 'cell' : t === 'text' ? 'text' : (t === 'select' ? 'default' : 'crosshair');
       if (t !== 'select') canvas.discardActiveObject();
       canvas.getObjects().forEach(applyToolToObj);
       canvas.requestRenderAll();
@@ -289,7 +304,7 @@ export function openEditor(song, { annoId } = {}) {
       if (tool === 'hl') hlColor = b.dataset.c; else color = b.dataset.c;
       const sel = canvas.getActiveObjects();
       if (tool === 'select' && sel.length) {
-        sel.forEach(o => { if (o.type === 'i-text') o.set('fill', b.dataset.c); else if (o.hl) o.set('stroke', hexA(b.dataset.c, 0.4)); else o.set('stroke', b.dataset.c); });
+        sel.forEach(o => { if (isText(o)) o.set('fill', b.dataset.c); else if (o.hl) o.set('stroke', hexA(b.dataset.c, 0.4)); else o.set('stroke', b.dataset.c); });
         canvas.requestRenderAll(); pushHist();
       }
       setTool(tool);
@@ -299,8 +314,100 @@ export function openEditor(song, { annoId } = {}) {
       wLevel = +b.dataset.w;
       $$('[data-w]', el).forEach(x => x.classList.toggle('on', x === b));
       const sel = canvas.getActiveObject();
-      if (tool === 'select' && sel && sel.type === 'i-text') { sel.set('fontSize', fontSize()); canvas.requestRenderAll(); pushHist(); }
       setTool(tool);
+    };
+    // 글자 크기
+    const isText = o => o && (o.type === 'i-text' || o.type === 'textbox' || o.type === 'text');
+    function setFs(level) {
+      fsLevel = Math.max(0, Math.min(FONT_SIZES.length - 1, level));
+      localStorage.setItem('fsLevel', fsLevel);
+      $('.fs-select', el).value = fsLevel;
+      const sel = canvas.getActiveObjects().filter(isText);
+      if (sel.length) {
+        sel.forEach(o => { o.set({ fontSize: fontSize(), scaleX: 1, scaleY: 1 }); if (o.sf) placeSongForm(o, o.sfPos); o.setCoords(); });
+        canvas.requestRenderAll(); pushHist();
+      }
+    }
+    $('.fs-select', el).value = fsLevel;
+    $('.fs-select', el).onchange = e => setFs(+e.target.value);
+    $('.fs-down', el).onclick = () => setFs(fsLevel - 1);
+    $('.fs-up', el).onclick = () => setFs(fsLevel + 1);
+    const syncFs = () => {
+      const o = canvas.getActiveObject();
+      el.classList.toggle('text-selected', isText(o));
+      if (isText(o)) {
+        const real = o.fontSize * (o.scaleY || 1) / unit();
+        let best = 0; FONT_SIZES.forEach((v, i) => { if (Math.abs(v - real) < Math.abs(FONT_SIZES[best] - real)) best = i; });
+        fsLevel = best; $('.fs-select', el).value = best;
+      }
+    };
+    canvas.on('selection:created', syncFs); canvas.on('selection:updated', syncFs); canvas.on('selection:cleared', syncFs);
+    canvas.on('erasing:end', () => pushHist());
+
+    // ---- 송폼 ----
+    function placeSongForm(o, pos) {
+      o.set({ width: imgW * 0.92, left: imgW * 0.04 });
+      o.initDimensions && o.initDimensions();
+      const margin = imgH * 0.008;
+      o.set('top', pos === 'bottom' ? imgH - o.height * (o.scaleY || 1) - margin : margin);
+      o.sfPos = pos;
+      o.setCoords();
+    }
+    $('.songform-btn', el).onclick = async () => {
+      const existing = canvas.getObjects().find(o => o.sf);
+      const fresh = await getSong(song.id);
+      const cur = existing ? existing.text : (fresh && fresh.songForm) || '';
+      let pos = existing ? (existing.sfPos || (existing.top > imgH / 2 ? 'bottom' : 'top')) : (localStorage.getItem('sfPos') || 'top');
+      let sfColor = existing ? existing.fill : '#1d1b4f';
+      const body = h(`<div class="sf-dialog">
+        <p class="muted small" style="margin:0 0 8px">곡의 진행 순서를 적으면 악보 위나 아래에 글자로 들어가요. 넣은 뒤에도 <b>선택·이동</b> 도구로 옮기거나 크기를 바꿀 수 있어요.</p>
+        <textarea class="input sf-text" rows="2" placeholder="예) Intro - V1 - C - V2 - C - B - C ×2 - Outro">${esc(cur)}</textarea>
+        <div class="chips sf-parts" style="margin:8px 0 12px">${SF_PARTS.map(p => `<button type="button" class="chip" data-part="${p}">${p}</button>`).join('')}<button type="button" class="chip" data-part="back">⌫</button></div>
+        <div class="field"><span>위치</span><div class="seg sf-pos"><button type="button" data-v="top">악보 위(상단)</button><button type="button" data-v="bottom">악보 아래(하단)</button></div></div>
+        <div class="field" style="margin-top:10px"><span>글자 색</span><div class="chips sf-color">${['#1d1b4f', '#e03131', '#1c64f2', '#2b8a3e'].map(c => `<button type="button" class="swatch" data-c="${c}" style="--c:${c}"></button>`).join('')}</div></div>
+        <div class="field" style="margin-top:10px"><span>글자 크기</span><select class="input sf-size">${FONT_SIZES.map((v, i) => `<option value="${i}">${['아주 작게', '작게', '보통', '크게', '아주 크게', '제목'][i]}</option>`).join('')}</select></div>
+        <label class="mini" style="margin-top:10px"><input type="checkbox" class="sf-save" checked> 이 곡의 기본 송폼으로도 저장(콘티 '진행' 칸에 자동 표시)</label>
+      </div>`);
+      const ta = $('.sf-text', body);
+      $('.sf-size', body).value = existing ? (() => { const real = existing.fontSize * (existing.scaleY || 1) / unit(); let b = 0; FONT_SIZES.forEach((v, i) => { if (Math.abs(v - real) < Math.abs(FONT_SIZES[b] - real)) b = i; }); return b; })() : 3;
+      const paint = () => { $$('.sf-pos button', body).forEach(b => b.classList.toggle('on', b.dataset.v === pos)); $$('.sf-color .swatch', body).forEach(b => b.classList.toggle('on', b.dataset.c === sfColor)); };
+      body.addEventListener('click', e => {
+        const b = e.target.closest('button'); if (!b) return;
+        if (b.dataset.part) {
+          if (b.dataset.part === 'back') ta.value = ta.value.replace(/\s*-?\s*[^\s-]+\s*$/, '');
+          else if (b.dataset.part === '×2') ta.value = ta.value.replace(/\s*$/, '') + ' ×2';
+          else ta.value = (ta.value.trim() ? ta.value.trim() + ' - ' : '') + b.dataset.part;
+          ta.focus();
+        } else if (b.closest('.sf-pos')) pos = b.dataset.v;
+        else if (b.dataset.c) sfColor = b.dataset.c;
+        paint();
+      });
+      paint();
+      const actions = [];
+      if (existing) actions.push({ label: '송폼 빼기', cls: 'danger ghost left', onClick: () => { canvas.remove(existing); canvas.requestRenderAll(); } });
+      actions.push({ label: '취소', cls: 'ghost' });
+      actions.push({ label: existing ? '바꾸기' : '넣기', cls: 'primary', icon: 'check', onClick: async () => {
+        const text = ta.value.trim();
+        if (!text) { toast('송폼을 입력해 주세요', 'error'); return false; }
+        localStorage.setItem('sfPos', pos);
+        const fs = unit() * FONT_SIZES[+$('.sf-size', body).value];
+        let o = existing;
+        if (!o) {
+          o = new fabric.Textbox(text, { fontFamily: 'Pretendard Variable, Pretendard, sans-serif', fontWeight: '700', textAlign: 'center', backgroundColor: 'rgba(255,255,255,0.9)', erasable: false });
+          o.sf = true;
+        }
+        o.set({ text, fontSize: fs, fill: sfColor, scaleX: 1, scaleY: 1 });
+        placeSongForm(o, pos);
+        if (!existing) { prepObj(o); canvas.add(o); } else { canvas.requestRenderAll(); pushHist(); }
+        canvas.requestRenderAll();
+        if ($('.sf-save', body).checked) {
+          const s2 = await getSong(song.id);
+          if (s2 && s2.songForm !== text) { s2.songForm = text; await saveSong(s2); song.songForm = text; }
+        }
+        toast('송폼을 넣었어요. 저장을 눌러 주세요', 'ok');
+      } });
+      modal({ title: '송폼 넣기', body, actions });
+      setTimeout(() => ta.focus(), 50);
     };
     $(`[data-w="${wLevel}"]`, el).classList.add('on');
 
@@ -328,12 +435,12 @@ export function openEditor(song, { annoId } = {}) {
       if (navActive) return;
       const p = canvas.getPointer(opt.e);
       if (tool === 'text') {
-        if (opt.target && opt.target.type === 'i-text') return;
+        if (opt.target && (opt.target.type === 'i-text' || opt.target.type === 'textbox')) return;
         const t = new fabric.IText('', { left: p.x, top: p.y - fontSize() / 2, fontSize: fontSize(), fill: color, fontFamily: 'Pretendard Variable, Pretendard, sans-serif', fontWeight: '600' });
         prepObj(t); t.selectable = true; t.evented = true;
         restoring = true; canvas.add(t); restoring = false;
         canvas.setActiveObject(t); t.enterEditing(); t.hiddenTextarea && t.hiddenTextarea.focus();
-      } else if (tool === 'eraser') {
+      } else if (tool === 'objEraser') {
         erasing = true; eraseAt(opt);
       } else if (['line', 'arrow', 'circle', 'rect'].includes(tool)) {
         const common = { stroke: color, strokeWidth: penWidth(), fill: 'transparent', strokeLineCap: 'round', strokeUniform: true, _temp: true, selectable: false, evented: false };
@@ -348,7 +455,7 @@ export function openEditor(song, { annoId } = {}) {
     });
     canvas.on('mouse:move', opt => {
       if (navActive) return;
-      if (tool === 'eraser' && erasing) return eraseAt(opt);
+      if (tool === 'objEraser' && erasing) return eraseAt(opt);
       if (!drag) return;
       const p = canvas.getPointer(opt.e), o = drag.o;
       if (o.type === 'line') o.set({ x2: p.x, y2: p.y });

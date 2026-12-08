@@ -72,7 +72,7 @@ function dpiCheck(items, opt, el) {
 
 function headerText(it, idx, song) {
   const k = it.key ? keyName(it.key, song.mode) + (it.key !== song.key ? ` (원키 ${keyName(song.key, song.mode)})` : '') : keyName(song.key, song.mode);
-  return [`${idx + 1}. ${song.title}`, `Key ${k}`, song.bpm ? `${song.bpm} BPM` : '', it.flow ? `진행 ${it.flow}` : '', it.memo || ''].filter(Boolean).join('   ·   ');
+  return [`${idx + 1}. ${song.title}`, `Key ${k}`, song.bpm ? `${song.bpm} BPM` : '', (it.flow || song.songForm) ? `진행 ${it.flow || song.songForm}` : '', it.memo || ''].filter(Boolean).join('   ·   ');
 }
 
 function headerCanvas(text, wmm, hmm) {
@@ -110,7 +110,7 @@ function coverCanvas(conti, items, pw, ph) {
     ctx.fillStyle = '#4b45a6'; ctx.font = `700 ${5.2 * u}px ${FONT}`; ctx.textAlign = 'right';
     ctx.fillText((it.key ? keyName(it.key, s.mode) : keyName(s.key, s.mode)) + (s.bpm ? `  ·  ${s.bpm}` : ''), x + W, y + 0.6 * u);
     ctx.textAlign = 'left'; y += 8.5 * u;
-    const sub = [it.flow, it.memo].filter(Boolean).join('   |   ');
+    const sub = [it.flow || s.songForm, it.memo].filter(Boolean).join('   |   ');
     if (sub) { ctx.fillStyle = '#6b7280'; ctx.font = `400 ${4 * u}px ${FONT}`; ctx.fillText(sub, x + 16 * u, y, W - 16 * u); y += 7 * u; }
     y += 4 * u;
   });

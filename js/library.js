@@ -277,6 +277,7 @@ async function songForm(song, { isNew, step }) {
     <div class="sf-fields">
       <label class="field full"><span>곡 제목 *</span><input name="title" required value="${esc(song.title)}"></label>
       <label class="field full"><span>아티스트 / 출처</span><input name="artist" value="${esc(song.artist || '')}" placeholder="예) 마커스워십, 어노인팅"></label>
+      <label class="field full"><span>송폼 (진행 순서)</span><input name="songForm" value="${esc(song.songForm || '')}" placeholder="예) Intro - V1 - C - V2 - C - B - C ×2 - Outro"></label>
       <label class="field full"><span>레퍼런스 영상 (유튜브 링크)</span><input name="youtube" inputmode="url" value="${esc(song.youtube || '')}" placeholder="https://youtu.be/…  — 콘티에 넣으면 단원들이 바로 들을 수 있어요"><small class="yt-check"></small></label>
       <div class="field full"><span>키(Key)</span>
         <div class="chips single keypick">${KEYS.map(k => `<button type="button" class="chip" data-k="${k}">${KEY_LABEL[k] || k}</button>`).join('')}</div>
@@ -363,6 +364,7 @@ async function songForm(song, { isNew, step }) {
       song.title = title;
       song.artist = $('[name=artist]', body).value.trim();
       song.youtube = $('[name=youtube]', body).value.trim();
+      song.songForm = $('[name=songForm]', body).value.trim();
       if (song.youtube && !parseYouTube(song.youtube)) { toast('유튜브 링크를 확인해 주세요', 'error'); $('[name=youtube]', body).focus(); return false; }
       song.bpm = Number($('[name=bpm]', body).value) || null;
       song.lyrics = $('[name=lyrics]', body).value.trim();

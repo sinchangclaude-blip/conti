@@ -2,6 +2,9 @@
 import { getFile, getAnno, listAnnos, getAnnoContent, pageAnno } from './store.js';
 import { blobToImage } from './util.js';
 
+// 지우개로 일부 지운 선은 캐시를 거쳐 그려지므로, 인쇄 해상도에서도 흐려지지 않게 캐시 한도를 넉넉히
+if (window.fabric) { fabric.perfLimitSizeTotal = 16777216; fabric.maxCacheSideLimit = 8192; }
+
 export async function pageObjects(song, annoId, pageIndex) {
   let anno = annoId ? await getAnno(annoId) : null;
   if (!anno || anno.deleted) {

@@ -61,7 +61,7 @@ export async function openViewer(conti, { onExport } = {}) {
     i = Math.max(0, Math.min(pages.length - 1, k));
     const pg = pages[i], it = pg.it, s = it.song;
     const pk = it.key ? keyName(it.key, s.mode) : keyName(s.key, s.mode);
-    $('.v-info', el).innerHTML = `<b>${pg.idx + 1}. ${esc(s.title)}</b><span class="badge key">${esc(pk)}</span>${it.key && it.key !== s.key ? `<small>원키 ${esc(keyName(s.key, s.mode))}</small>` : ''}${it.flow ? `<span class="flow">${esc(it.flow)}</span>` : ''}${s.pages.length > 1 ? `<small>${pg.pi + 1}/${s.pages.length}쪽</small>` : ''}${it.memo ? `<span class="v-memo">💬 ${esc(it.memo)}</span>` : ''}`;
+    $('.v-info', el).innerHTML = `<b>${pg.idx + 1}. ${esc(s.title)}</b><span class="badge key">${esc(pk)}</span>${it.key && it.key !== s.key ? `<small>원키 ${esc(keyName(s.key, s.mode))}</small>` : ''}${(it.flow || s.songForm) ? `<span class="flow">${esc(it.flow || s.songForm)}</span>` : ''}${s.pages.length > 1 ? `<small>${pg.pi + 1}/${s.pages.length}쪽</small>` : ''}${it.memo ? `<span class="v-memo">💬 ${esc(it.memo)}</span>` : ''}`;
     $('.v-dots', el).textContent = `${i + 1} / ${pages.length}`;
     $('.prev', el).style.visibility = i > 0 ? 'visible' : 'hidden';
     $('.next', el).style.visibility = i < pages.length - 1 ? 'visible' : 'hidden';

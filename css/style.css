@@ -294,6 +294,16 @@ pre.code { background: #0f172a; color: #d8e1f3; padding: 14px; border-radius: 10
 .editor[data-tool="select"] .widths, .editor[data-tool="eraser"] .widths, .editor[data-tool="hand"] .widths,
 .editor[data-tool="eraser"] .colors, .editor[data-tool="hand"] .colors { opacity: .35; pointer-events: none; }
 .pen-only { margin-left: 4px; font-size: 13px; }
+.text-size { display: none; }
+.editor[data-tool="text"] .text-size, .editor.text-selected .text-size { display: flex; }
+.editor[data-tool="text"] .widths { display: none; }
+.text-size .icon-btn { width: 40px; flex-direction: row; gap: 1px; }
+.text-size .icon-btn b { font-size: 15px; } .text-size .icon-btn small { font-size: 12px; color: var(--text); font-weight: 800; }
+.fs-select { border: 1px solid var(--line2); background: var(--surface); border-radius: 10px; min-height: 38px; padding: 4px 8px; }
+.songform-btn { margin-left: 4px; }
+.sf-dialog .swatch { width: 32px; height: 32px; }
+.editor[data-tool="objEraser"] .widths, .editor[data-tool="objEraser"] .colors, .editor[data-tool="eraser"] .colors { opacity: .35; pointer-events: none; }
+.editor[data-tool="eraser"] .widths { opacity: 1; pointer-events: auto; }
 .ed-stage { position: relative; flex: 1; overflow: hidden; background: #dfe3ea; touch-action: none; }
 [data-theme="dark"] .ed-stage { background: #0a0d13; }
 .ed-loading { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; gap: 10px; background: rgba(0,0,0,.08); font-weight: 600; color: var(--text); }

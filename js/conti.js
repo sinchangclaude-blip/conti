@@ -138,7 +138,7 @@ async function renderItems() {
         </div>
         <div class="row2">
           <label class="mini">이번 키 <select name="key" ${dis}><option value="">원키</option>${KEYS.map(k => `<option value="${k}" ${it.key === k ? 'selected' : ''}>${KEY_LABEL[k] || k}${s.mode === 'minor' ? 'm' : ''}</option>`).join('')}</select></label>
-          <label class="mini grow">진행 <input name="flow" ${dis} value="${esc(it.flow || '')}" placeholder="예) I-V1-C-V2-C-B-C×2"></label>
+          <label class="mini grow">진행 <input name="flow" ${dis} value="${esc(it.flow || '')}" placeholder="${esc(s.songForm ? '기본 송폼: ' + s.songForm : '예) I-V1-C-V2-C-B-C×2')}"></label>
           <label class="mini">주석 <select name="annoId" ${dis}><option value="">${annos.length ? '대표 버전' : '주석 없음'}</option>${annos.map(a => `<option value="${esc(a.id)}" ${it.annoId === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
         </div>
         <div class="row2">
