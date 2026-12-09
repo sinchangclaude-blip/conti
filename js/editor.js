@@ -1,6 +1,7 @@
 // 주석 편집기: 원본 악보 위 투명 레이어에 필기·형광펜·텍스트·도형 (Fabric.js)
 // 좌표는 '원본 사진 픽셀' 기준으로 저장 → 어떤 화면·인쇄 크기에서도 위치가 정확히 맞음
 import { ytButton } from './media.js';
+import { sfBuilder } from './sfbuilder.js';
 import { NOTE_TYPES, NOTE_GROUPS, buildNote, noteIconSVG, isRest, hasStem } from './notes.js';
 import { $, $$, h, esc, icons, toast, modal, confirmDialog, promptDialog, keyName, isEraseButton } from './util.js';
 import { listAnnos, saveAnnoMeta, saveAnnoContent, getAnnoContent, deleteAnno, saveSong, getSong, pageAnno } from './store.js';
@@ -712,13 +713,14 @@ export function openEditor(song, { annoId } = {}) {
       const body = h(`<div class="sf-dialog">
         <p class="muted small" style="margin:0 0 8px">곡의 진행 순서를 적으면 악보 위나 아래에 글자로 들어가요. 넣은 뒤에도 <b>선택·이동</b> 도구로 옮기거나 크기를 바꿀 수 있어요.</p>
         <textarea class="input sf-text" rows="2" placeholder="예) Intro - V1 - C - V2 - C - B - C ×2 - Outro">${esc(cur)}</textarea>
-        <div class="chips sf-parts" style="margin:8px 0 12px">${SF_PARTS.map(p => `<button type="button" class="chip" data-part="${p}">${p}</button>`).join('')}<button type="button" class="chip" data-part="back">⌫</button></div>
+        <div class="sf-builder-slot" style="margin:8px 0 12px"></div>
         <div class="field"><span>위치</span><div class="seg sf-pos"><button type="button" data-v="top">악보 위(상단)</button><button type="button" data-v="bottom">악보 아래(하단)</button></div></div>
         <div class="field" style="margin-top:10px"><span>글자 색</span><div class="chips sf-color">${['#1d1b4f', '#e03131', '#1c64f2', '#2b8a3e'].map(c => `<button type="button" class="swatch" data-c="${c}" style="--c:${c}"></button>`).join('')}</div></div>
         <div class="field" style="margin-top:10px"><span>글자 크기</span><select class="input sf-size">${FONT_SIZES.map((v, i) => `<option value="${i}">${['아주 작게', '작게', '보통', '크게', '아주 크게', '제목'][i]}</option>`).join('')}</select></div>
         <label class="mini" style="margin-top:10px"><input type="checkbox" class="sf-save" checked> 이 곡의 기본 송폼으로도 저장(콘티 '진행' 칸에 자동 표시)</label>
       </div>`);
       const ta = $('.sf-text', body);
+      $('.sf-builder-slot', body).append(sfBuilder(ta));
       $('.sf-size', body).value = existing ? (() => { const real = existing.fontSize * (existing.scaleY || 1) / unit(); let b = 0; FONT_SIZES.forEach((v, i) => { if (Math.abs(v - real) < Math.abs(FONT_SIZES[b] - real)) b = i; }); return b; })() : 3;
       const paint = () => { $$('.sf-pos button', body).forEach(b => b.classList.toggle('on', b.dataset.v === pos)); $$('.sf-color .swatch', body).forEach(b => b.classList.toggle('on', b.dataset.c === sfColor)); };
       body.addEventListener('click', e => {
@@ -854,6 +856,21 @@ export function openEditor(song, { annoId } = {}) {
     });
     canvas.on('object:added', e => { if (!restoring && !e.target._temp) pushHist(); });
     canvas.on('object:modified', () => pushHist());
+    // 악보(그림) 밖은 어둡게 칠해 구분
+    canvas.on('after:render', () => {
+      if (!imgW || !imgH) return;
+      const ctx = canvas.getContext(), v = canvas.viewportTransform;
+      const x = v[4], y = v[5], w = imgW * v[0], hh = imgH * v[3];
+      const W = canvas.getWidth(), H = canvas.getHeight();
+      const dark = document.documentElement.dataset.theme === 'dark';
+      ctx.save();
+      ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.rect(x, y, w, hh);
+      ctx.fillStyle = dark ? 'rgba(0,0,0,.62)' : 'rgba(46,40,78,.42)';
+      ctx.fill('evenodd');
+      ctx.lineWidth = 1.5; ctx.strokeStyle = dark ? 'rgba(255,255,255,.35)' : 'rgba(46,40,78,.55)';
+      ctx.strokeRect(x - .75, y - .75, w + 1.5, hh + 1.5);
+      ctx.restore();
+    });
     canvas.on('object:removed', e => { if (!restoring && !e.target._temp) pushHist(); });
     canvas.on('selection:created', updateBtns);
     canvas.on('selection:updated', updateBtns);

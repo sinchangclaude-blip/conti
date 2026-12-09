@@ -997,3 +997,23 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .nudge-pad svg { width: 20px; height: 20px; }
 .editor:has(.note-pop:not([hidden])) .nudge-pad { bottom: 200px; }
 @media (max-width: 760px) { .nudge-pad { grid-template-columns: repeat(3, 40px); grid-template-rows: repeat(3, 40px); right: 8px; bottom: 10px; } .editor:has(.note-pop:not([hidden])) .nudge-pad { bottom: 112px; } }
+/* ---------- 송폼 만들기(칩) ---------- */
+.sfb { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.sfb-seq { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 4px; min-height: 48px; padding: 8px; border: 1.5px dashed var(--line2); border-radius: 14px; background: var(--surface2); }
+.sfb-empty { color: var(--muted); font-size: 13px; padding: 0 6px; }
+.sfb-tok { display: inline-flex; align-items: center; gap: 2px; padding: 6px 4px 6px 12px; border-radius: 99px; background: var(--surface); border: 1.5px solid var(--line2); font-weight: 800; font-size: 14.5px; cursor: grab; user-select: none; touch-action: manipulation; }
+.sfb-tok + .sfb-tok { margin-left: 14px; position: relative; }
+.sfb-tok + .sfb-tok::before { content: '–'; position: absolute; left: -13px; color: var(--muted); font-weight: 600; }
+.sfb-tok.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+.sfb-tok .x { border: 0; background: none; width: 24px; height: 24px; border-radius: 50%; color: inherit; opacity: .55; font-size: 16px; line-height: 1; cursor: pointer; padding: 0; }
+.sfb-tok .x:hover { opacity: 1; background: rgba(0,0,0,.08); }
+.sfb-tok.sortable-ghost { opacity: .35; }
+.sfb-tok.sortable-chosen { box-shadow: 0 6px 18px rgba(40,20,110,.25); }
+.sfb-parts { display: flex; flex-wrap: wrap; gap: 6px; }
+.sfb-parts .chip { font-weight: 700; }
+.sfb-parts .sfb-x2 { border-style: dashed; }
+.sf-field > input { width: 100%; }
+.sfb-tok { padding: 7px 14px; min-width: 44px; justify-content: center; }
+.sfb-tok .x { display: none; margin-left: 4px; }
+.sfb-tok.on { padding-right: 6px; }
+.sfb-tok.on .x { display: inline-flex; align-items: center; justify-content: center; opacity: .9; background: rgba(255,255,255,.22); }
