@@ -103,7 +103,7 @@ async function start() {
       <ol class="jg-steps">
         <li><b>앱 열기</b> — 아래 「앱 설치·연결하기」를 누르면 앱이 열리고 <b>데이터 주소가 자동으로 채워져요</b>.</li>
         <li><b>앱 설치</b> — 안드로이드: 크롬 메뉴 ⋮ → <b>앱 설치</b>(또는 홈 화면에 추가) · 아이폰: 사파리 공유 버튼 → <b>홈 화면에 추가</b></li>
-        <li><b>팀 비밀번호 입력</b> — 설정 화면의 「팀 비밀번호」 칸에 <b>인도자에게 따로 받은 비밀번호</b>를 넣고 <b>연결 테스트 후 저장</b>을 누르면 끝!</li>
+        <li><b>팀 비밀번호 입력</b> — 앱을 열면 뜨는 「셀라찬양단 자료 연결」 창에 <b>인도자에게 따로 받은 비밀번호</b>만 넣고 <b>연결하기</b>를 누르면 끝!</li>
       </ol>
       <div class="btn-row">
         <a class="btn primary" href="./#setup=${encodeURIComponent(DEP)}" target="_blank" rel="noopener"><i data-lucide="download"></i>앱 설치·연결하기</a>

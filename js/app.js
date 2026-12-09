@@ -41,13 +41,14 @@ $('.topbar').appendChild(ind);
 async function paintSync(s) {
   const n = await pendingCount();
   let icon = 'cloud', txt = '', cls = '';
-  if (!cfg.connected) { icon = 'cloud-off'; txt = '이 기기에만 저장'; cls = 'off'; }
+  if (!cfg.connected) { icon = 'key-round'; txt = '팀 자료 연결하기'; cls = 'off join'; }
   else if (s === 'start') { icon = 'refresh-cw'; txt = '동기화 중'; cls = 'spin'; }
   else if (!navigator.onLine) { icon = 'wifi-off'; txt = n ? `오프라인 · ${n}건 대기` : '오프라인'; cls = 'off'; }
   else if (state.error) { icon = 'cloud-alert'; txt = '동기화 오류'; cls = 'err'; }
   else if (n) { icon = 'upload-cloud'; txt = `${n}건 올리는 중`; }
   else { icon = 'cloud'; txt = '동기화됨'; cls = 'ok'; }
   ind.className = 'sync-ind ' + cls;
+  ind.onclick = !cfg.connected ? () => window.__askJoin && window.__askJoin() : null;
   ind.innerHTML = `<i data-lucide="${icon}"></i><span>${txt}</span>`;
   icons();
 }
@@ -131,16 +132,18 @@ const setupM = location.hash.match(/^#setup=([\w-]{20,})/);
 if (setupM) {
   const url = `https://script.google.com/macros/s/${setupM[1]}/exec`;
   history.replaceState(null, '', location.pathname);
-  if (cfg.connected && cfg.url === url) { goTab('library'); setTimeout(() => toast('이미 셀라찬양단 자료와 연결되어 있어요', 'ok'), 500); }
-  else { sessionStorage.setItem('setupUrl', url); goTab('settings'); }
+  goTab('library');
+  if (cfg.connected && cfg.url === url) setTimeout(() => toast('이미 셀라찬양단 자료와 연결되어 있어요', 'ok'), 500);
+  else { localStorage.setItem('pendingSetupUrl', url); sessionStorage.removeItem('joinLater'); }
 } else goTab((location.hash || '#library').slice(1).replace(/[^a-z]/g, '') || 'library');
+// 아직 연결 안 된 앱: 팀 비밀번호만 넣으면 되는 연결 창(데이터 주소는 미리 들어 있음)
+const askJoin = () => import('./join.js').then(({ openJoin }) => openJoin({ onDone: () => { library.render(); paintSync(); setTimeout(startAfq, 4000); } }));
+window.__askJoin = askJoin;
+if (!cfg.connected && (setupM || !sessionStorage.getItem('joinLater'))) setTimeout(askJoin, 700);
 if (fromShareTarget) setTimeout(takeSharedInbox, 600);
 paintSync();
 if (cfg.connected) sync().catch(e => toast('동기화 오류: ' + e.message, 'error')).finally(() => setTimeout(startAfq, 4000));
-else if (!localStorage.getItem('welcomed')) {
-  localStorage.setItem('welcomed', '1');
-  setTimeout(() => toast('셀라찬양단 콘티메이커에 오신 걸 환영해요! 설정에서 구글 시트를 연결하세요'), 800);
-}
+
 if (navigator.storage?.persist) navigator.storage.persisted().then(p => { if (!p) navigator.storage.persist().catch(() => {}); });
 
 // ---- 앱 설치(홈 화면에 추가) ----

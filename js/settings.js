@@ -3,6 +3,7 @@ import { $, $$, h, esc, icons, toast, modal, confirmDialog, download, fmtDate, i
 import { cfg, api, sync, state, pendingCount, prefetchAll, exportBackup, importBackup, on, db } from './store.js';
 import { NEXT_KEYS, PREV_KEYS } from './viewer.js';
 import { partLabel, partIcon, partDialog } from './parts.js';
+import { DEFAULT_DATA_URL } from './join.js';
 
 export function applyTheme() {
   const t = localStorage.getItem('theme') || 'auto';
@@ -26,7 +27,7 @@ export async function renderSettings() {
         ${cfg.connected ? (state.error ? `⚠ 동기화 오류: ${esc(state.error)}` : `● 연결됨 · 마지막 동기화 ${state.lastSync ? new Date(state.lastSync).toLocaleString('ko-KR') : '없음'}`) : '○ 연결 안 됨 — 지금은 이 기기에만 저장돼요'}
         ${pend ? `<br><small>올릴 변경 ${pend}건 대기 중</small>` : ''}
       </div>
-      <label class="field full"><span>웹 앱 주소 (…/exec)</span><input id="gsUrl" value="${esc(cfg.url)}" placeholder="https://script.google.com/macros/s/……/exec" autocomplete="off"></label>
+      <label class="field full"><span>웹 앱 주소 (…/exec)</span><input id="gsUrl" value="${esc(cfg.url || localStorage.getItem('pendingSetupUrl') || DEFAULT_DATA_URL)}" placeholder="https://script.google.com/macros/s/……/exec" autocomplete="off"></label>
       <label class="field full"><span>팀 비밀번호</span><input id="gsKey" type="password" value="${esc(cfg.key)}" autocomplete="off"></label>
       <div class="btn-row">
         <button class="btn primary" id="gsSave"><i data-lucide="plug"></i>연결 테스트 후 저장</button>

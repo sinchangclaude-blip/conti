@@ -1304,3 +1304,19 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
   .editor.tb-sized .ed-toolbar { max-height: var(--tbh) !important; overflow-y: auto !important; overflow-x: hidden; }
   .editor.tb-sized[data-ui="full"] .ed-toolbar { max-height: var(--tbh) !important; }
 }
+/* 팀 자료 연결 창 */
+.join-modal .modal-head h3:empty { display: none; }
+.join { display: flex; flex-direction: column; align-items: stretch; gap: 12px; text-align: center; padding: 4px 4px 0; }
+.join .jn-hero { font-size: 46px; line-height: 1; }
+.join .jn-lead { margin: 0; line-height: 1.6; font-size: 15.5px; }
+.join .jn-lead b:first-child { font-size: 19px; }
+.join .jn-field { display: flex; flex-direction: column; gap: 6px; text-align: left; font-weight: 800; font-size: 14px; }
+.join .jn-pw { position: relative; }
+.join .jn-key { width: 100%; font-size: 20px; height: 54px; padding: 0 52px 0 16px; letter-spacing: .06em; }
+.join .jn-eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: 0; background: none; font-size: 20px; width: 42px; height: 42px; cursor: pointer; }
+.join .jn-go { height: 54px; font-size: 18px; border-radius: 14px; justify-content: center; }
+.join .jn-err { margin: 0; color: #d61f33; font-weight: 700; font-size: 14px; }
+.join .jn-more { text-align: left; font-size: 12.5px; color: var(--muted); }
+.join .jn-more summary { cursor: pointer; }
+.join .jn-more .input { width: 100%; margin-top: 6px; font-size: 12px; }
+.sync-ind.join { cursor: pointer; background: color-mix(in srgb, var(--primary) 14%, var(--surface)); color: var(--primary); font-weight: 800; }
