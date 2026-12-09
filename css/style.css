@@ -1294,3 +1294,13 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
   .editor[data-ui] .ed-toolbar .staffs .staff-btn span { display: block !important; font-size: 10px; line-height: 1; }
   .editor[data-ui] .ed-toolbar .staffs .staff-btn { flex-direction: column; gap: 2px; }
 }
+/* 도구 창 ↔ 악보 구분선 (폰 세로) */
+.tb-split { display: none; }
+@media (max-width: 600px) and (orientation: portrait) {
+  .tb-split { display: flex; align-items: center; justify-content: center; height: 16px; flex: none; background: var(--surface); border-bottom: 1px solid var(--line); cursor: ns-resize; touch-action: none; position: relative; z-index: 6; }
+  .tb-split span { width: 46px; height: 5px; border-radius: 3px; background: var(--line2); transition: background .15s, width .15s; }
+  .tb-split.drag span, .tb-split:active span { background: var(--primary); width: 70px; }
+  .editor[data-ui="min"] .tb-split { order: 8; border-bottom: 0; border-top: 1px solid var(--line); }
+  .editor.tb-sized .ed-toolbar { max-height: var(--tbh) !important; overflow-y: auto !important; overflow-x: hidden; }
+  .editor.tb-sized[data-ui="full"] .ed-toolbar { max-height: var(--tbh) !important; }
+}

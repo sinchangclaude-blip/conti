@@ -124,6 +124,7 @@ export function openEditor(song, { annoId } = {}) {
         </div>
       </div>
       <div class="tb-resizer" title="끌어서 도구 막대 너비 조절 (두 번 누르면 자동)"><span></span></div>
+      <div class="tb-split" aria-label="위아래로 끌어 도구 창과 악보 크기 나누기"><span></span></div>
       <div class="ed-stage"><canvas></canvas>
         <div class="mini-bar">
           <button data-mtool="select" title="선택·이동 — 한 손가락으로 화면 밀기, 주석 누르면 선택"><i data-lucide="mouse-pointer-2"></i></button>
@@ -1508,16 +1509,19 @@ export function openEditor(song, { annoId } = {}) {
       setTool(prev);
       if (!isUp) ignorePointer = e.pointerId; // 버튼만 뗐을 때: 펜을 뗄 때까지 나머지 움직임은 무시
     }
-    let ignorePointer = null;
+    let ignorePointer = null, penDown = null;          // 펜이 화면에 닿아 있는지(기기마다 버튼 신호가 달라서 직접 기억)
+    const penUp = e => { if (penDown === e.pointerId) penDown = null; };
+    stage.addEventListener('pointerup', penUp, true); stage.addEventListener('pointercancel', penUp, true);
     stage.addEventListener('pointerdown', e => {
       ignorePointer = null;
+      if (e.pointerType === 'pen') penDown = e.pointerId;
       if (!isEraseButton(e)) return;
       e.stopPropagation(); e.preventDefault();
       startPenErase(e);
     }, true);
     stage.addEventListener('pointermove', e => {
       if (ignorePointer === e.pointerId) { e.stopPropagation(); return; }
-      if (!penErase && e.pointerType === 'pen' && isEraseButton(e) && (e.buttons & 1)) { // 화면에 닿은 상태에서 버튼이 눌림
+      if (!penErase && e.pointerType === 'pen' && isEraseButton(e) && ((e.buttons & 1) || penDown === e.pointerId)) { // 화면에 닿은 상태에서 버튼이 눌림
         e.stopPropagation(); e.preventDefault();
         startPenErase(e);
         return;
@@ -1635,6 +1639,42 @@ export function openEditor(song, { annoId } = {}) {
       }
     }, true);
 
+    // ---- 폰: 도구 창과 악보 사이 구분선을 끌어 크기 나누기 ----
+    {
+      const sp = $('.tb-split', el), tbr = $('.ed-toolbar', el);
+      const key = () => 'tbH_' + (el.dataset.ui || 'compact');
+      const apply = () => {
+        const v = Number(localStorage.getItem(key()) || 0);
+        if (v) { el.style.setProperty('--tbh', v + 'px'); el.classList.add('tb-sized'); }
+        else { el.style.removeProperty('--tbh'); el.classList.remove('tb-sized'); }
+      };
+      el._applyTbH = apply;
+      let drag = null, lastTap = 0;
+      sp.addEventListener('pointerdown', e => {
+        e.preventDefault(); e.stopPropagation();
+        const now = Date.now();
+        if (now - lastTap < 350) { localStorage.removeItem(key()); apply(); toast('도구 창 크기를 처음대로 돌렸어요'); lastTap = 0; return; }
+        lastTap = now;
+        sp.setPointerCapture(e.pointerId); sp.classList.add('drag');
+        drag = { y: e.clientY, h: tbr.getBoundingClientRect().height, bottom: el.dataset.ui === 'min' };
+      });
+      sp.addEventListener('pointermove', e => {
+        if (!drag) return;
+        const dy = e.clientY - drag.y;
+        const nh = Math.round(Math.max(44, Math.min(innerHeight * 0.6, drag.h + (drag.bottom ? -dy : dy))));
+        el.style.setProperty('--tbh', nh + 'px'); el.classList.add('tb-sized');
+        if (Math.abs(dy) > 6) { try { navigator.vibrate && navigator.vibrate(0); } catch {} }
+      });
+      const end = () => {
+        if (!drag) return;
+        drag = null; sp.classList.remove('drag');
+        const v = parseInt(getComputedStyle(el).getPropertyValue('--tbh')) || 0;
+        if (v) localStorage.setItem(key(), v);
+        if (!localStorage.getItem('tbSplitTip')) { localStorage.setItem('tbSplitTip', '1'); toast('도구 창이 작아지면 위아래·옆으로 밀어서 찾아요. 구분선을 두 번 누르면 처음대로'); }
+      };
+      sp.addEventListener('pointerup', end); sp.addEventListener('pointercancel', end);
+    }
+
     // ---- 도구 막대 보기: 전체보기 / 부분보기 / 최소보기 ----
     // 최소 → 부분 → 전체 순서로 점점 많이. 폰은 처음에 최소 보기(악보를 크게)
     const UI_MODES = [['min', '최소'], ['compact', '부분'], ['full', '전체']];
@@ -1675,6 +1715,7 @@ export function openEditor(song, { annoId } = {}) {
     function setUi(m) {
       uiMode = m; localStorage.setItem('edUi2', m);
       el.dataset.ui = m;
+      el._applyTbH && el._applyTbH();
       requestAnimationFrame(fitSidebar);
       const n = UI_MODES.findIndex(x => x[0] === m), label = UI_MODES[n][1];
       $('.ui-mode', el).innerHTML = `<span class="ui-badge"><b>${label}</b><small>보기</small></span><span class="ui-dots">${UI_MODES.map((x, k) => `<i class="${k <= n ? 'on' : ''}"></i>`).join('')}</span>`;
