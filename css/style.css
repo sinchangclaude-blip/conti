@@ -1040,3 +1040,27 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .cue-grid .cue-name { font-size: 13px; font-weight: 800; line-height: 1.1; }
 .cue-grid .cue-name small { display: block; font-size: 10.5px; color: var(--muted); font-weight: 700; }
 .cue-grid .stamp { min-width: 0; width: 100%; padding: 5px 4px; }
+/* ---------- 드럼 악보 판 ---------- */
+.drum-pop { width: min(900px, 96vw); padding: 8px 10px 10px; }
+.drum-pop .np-head { gap: 6px; }
+.drum-pop .np-row { padding: 2px 0; }
+.drum-pop .np-label { width: 28px; }
+.drum-pop .np-btns { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; gap: 4px; padding-bottom: 2px; }
+.drum-pop .np-b { width: 40px; height: 40px; flex: none; }
+.drum-pop .dp-staff { flex: none; border: 1px dashed var(--primary); color: var(--primary); background: var(--surface); border-radius: 9px; padding: 5px 9px; font-weight: 800; font-size: 12.5px; cursor: pointer; }
+.drum-pop .dp-staff:hover { background: var(--primary); color: #fff; }
+.drum-pop .dp-part { width: 50px; height: 50px; flex-direction: column; gap: 1px; padding: 2px; }
+.drum-pop .dp-part svg { height: 28px; }
+.drum-pop .dp-part small { font-size: 10px; font-weight: 800; line-height: 1; white-space: nowrap; }
+@media (max-width: 760px) {
+  .drum-pop { left: 6px; right: 6px; bottom: 6px; transform: none; width: auto; }
+  .drum-pop .np-body { display: block; overflow: visible; }
+  .drum-pop .np-row { padding: 2px 0; }
+  .drum-pop .np-row + .np-row { border-left: 0; padding-left: 0; }
+  .drum-pop .np-label { display: none; }
+  .drum-pop .np-hint { display: none; }
+  .drum-pop .dp-part { width: 46px; height: 46px; }
+  .drum-pop .np-b { width: 38px; height: 38px; } .drum-pop .dp-part { width: 46px; height: 46px; }
+}
+.editor:has(.drum-pop:not([hidden])) .nudge-pad { bottom: 210px; }
+.drum-pop .dp-part.on small { color: #fff; }

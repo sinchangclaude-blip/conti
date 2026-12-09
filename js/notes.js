@@ -25,19 +25,35 @@ export const isFig = t => !!FIGS[t];
 export const isRest = t => t[0] === 'r' && !FIGS[t];
 export const hasStem = t => ['h', 'q', 'e', 's', 'hd', 'qd', 'ed'].includes(t) || !!FIGS[t];
 
-export function buildNote(type, g, { color = '#111', down = false } = {}) {
+// 드럼 악보 파트: [이름, 줄 위치(맨 윗줄=0, 반 칸 단위로 아래로 +), 머리 모양, 기둥 아래로?, 짧은 이름]
+export const DRUMS = [
+  ['crash', '크래쉬', -2, 'x', false, 'Crash'], ['ride', '라이드', 0, 'x', false, 'Ride'], ['hh', '하이햇', -1, 'x', false, 'H.H'],
+  ['ohh', '오픈 하이햇', -1, 'x', false, 'Open'], ['t1', '하이 탐', 1, 'n', false, 'Tom1'], ['t2', '미드 탐', 2, 'n', false, 'Tom2'],
+  ['sn', '스네어', 3, 'n', false, 'Snare'], ['xs', '크로스 스틱', 3, 'xo', false, 'X-stick'], ['ft', '플로어 탐', 5, 'n', false, 'F.Tom'],
+  ['bd', '킥(베이스드럼)', 7, 'n', true, 'Kick'], ['hp', '하이햇 페달', 9, 'x', true, 'H.H발']
+];
+export const DRUM_RHYTHMS = ['q', 'e', 's', 'h', 'qd', 'ed', 'ee', 'ssss', 'eds', 'sed', 'ess', 'sse', 'ses', 'trip', 're_e', 'rss'];
+export const DRUM_MARKS = ['rq', 're', 'rs', 'accent'];
+
+export function buildNote(type, g, { color = '#111', down = false, head: headShape = 'n' } = {}) {
   const F = window.fabric;
   const out = [];
   const st = (w) => ({ stroke: color, strokeWidth: w * g, fill: '', strokeLineCap: 'round', strokeLineJoin: 'round', selectable: false });
   const line = (x1, y1, x2, y2, w = 0.12) => out.push(new F.Line([x1 * g, y1 * g, x2 * g, y2 * g], st(w)));
   const path = (d, w = 0.14, fill = '') => out.push(new F.Path(d.replace(/(-?\d*\.?\d+)/g, n => String(+n * g)), { ...st(w), fill: fill || '' }));
   const head = (x, y, kind) => {
+    if (!kind && headShape !== 'n') {                  // 드럼: ✕ 머리 (xo = 동그라미 친 ✕)
+      const a = 0.46;
+      out.push(new F.Line([(x - a) * g, (y - a) * g, (x + a) * g, (y + a) * g], st(0.16)), new F.Line([(x - a) * g, (y + a) * g, (x + a) * g, (y - a) * g], st(0.16)));
+      if (headShape === 'xo') out.push(new F.Circle({ left: x * g, top: y * g, radius: 0.72 * g, originX: 'center', originY: 'center', fill: '', stroke: color, strokeWidth: 0.12 * g, selectable: false }));
+      return;
+    }
     if (kind === 'whole') out.push(new F.Ellipse({ left: x * g, top: y * g, rx: 0.66 * g, ry: 0.4 * g, originX: 'center', originY: 'center', fill: '', stroke: color, strokeWidth: 0.26 * g, selectable: false }));
     else if (kind === 'open') out.push(new F.Ellipse({ left: x * g, top: y * g, rx: 0.52 * g, ry: 0.33 * g, angle: -22, originX: 'center', originY: 'center', fill: '', stroke: color, strokeWidth: 0.19 * g, selectable: false }));
     else out.push(new F.Ellipse({ left: x * g, top: y * g, rx: 0.62 * g, ry: 0.42 * g, angle: -22, originX: 'center', originY: 'center', fill: color, stroke: color, strokeWidth: 0.02 * g, selectable: false }));
   };
   const dot = (x, y) => out.push(new F.Circle({ left: x * g, top: y * g, radius: 0.16 * g, originX: 'center', originY: 'center', fill: color, selectable: false }));
-  const sx = down ? -0.57 : 0.57, sy = down ? 1 : -1;          // 기둥 쪽·방향
+  const sx = (down ? -1 : 1) * (headShape === 'n' ? 0.57 : 0.46), sy = down ? 1 : -1;          // 기둥 쪽·방향
   const stem = (x = 0) => line(x + sx, 0.1 * sy, x + sx, 3.4 * sy, 0.12);
   const flag = (x = 0, k = 0) => {
     const tx = x + sx, ty = (3.4 - k * 0.75) * sy;
@@ -95,6 +111,7 @@ export function buildNote(type, g, { color = '#111', down = false } = {}) {
     case 'dot': dot(0, 0); break;
     case 'tie': path('M 0 0 Q 1.2 0.95 2.4 0', 0.16); break;
     case 'bar': line(0, -2, 0, 2, 0.14); break;
+    case 'accent': path('M -0.75 -0.4 L 0.75 0 L -0.75 0.4', 0.17); break;
     case 'fermata': path('M -0.9 0.3 C -0.8 -0.9 0.8 -0.9 0.9 0.3', 0.18); dot(0, 0.05); break;
   }
   return out;
