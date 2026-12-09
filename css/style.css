@@ -1228,3 +1228,69 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
   .editor[data-ui="min"] .ed-stage { order: 5; }
   .editor[data-ui="min"] .mini-bar, .editor .tb-resizer { display: none !important; }
 }
+/* 폰 세로: 도구 줄 순서(자주 쓰는 것 먼저) · 음표·드럼·TAB 판은 아래 도구 줄 위에 */
+@media (max-width: 600px) and (orientation: portrait) {
+  .editor .ed-toolbar .tool-group.actions { order: 0; }
+  .editor .ed-toolbar .tool-group.tools { order: 1; }
+  .editor .ed-toolbar .tool-group.staffs { order: 2; }
+  .editor .ed-toolbar .tool-group.colors { order: 3; }
+  .editor .ed-toolbar .tool-group.widths { order: 4; }
+  .editor .ed-toolbar .tool-group.view-group { order: 5; }
+  .editor .ed-toolbar .tool-group.text-size { order: 6; }
+  .editor .ed-toolbar .tool-group.stamps, .editor .ed-toolbar .tool-group.chords { order: 7; }
+  .editor .ed-toolbar .tool-group.fill-group { order: 8; }
+  .editor .ed-toolbar .tool-group.input-mode { order: 9; }
+  .editor:not([data-ui="full"]) .ed-toolbar .tool-group.actions .dup-sel { display: none; }
+  .editor[data-ui="min"] .note-pop { bottom: calc(62px + env(safe-area-inset-bottom)); }
+  .editor[data-ui="min"] .fig-pop, .editor[data-ui="min"] .stamp-panel { margin-bottom: 62px; }
+}
+/* ---------- 폰 세로: 빠른 막대(자주 쓰는 것) + 악보 넣기 한 줄, 나머지는 눌러서 펼치기 ---------- */
+.qbar { display: none !important; }
+@media (max-width: 600px) and (orientation: portrait) {
+  .editor .ed-top { grid-template-columns: auto minmax(0, 1fr) auto auto !important; }
+  .editor .ed-top > .memo-add { grid-column: 3; grid-row: 1; height: 36px; padding: 0 10px; font-size: 13px; white-space: nowrap; }
+  .editor .ed-top > .save { grid-column: 4 !important; }
+  .editor[data-ui="compact"] .ed-toolbar, .editor[data-ui="min"] .ed-toolbar { flex-wrap: wrap !important; overflow: visible !important; max-height: none !important; -webkit-mask-image: none !important; mask-image: none !important; gap: 2px !important; padding: 4px 6px !important; }
+  .editor[data-ui="compact"] .ed-toolbar > .tool-group, .editor[data-ui="min"] .ed-toolbar > .tool-group { border-left: 0 !important; padding: 0 !important; }
+  .editor[data-ui="compact"] .qbar, .editor[data-ui="min"] .qbar { display: flex !important; flex: 1 1 100% !important; width: 100% !important; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; order: -1 !important; }
+  .qbar::-webkit-scrollbar { display: none; }
+  .qbar .qb { flex: none; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 38px; height: 42px; padding: 0 5px; border: 0; border-radius: 10px; background: none; color: var(--text); font-weight: 700; cursor: pointer; }
+  .qbar .qb svg { width: 19px; height: 19px; }
+  .qbar .qb span:not(.q-dot):not(.q-line):not(.q-imt) { font-size: 10px; line-height: 1; }
+  .qbar .qb.on { background: var(--primary); color: #fff; }
+  .qbar .qb.open { background: color-mix(in srgb, var(--primary) 15%, var(--surface)); color: var(--primary); }
+  .qbar .qb:disabled { opacity: .35; }
+  .qbar .q-sep { width: 1px; height: 26px; background: var(--line); margin: 0 3px; flex: none; }
+  .qbar .q-dot { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--line2); }
+  .qbar .q-line { width: 20px; border-radius: 4px; background: currentColor; display: block; }
+  .qbar .q-imt { font-size: 17px; }
+  .qbar .q-open[data-pop="tools"] .txt-ic { font-size: 12px; font-weight: 900; }
+  /* 악보 넣기 버튼: 한 줄 */
+  .editor[data-ui="compact"] .ed-toolbar .tool-group.staffs, .editor[data-ui="min"] .ed-toolbar .tool-group.staffs { display: flex !important; flex: 1 1 100% !important; flex-wrap: nowrap !important; gap: 3px; overflow-x: auto; scrollbar-width: none; order: 0 !important; }
+  .editor[data-ui="compact"] .ed-toolbar .staffs .staff-btn, .editor[data-ui="min"] .ed-toolbar .staffs .staff-btn { flex: 1 1 0; min-width: 48px; height: 40px; padding: 2px; }
+  .editor[data-ui="compact"] .ed-toolbar .staffs .staff-btn svg, .editor[data-ui="min"] .ed-toolbar .staffs .staff-btn svg { height: 15px; }
+  .editor[data-ui="compact"] .ed-toolbar .staffs .staff-btn span, .editor[data-ui="min"] .ed-toolbar .staffs .staff-btn span { font-size: 10px; }
+  /* 숨겼다가 눌러서 펼치는 묶음 */
+  .editor[data-ui="compact"] .ed-toolbar > .tool-group:is(.tools, .colors, .widths, .view-group, .input-mode, .actions):not(.pop-open),
+  .editor[data-ui="min"] .ed-toolbar > .tool-group:is(.tools, .colors, .widths, .view-group, .input-mode, .actions):not(.pop-open) { display: none !important; }
+  .editor .ed-toolbar > .tool-group.pop-open { position: fixed !important; left: 8px !important; right: 8px !important; z-index: 80; display: flex !important; flex-wrap: wrap !important; justify-content: flex-start; gap: 6px !important; padding: 10px !important; max-height: 50vh; overflow: auto; background: var(--surface); border: 1px solid var(--line2) !important; border-radius: 16px; box-shadow: 0 14px 40px rgba(30,20,80,.25); width: auto !important; }
+  .editor .ed-toolbar > .tool-group.tools.pop-open .tool { flex-direction: column; width: 62px; height: 54px; gap: 2px; }
+  .editor .ed-toolbar > .tool-group.tools.pop-open .tool span { display: block !important; font-size: 10.5px; }
+  .editor .ed-toolbar > .tool-group.colors.pop-open .swatch { width: 38px; height: 38px; }
+  .editor .ed-toolbar > .tool-group.widths.pop-open .wbtn { width: 64px; height: 44px; }
+  .editor .ed-toolbar > .tool-group.input-mode.pop-open .im-label { display: inline !important; }
+  .editor .ed-toolbar > .tool-group.view-group.pop-open .view-size { flex-wrap: nowrap; }
+}
+/* TAB 숫자 판 */
+.tab-pop .tp-body { display: block !important; overflow: visible !important; }
+.tab-pop .tp-nums, .tab-pop .tp-syms { display: flex; flex-wrap: wrap; gap: 4px; }
+.tab-pop .tp-syms { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.tab-pop .tp-n { width: 40px; height: 36px; font-size: 16px; font-weight: 800; font-family: Pretendard Variable, Pretendard, sans-serif; }
+.tab-pop .tp-n.sym { width: auto; min-width: 40px; padding: 0 8px; font-size: 14px; }
+.tab-pop .np-head { flex-wrap: wrap; }
+@media (max-width: 600px) { .tab-pop .tp-n { width: 33px; height: 32px; font-size: 14px; } .tab-pop .np-hint { display: none; } }
+.staff-btn.tab-btn.on { background: var(--primary); color: #fff; }
+@media (max-width: 600px) and (orientation: portrait) {
+  .editor[data-ui] .ed-toolbar .staffs .staff-btn span { display: block !important; font-size: 10px; line-height: 1; }
+  .editor[data-ui] .ed-toolbar .staffs .staff-btn { flex-direction: column; gap: 2px; }
+}

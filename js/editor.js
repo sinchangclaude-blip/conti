@@ -105,6 +105,8 @@ export function openEditor(song, { annoId } = {}) {
           <button class="staff-btn" data-staff="1" title="5선지 1마디 넣기 — 넣은 뒤 옮기거나 크기를 바꾸고, 펜으로 음표를 그려요"><svg viewBox="0 0 30 20" aria-hidden="true"><g stroke="currentColor" stroke-width="1.3"><path d="M3 3h24M3 6.5h24M3 10h24M3 13.5h24M3 17h24"/><path d="M3 3v14M27 3v14" stroke-width="1.6"/></g></svg><span>1마디</span></button>
           <button class="staff-btn" data-staff="4" title="5선지 4마디 넣기 — 넣은 뒤 옮기거나 크기를 바꾸고, 펜으로 음표를 그려요"><svg viewBox="0 0 30 20" aria-hidden="true"><g stroke="currentColor" stroke-width="1.3"><path d="M1 3h28M1 6.5h28M1 10h28M1 13.5h28M1 17h28"/><path d="M1 3v14M8 3v14M15 3v14M22 3v14M29 3v14" stroke-width="1.3"/></g></svg><span>4마디</span></button>
           <button class="staff-btn drum-btn" title="드럼 악보 — 드럼 오선지를 넣고 킥·스네어·탐·하이햇·심벌을 자리에 맞춰 찍어요"><svg viewBox="0 0 30 20" aria-hidden="true"><g stroke="currentColor"><path d="M1 3h28M1 6.5h28M1 10h28M1 13.5h28M1 17h28" stroke-width=".9"/><path d="M3 6.5v7M5 6.5v7" stroke-width="1.5"/><path d="M10 1.2l3 3M13 1.2l-3 3" stroke-width="1.3"/></g><ellipse cx="20" cy="15.3" rx="2.4" ry="1.7" transform="rotate(-22 20 15.3)" fill="currentColor"/><ellipse cx="13" cy="8.3" rx="2.4" ry="1.7" transform="rotate(-22 13 8.3)" fill="currentColor"/></svg><span>드럼</span></button>
+          <button class="staff-btn tab-btn" data-tab="6" title="일렉·통기타 TAB 악보(6줄) — 줄 위에 프렛 숫자를 끌어다 놓아요"><svg viewBox="0 0 30 20" aria-hidden="true"><g stroke="currentColor" stroke-width=".9"><path d="M1 2.5h28M1 5.5h28M1 8.5h28M1 11.5h28M1 14.5h28M1 17.5h28"/></g><rect x="15" y="3.2" width="7" height="4.6" rx="1" fill="var(--surface)"/><text x="18.5" y="7.4" font-size="5.6" font-weight="900" text-anchor="middle" fill="currentColor">3</text></svg><span>일렉</span></button>
+          <button class="staff-btn tab-btn" data-tab="4" title="베이스 TAB 악보(4줄) — 줄 위에 프렛 숫자를 끌어다 놓아요"><svg viewBox="0 0 30 20" aria-hidden="true"><g stroke="currentColor" stroke-width="1.1"><path d="M1 3.5h28M1 8h28M1 12.5h28M1 17h28"/></g><rect x="9" y="9.7" width="7" height="5.6" rx="1" fill="var(--surface)"/><text x="12.5" y="14.4" font-size="6" font-weight="900" text-anchor="middle" fill="currentColor">5</text></svg><span>베이스</span></button>
           <button class="staff-btn note-btn" title="음표 넣기 — 음표·쉼표·임시표를 골라 악보(오선지)를 누르면 들어가요"><svg viewBox="0 0 30 20" aria-hidden="true"><ellipse cx="11" cy="15" rx="4.2" ry="3" transform="rotate(-22 11 15)" fill="currentColor"/><path d="M15 15V2.5c1 3 5 4 4.5 8" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg><span>음표</span></button>
         </div>
         <div class="tool-group actions">
@@ -144,6 +146,75 @@ export function openEditor(song, { annoId } = {}) {
       [...top.children].filter(c => !c.matches('.back, .ed-title, .save, .save-state')).forEach(c => mid.appendChild(c));
       const um = mid.querySelector('.ui-mode'); if (um) mid.prepend(um);
       top.insertBefore(mid, top.querySelector('.save-state'));
+    }
+    {
+      const acts = el.querySelector('.tool-group.actions'), vg = document.createElement('div');
+      vg.className = 'tool-group view-group';
+      vg.append(el.querySelector('.view-size'), el.querySelector('.bg-pick'));
+      acts.after(vg);
+    }
+    // ---- 폰용 빠른 막대: 자주 쓰는 것만 보이고, 색·도구·굵기·보기는 누르면 펼쳐짐 ----
+    {
+      const tbar = el.querySelector('.ed-toolbar');
+      const q = document.createElement('div');
+      q.className = 'tool-group qbar';
+      q.innerHTML = `<button class="qb q-undo" title="실행 취소"><i data-lucide="undo-2"></i></button>
+        <button class="qb q-redo" title="다시 실행"><i data-lucide="redo-2"></i></button>
+        <span class="q-sep"></span>
+        <button class="qb q-tool" data-qt="select" title="선택·이동 (한 손가락으로 화면 밀기)"><i data-lucide="mouse-pointer-2"></i></button>
+        <button class="qb q-tool" data-qt="pen" title="펜"><i data-lucide="pen-line"></i></button>
+        <button class="qb q-tool" data-qt="eraser" title="지우개"><i data-lucide="eraser"></i></button>
+        <span class="q-sep"></span>
+        <button class="qb q-open" data-pop="tools" title="모든 도구: 형광펜·글자·송폼 기호·코드·도형…"><i data-lucide="shapes"></i><span>도구</span></button>
+        <button class="qb q-open" data-pop="colors" title="펜 색"><span class="q-dot"></span><span>색</span></button>
+        <button class="qb q-open" data-pop="widths" title="펜 굵기"><span class="q-line"></span><span>굵기</span></button>
+        <button class="qb q-open" data-pop="view-group" title="보기 크기·배경색"><i data-lucide="zoom-in"></i><span>보기</span></button>
+        <button class="qb q-open q-im" data-pop="input-mode" title="손가락으로 그리기 / 펜으로만 그리기"><span class="q-imt">☝</span></button>`;
+      tbar.prepend(q);
+      let openName = '';
+      const closePop = () => { if (!openName) return; const g = tbar.querySelector('.tool-group.' + openName); if (g) { g.classList.remove('pop-open'); g.style.top = g.style.bottom = ''; } q.querySelectorAll('.q-open').forEach(b => b.classList.remove('open')); openName = ''; };
+      const openPop = name => {
+        if (openName === name) return closePop();
+        closePop();
+        const g = tbar.querySelector('.tool-group.' + name); if (!g) return;
+        openName = name; g.classList.add('pop-open');
+        q.querySelector(`[data-pop="${name}"]`).classList.add('open');
+        const r = tbar.getBoundingClientRect();
+        if (el.dataset.ui === 'min') g.style.bottom = (innerHeight - r.top + 6) + 'px'; else g.style.top = (r.bottom + 6) + 'px';
+      };
+      q.addEventListener('click', e => {
+        const b = e.target.closest('.qb'); if (!b) return;
+        if (b.classList.contains('q-undo')) { el.querySelector('.undo').click(); return; }
+        if (b.classList.contains('q-redo')) { el.querySelector('.redo').click(); return; }
+        if (b.dataset.qt) { closePop(); el.querySelector(`.tool[data-tool="${b.dataset.qt}"]`).click(); return; }
+        if (b.dataset.pop) openPop(b.dataset.pop);
+      });
+      // 펼친 판에서 고르면 닫기(보기·손가락/펜은 그대로 두고 바깥을 누르면 닫힘)
+      tbar.addEventListener('click', e => {
+        if (!openName || e.target.closest('.qbar')) return;
+        if (['tools', 'colors', 'widths'].includes(openName) && e.composedPath().some(n => n.classList && (n.classList.contains('tool') || n.classList.contains('swatch') || n.classList.contains('wbtn')))) setTimeout(closePop, 120);
+        setTimeout(() => el._paintQ && el._paintQ(), 0);
+      });
+      document.addEventListener('pointerdown', e => { if (openName && !e.target.closest('.ed-toolbar')) closePop(); }, true);
+      el._paintQ = () => {
+        const t = el.dataset.tool || '';
+        q.querySelectorAll('[data-qt]').forEach(b => b.classList.toggle('on', b.dataset.qt === t));
+        const quick = ['select', 'pen', 'eraser'].includes(t);
+        const tb = q.querySelector('[data-pop="tools"]');
+        tb.classList.toggle('on', !quick && !!t && !['note', 'drum', 'tab'].includes(t));
+        const real = el.querySelector(`.tool-group.tools .tool[data-tool="${t}"]`);
+        if (real && !quick) tb.innerHTML = real.innerHTML.replace(/<span>[^<]*<\/span>/, '') + '<span>도구</span>';
+        else tb.innerHTML = '<i data-lucide="shapes"></i><span>도구</span>';
+        const sw = el.querySelector('.colors .swatch.on'); q.querySelector('.q-dot').style.background = sw ? sw.style.getPropertyValue('--c') : '#e03131';
+        const wb = el.querySelector('.widths .wbtn.on span'); q.querySelector('.q-line').style.height = wb ? wb.style.height : '4px';
+        const pen = el.querySelector('.input-mode [data-im="pen"].on'); q.querySelector('.q-imt').textContent = pen ? '✍' : '☝';
+        q.querySelector('.q-undo').disabled = el.querySelector('.undo').disabled;
+        q.querySelector('.q-redo').disabled = el.querySelector('.redo').disabled;
+        icons();
+      };
+      // 개인메모는 어느 화면에서나 잘 보이게 위 첫 줄에
+      const memo = el.querySelector('.memo-add'), title = el.querySelector('.ed-title');
+      if (memo && title) title.after(memo);
     }
     document.body.appendChild(el);
     document.body.classList.add('no-scroll');
@@ -202,7 +273,7 @@ export function openEditor(song, { annoId } = {}) {
     // ---- 저장 ----
     const setState = t => $('.save-state', el).textContent = t;
     const markDirty = () => { dirty = true; setState('저장 안 됨'); };
-    const snapshot = () => canvas.getObjects().filter(o => !o._temp && !o._ref).map(o => o.toObject(['hl', 'sf', 'sfPos', 'fillMode', 'staff', 'staffLines', 'staffDrum', 'sGap', 'sW', 'sSw', 'sColor', 'note', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy']));
+    const snapshot = () => canvas.getObjects().filter(o => !o._temp && !o._ref).map(o => o.toObject(['hl', 'sf', 'sfPos', 'fillMode', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'note', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy']));
     async function save(silent) {
       if (viewOnlyFor(anno)) { dirty = false; return; }
       if (loadFailed) { if (!silent) toast('주석을 불러오지 못한 상태라 저장하지 않았어요. 인터넷 연결 후 다시 열어 주세요', 'error'); dirty = false; return; }
@@ -267,6 +338,7 @@ export function openEditor(song, { annoId } = {}) {
       $('.del-sel', el).disabled = !canvas.getActiveObject();
       $('.dup-sel', el).disabled = !canvas.getActiveObject();
       el.classList.toggle('shape-selected', canvas.getActiveObjects().some(isShape));
+      el._paintQ && el._paintQ();
     }
     function prepObj(o) {
       o.perPixelTargetFind = o.type !== 'i-text' && o.type !== 'textbox' && !o.staff && !o.note;
@@ -474,6 +546,7 @@ export function openEditor(song, { annoId } = {}) {
         `<label class="custom-pick" title="색 직접 고르기"><input type="color" value="${curColor().length === 7 ? curColor() : '#e03131'}"><i data-lucide="palette"></i></label>`;
       icons();
       $('.custom-pick input', el).onchange = ev => applyColor(ev.target.value);
+      el._paintQ && el._paintQ();
     }
     // 채우기(동그라미·네모)
     let fillMode = localStorage.getItem('fillMode') || 'none';
@@ -496,6 +569,7 @@ export function openEditor(song, { annoId } = {}) {
     }
     function setTool(t) {
       try { endGhost(false); } catch {}
+      try { tabEnd(false); } catch {}
       if (!visible && t !== 'hand' && t !== 'select') { toast('주석이 숨겨져 있어요. 눈 버튼을 눌러 다시 보이게 하세요'); return; }
       tool = t;
       if (t !== 'stamp' && armed) { armed = ''; el.classList.remove('stamp-armed'); drawStamps(); }
@@ -522,7 +596,8 @@ export function openEditor(song, { annoId } = {}) {
       canvas.skipTargetFind = !(t === 'select' || t === 'objEraser' || t === 'text');
       if (t !== 'note') { const np = $('.note-pop:not(.drum-pop)', el); if (np) np.hidden = true; }
       if (t !== 'drum') { const dp = $('.drum-pop', el); if (dp) dp.hidden = true; }
-      canvas.defaultCursor = (t === 'stamp' || t === 'chord' || t === 'note' || t === 'drum') ? 'copy' : t === 'hand' ? 'grab' : t === 'objEraser' ? 'cell' : t === 'text' ? 'text' : (t === 'select' ? 'default' : 'crosshair');
+      if (t !== 'tab') { const tp = $('.tab-pop', el); if (tp) tp.hidden = true; $$('.tab-btn', el).forEach(b => b.classList.remove('on')); }
+      canvas.defaultCursor = (t === 'stamp' || t === 'chord' || t === 'note' || t === 'drum' || t === 'tab') ? 'copy' : t === 'hand' ? 'grab' : t === 'objEraser' ? 'cell' : t === 'text' ? 'text' : (t === 'select' ? 'default' : 'crosshair');
       if (t !== 'select') canvas.discardActiveObject();
       canvas.getObjects().forEach(applyToolToObj);
       canvas.requestRenderAll();
@@ -827,9 +902,17 @@ export function openEditor(song, { annoId } = {}) {
 
     // ---- 5선지 넣기(1마디 / 4마디) ----
     // 오선지 도형 만들기(위치 없이). 마디 늘이기·줄이기에서도 다시 씀
-    function makeStaffParts(bars, lines, drum, { gap, W, sw, color }) {
+    function makeStaffParts(bars, lines, drum, { gap, W, sw, color }, tab = 0) {
       const st = { stroke: color, strokeWidth: sw, strokeLineCap: 'butt', selectable: false };
       const parts = [];
+      if (tab) {                                          // 기타(6줄)·베이스(4줄) TAB
+        const n = tab, hgt = (n - 1) * gap;
+        for (let i = 0; i < n; i++) parts.push(new fabric.Line([0, i * gap, W, i * gap], st));
+        for (let b = 0; b <= bars; b++) { const x = (W / bars) * b; parts.push(new fabric.Line([x, 0, x, hgt], { ...st, strokeWidth: sw * (b === bars ? 1.8 : 1.2) })); }
+        const fs = Math.min(gap * 1.25, hgt / 3.1);
+        ['T', 'A', 'B'].forEach((ch, i) => parts.push(new fabric.Text(ch, { left: gap * 0.9, top: hgt / 2 + (i - 1) * fs * 0.98, originX: 'center', originY: 'center', fontSize: fs, fontWeight: '900', fontFamily: 'Georgia, "Times New Roman", serif', fill: color, selectable: false })));
+        return parts;
+      }
       if (lines === 1) {                                  // 드럼·리듬 1줄 악보
         parts.push(new fabric.Line([0, 0, W, 0], st));
         const cl = { width: gap * 0.28, height: gap * 1.6, fill: color, top: -gap * 0.8, selectable: false };
@@ -845,18 +928,19 @@ export function openEditor(song, { annoId } = {}) {
       }
       return parts;
     }
-    function insertStaff(bars, lines = 5, drum = false) {
+    function insertStaff(bars, lines = 5, drum = false, tab = 0) {
       if (!visible) { toast('주석이 숨겨져 있어요. 눈 버튼을 눌러 다시 보이게 하세요'); return; }
-      const gap = unit() * 15;                         // 줄 간격(악보 오선 크기와 비슷하게)
+      const gap = unit() * (tab ? 12 : 15);            // 줄 간격(악보 오선 크기와 비슷하게)
       const W = bars === 1 ? unit() * 260 : unit() * 820;
       const sw = Math.max(1, unit() * 1.1 * wLevel);
-      const parts = makeStaffParts(bars, lines, drum, { gap, W, sw, color });
+      if (tab) lines = tab;
+      const parts = makeStaffParts(bars, lines, drum, { gap, W, sw, color }, tab);
       const inv = fabric.util.invertTransform(canvas.viewportTransform);
       const c = fabric.util.transformPoint(new fabric.Point(canvas.getWidth() / 2, canvas.getHeight() * (drum ? 0.3 : 0.5)), inv);
-      const g = new fabric.Group(parts, { left: c.x, top: c.y, originX: 'center', originY: 'center', staff: bars, staffLines: lines, staffDrum: drum || undefined, sGap: gap, sW: W, sSw: sw, sColor: color, objectCaching: false });
+      const g = new fabric.Group(parts, { left: c.x, top: c.y, originX: 'center', originY: 'center', staff: bars, staffLines: lines, staffDrum: drum || undefined, staffTab: tab || undefined, sGap: gap, sW: W, sSw: sw, sColor: color, objectCaching: false });
       prepObj(g); canvas.add(g); el._lastStaff = () => { const r = g.getBoundingRect(); const cr = canvas.upperCanvasEl.getBoundingClientRect(); return { x: cr.x + r.left, y: cr.y + r.top, w: r.width, h: r.height }; };
       setTool('select'); canvas.setActiveObject(g); canvas.requestRenderAll();
-      toast(drum ? `드럼 악보 ${bars}마디를 넣었어요. 파트와 리듬을 고른 뒤 악보를 누르세요` : `5선지 ${bars}마디를 넣었어요. 끌어서 옮기고 모서리로 크기를 바꾼 뒤, 펜으로 음표를 그려 보세요`);
+      toast(tab ? `${tab === 6 ? '일렉(기타)' : '베이스'} TAB ${bars}마디를 넣었어요. 숫자를 고르고 줄 위로 끌어다 놓으세요` : drum ? `드럼 악보 ${bars}마디를 넣었어요. 파트와 리듬을 고른 뒤 악보를 누르세요` : `5선지 ${bars}마디를 넣었어요. 끌어서 옮기고 모서리로 크기를 바꾼 뒤, 펜으로 음표를 그려 보세요`);
       return g;
     }
     $$('.staff-btn[data-staff]', el).forEach(b => b.onclick = () => insertStaff(+b.dataset.staff, +(b.dataset.lines || 5)));
@@ -867,16 +951,16 @@ export function openEditor(song, { annoId } = {}) {
     function staffInfo(o) {                             // 예전에 넣은 오선지는 모양에서 크기 알아내기
       const ln = o._objects[0], sw = o.sSw || ln.strokeWidth || 1;
       const lines = o.staffLines || 5, W = o.sW || (ln.x2 - ln.x1) || (o.width - sw);
-      const gap = o.sGap || (lines === 1 ? (o.height - sw) / 2 : (o.height - sw) / 4);
+      const gap = o.sGap || (lines === 1 ? (o.height - sw) / 2 : (o.height - sw) / (lines - 1));
       return { gap, W, sw, color: o.sColor || ln.stroke || color, lines };
     }
     function resizeStaff(o, delta) {
       const n = (o.staff || 1) + delta; if (n < 1 || n > 16) return o;
       const inf = staffInfo(o), barW = inf.W / o.staff, W = barW * n;
       const r = o.getBoundingRect(true, true);
-      const g = new fabric.Group(makeStaffParts(n, inf.lines, !!o.staffDrum, { ...inf, W }), { objectCaching: false });
+      const g = new fabric.Group(makeStaffParts(n, inf.lines, !!o.staffDrum, { ...inf, W }, o.staffTab || 0), { objectCaching: false });
       g.set({ originX: 'left', originY: 'top', left: r.left, top: r.top, scaleX: o.scaleX, scaleY: o.scaleY,
-        staff: n, staffLines: inf.lines, staffDrum: o.staffDrum, sGap: inf.gap, sW: W, sSw: inf.sw, sColor: inf.color });
+        staff: n, staffLines: inf.lines, staffDrum: o.staffDrum, staffTab: o.staffTab, sGap: inf.gap, sW: W, sSw: inf.sw, sColor: inf.color });
       g.setCoords(); prepObj(g);
       const idx = canvas.getObjects().indexOf(o);
       restoring = true; canvas.remove(o); canvas.insertAt(g, idx); restoring = false;
@@ -916,7 +1000,7 @@ export function openEditor(song, { annoId } = {}) {
     const paintNotes = () => $$('.np-b', notePop).forEach(b => b.classList.toggle('on', b.dataset.note === armedNote && tool === 'note'));
     $('.note-btn', el).onclick = () => {
       if (!notePop.hidden) { notePop.hidden = true; if (tool === 'note') setTool('select'); return; }
-      notePop.hidden = false; drumPop.hidden = true; icons();
+      notePop.hidden = false; drumPop.hidden = true; tabPop.hidden = true; icons();
       if (!armedNote) armedNote = 'q';
       setTool('note'); paintNotes();
     };
@@ -999,6 +1083,75 @@ export function openEditor(song, { annoId } = {}) {
     });
     canvas.on('after:render', updFigHandles);
 
+    // ---- 일렉·베이스 TAB: 숫자를 골라 줄 위로 끌어다 놓기 ----
+    let tabInst = 6, tabVal = '0', tabGhost = null;
+    const STR_NAMES = { 6: ['1번 줄 (높은 E)', '2번 줄 (B)', '3번 줄 (G)', '4번 줄 (D)', '5번 줄 (A)', '6번 줄 (낮은 E)'], 4: ['1번 줄 (G)', '2번 줄 (D)', '3번 줄 (A)', '4번 줄 (E)'] };
+    const TAB_SYMS = [['X', '뮤트(소리 죽이기)'], ['h', '해머링 온'], ['p', '풀링 오프'], ['/', '슬라이드 업'], ['\\', '슬라이드 다운'], ['~', '비브라토'], ['b', '벤딩'], ['PM', '팜 뮤트'], ['( )', '고스트 노트 괄호']];
+    const tabPop = h(`<div class="note-pop tab-pop" hidden role="dialog" aria-label="TAB 악보">
+      <div class="np-head"><b class="tp-title">🎸 일렉 TAB</b><button class="dp-staff" data-bars="4">＋ 4마디</button><button class="dp-staff" data-bars="1">＋ 1마디</button><span class="muted small np-hint">숫자를 고르고 줄 위로 끌어다 놓으세요</span><button class="icon-btn sm np-close" title="닫기"><i data-lucide="x"></i></button></div>
+      <div class="np-body tp-body">
+        <div class="tp-nums">${Array.from({ length: 25 }, (_, i) => `<button class="np-b tp-n" data-v="${i}">${i}</button>`).join('')}</div>
+        <div class="tp-syms">${TAB_SYMS.map(([v, t]) => `<button class="np-b tp-n sym" data-v="${esc(v)}" title="${t}">${esc(v)}</button>`).join('')}</div>
+      </div>
+    </div>`);
+    el.append(tabPop);
+    const paintTab = () => {
+      $('.tp-title', tabPop).textContent = tabInst === 6 ? '🎸 일렉 TAB (6줄)' : '🎸 베이스 TAB (4줄)';
+      $$('.tp-n', tabPop).forEach(b => b.classList.toggle('on', b.dataset.v === tabVal));
+      $$('.tab-btn', el).forEach(b => b.classList.toggle('on', tool === 'tab' && +b.dataset.tab === tabInst));
+    };
+    $$('.tab-btn', el).forEach(b => b.onclick = () => {
+      const n = +b.dataset.tab;
+      if (!tabPop.hidden && tabInst === n) { tabPop.hidden = true; if (tool === 'tab') setTool('select'); return; }
+      tabInst = n; notePop.hidden = true; drumPop.hidden = true;
+      tabPop.hidden = false; icons(); setTool('tab'); paintTab();
+      if (!canvas.getObjects().some(o => o.staffTab === n)) toast(`먼저 「＋ 4마디」로 ${n === 6 ? '일렉' : '베이스'} TAB 악보를 넣으세요`);
+    });
+    $('.np-close', tabPop).onclick = () => { tabPop.hidden = true; if (tool === 'tab') setTool('select'); };
+    tabPop.addEventListener('click', e => {
+      const st = e.target.closest('.dp-staff');
+      if (st) { insertStaff(+st.dataset.bars, tabInst, false, tabInst); canvas.discardActiveObject(); setTool('tab'); tabPop.hidden = false; paintTab(); return; }
+      const nb = e.target.closest('.tp-n');
+      if (nb) { tabVal = nb.dataset.v; if (tool !== 'tab') setTool('tab'); tabPop.hidden = false; paintTab(); }
+    });
+    function tabSpot(p) {
+      const s = staffAt(p);
+      if (s && s.tab) { const k = Math.max(0, Math.min(s.tab - 1, Math.round((p.y - s.top) / s.gap))); return { x: p.x, y: s.top + k * s.gap, g: s.gap, k, n: s.tab }; }
+      return { x: p.x, y: p.y, g: unit() * 12, k: null };
+    }
+    function buildTabNum(sp, ghost) {
+      const fs = sp.g * 1.05;
+      const t = new fabric.Text(String(tabVal), { fontSize: fs, fontWeight: '800', fontFamily: 'Pretendard Variable, Pretendard, sans-serif', fill: color, originX: 'center', originY: 'center', left: 0, top: 0 });
+      const r = new fabric.Rect({ width: t.width + sp.g * 0.3, height: sp.g * 0.92, fill: '#ffffff', originX: 'center', originY: 'center', left: 0, top: 0, rx: sp.g * 0.12, ry: sp.g * 0.12 });
+      const grp = new fabric.Group([r, t], { left: sp.x, top: sp.y, originX: 'center', originY: 'center', tabNum: tabVal, objectCaching: false });
+      if (ghost) grp.set({ opacity: 0.55, selectable: false, evented: false, excludeFromExport: true });
+      return grp;
+    }
+    function tabMove(p) {
+      const sp = tabSpot(p);
+      if (tabGhost && tabGhost.sp.k !== null && sp.k !== null && tabGhost.sp.k !== sp.k) { try { navigator.vibrate && navigator.vibrate(9); } catch {} pitchTip.classList.remove('pulse'); void pitchTip.offsetWidth; pitchTip.classList.add('pulse'); }
+      if (tabGhost) { restoring = true; canvas.remove(tabGhost.grp); restoring = false; }
+      const grp = buildTabNum(sp, true);
+      restoring = true; canvas.add(grp); restoring = false;
+      tabGhost = { grp, sp };
+      canvas.requestRenderAll();
+      if (sp.k !== null) {
+        const v = canvas.viewportTransform, cr = canvas.upperCanvasEl.getBoundingClientRect(), sr = stage.getBoundingClientRect();
+        pitchTip.innerHTML = `<b>${esc(String(tabVal))}</b><span>${STR_NAMES[sp.n] ? STR_NAMES[sp.n][sp.k] : (sp.k + 1) + '번 줄'}</span>`;
+        pitchTip.hidden = false;
+        pitchTip.style.left = (sp.x * v[0] + v[4] + cr.x - sr.x) + 'px';
+        pitchTip.style.top = (sp.y * v[3] + v[5] + cr.y - sr.y) + 'px';
+      } else pitchTip.hidden = true;
+    }
+    function tabEnd(commit) {
+      if (!tabGhost) return;
+      const sp = tabGhost.sp;
+      restoring = true; canvas.remove(tabGhost.grp); restoring = false;
+      tabGhost = null; pitchTip.hidden = true;
+      if (commit) { const grp = buildTabNum(sp, false); prepObj(grp); canvas.add(grp); }
+      canvas.requestRenderAll();
+    }
+
     // ---- 드럼 악보 ----
     let drumPart = 'hh', drumRh = 'ee';
     const drumIcon = ([, , pos, hd]) => {
@@ -1025,6 +1178,7 @@ export function openEditor(song, { annoId } = {}) {
     $('.drum-btn', el).onclick = () => {
       if (!drumPop.hidden) { drumPop.hidden = true; if (tool === 'drum') setTool('select'); return; }
       if (!notePop.hidden) notePop.hidden = true;
+      tabPop.hidden = true;
       drumPop.hidden = false; icons(); setTool('drum'); paintDrum();
       if (!canvas.getObjects().some(o => o.staffDrum) && !((song.pages[page] || {}).staves || []).some(x => x.drum)) toast('먼저 「＋ 드럼 4마디」로 드럼 악보를 넣으세요');
     };
@@ -1063,6 +1217,11 @@ export function openEditor(song, { annoId } = {}) {
         if (!o.staff || !o.visible || o.angle) continue;
         const r = o.getBoundingRect(true, true);
         const sw = ((o._objects && o._objects[0] && o._objects[0].strokeWidth) || 0) * (o.scaleY || 1);
+        if (o.staffTab) {
+          const n = o.staffTab, gap = o.sGap ? o.sGap * (o.scaleY || 1) : (r.height - sw) / (n - 1), top = r.top + sw / 2;
+          if (gap > 0 && p.x >= r.left - gap && p.x <= r.left + r.width + gap && p.y >= top - gap * 1.5 && p.y <= top + gap * (n - 1) + gap * 1.5) return { top, gap, lines: n, tab: n };
+          continue;
+        }
         if (o.staffLines === 1) {
           const gap = (r.height - sw) / 2, line = r.top + r.height / 2;
           if (gap > 0 && p.x >= r.left - gap && p.x <= r.left + r.width + gap && p.y >= line - gap * 3 && p.y <= line + gap * 3) return { top: line, gap, lines: 1 };
@@ -1253,6 +1412,7 @@ export function openEditor(song, { annoId } = {}) {
       if (tool === 'stamp') { if (armed) placeStamp(p); else toast('위에서 넣을 송폼 기호를 먼저 고르세요'); return; }
       if (tool === 'chord') { if (armedChord) placeChord(p); else toast('위에서 넣을 코드를 먼저 고르세요'); return; }
       if (tool === 'drum') { placeDrum(p); return; }
+      if (tool === 'tab') { tabMove(p); return; }
       if (tool === 'note') { if (armedNote) showGhost(p); else toast('음표 판에서 넣을 음표를 먼저 고르세요'); return; }
       if (tool === 'text') {
         if (opt.target && (opt.target.type === 'i-text' || opt.target.type === 'textbox')) return;
@@ -1277,6 +1437,7 @@ export function openEditor(song, { annoId } = {}) {
     canvas.on('mouse:move', opt => {
       if (navActive) return;
       if (ghost && tool === 'note') { showGhost(canvas.getPointer(opt.e)); return; }
+      if (tabGhost && tool === 'tab') { tabMove(canvas.getPointer(opt.e)); return; }
       if (tool === 'objEraser' && erasing) return eraseAt(opt);
       if (!drag) return;
       const p = canvas.getPointer(opt.e), o = drag.o;
@@ -1287,6 +1448,7 @@ export function openEditor(song, { annoId } = {}) {
     });
     canvas.on('mouse:up', () => {
       if (ghost) { endGhost(true); return; }
+      if (tabGhost) { tabEnd(true); return; }
       erasing = false;
       if (!drag) return;
       const o = drag.o; drag = null;
@@ -1379,9 +1541,7 @@ export function openEditor(song, { annoId } = {}) {
     // 폰: 악보를 만지면 메뉴를 접어 악보를 크게, 메뉴를 만지면 다시 펼침
     const phonePortrait = () => matchMedia('(max-width: 600px) and (orientation: portrait)').matches;
     const setWorking = on => { if (!phonePortrait()) on = false; if (el.classList.contains('working') === on) return; el.classList.toggle('working', on); };
-    stage.addEventListener('pointerdown', () => setWorking(true), true);
-    $('.ed-toolbar', el).addEventListener('pointerdown', e => { if (uiMode === 'full') setWorking(false); }, true);
-    $('.ed-top', el).addEventListener('pointerdown', () => setWorking(false), true);
+    // (화면이 들썩이지 않도록 자동 접기는 쓰지 않음)
     stage.addEventListener('pointerdown', e => {
       const r = upper.getBoundingClientRect();
       ptrs.set(e.pointerId, { x: e.clientX - r.left, y: e.clientY - r.top, type: e.pointerType });
@@ -1553,7 +1713,7 @@ export function openEditor(song, { annoId } = {}) {
         } else { fix(cloned); canvas.add(cloned); }
         canvas.setActiveObject(cloned);
         canvas.requestRenderAll();
-      }, ['hl', 'fillMode', 'note', 'staff', 'staffLines', 'staffDrum', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy']);
+      }, ['hl', 'fillMode', 'note', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'tabNum', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy']);
     }
     const duplicate = () => {
       const a = canvas.getActiveObject();
@@ -1628,7 +1788,7 @@ export function openEditor(song, { annoId } = {}) {
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); $('.redo', el).click(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); $('.save', el).click(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicate(); }
-      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && canvas.getActiveObject()) { canvas.getActiveObject().clone(c => { clip = c; }, ['hl', 'fillMode', 'note', 'staff', 'staffLines', 'staffDrum', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy']); toast('복사했어요. Ctrl+V로 붙여넣기'); }
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && canvas.getActiveObject()) { canvas.getActiveObject().clone(c => { clip = c; }, ['hl', 'fillMode', 'note', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'tabNum', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy']); toast('복사했어요. Ctrl+V로 붙여넣기'); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v' && clip) { e.preventDefault(); if (tool !== 'select') setTool('select'); cloneInto(clip, unit() * 20); clip.set({ left: clip.left + unit() * 20, top: clip.top + unit() * 20 }); }
       else if ((e.key === 'Delete' || e.key === 'Backspace') && canvas.getActiveObject()) { e.preventDefault(); $('.del-sel', el).click(); }
       else if (e.key === 'Escape') setTool('select');
@@ -1643,7 +1803,8 @@ export function openEditor(song, { annoId } = {}) {
       // 화면 가운데에 있던 악보 위치를 기억해 두었다가 그대로 유지(키보드가 떠도 확대가 풀리지 않게)
       const cx = (W0 / 2 - v[4]) / v[0], cy = (H0 / 2 - v[5]) / v[3];
       canvas.setDimensions({ width: stage.clientWidth, height: stage.clientHeight });
-      if (wasFit) canvas.setViewportTransform(modeVpt());
+      if (wasFit && W0 !== stage.clientWidth) canvas.setViewportTransform(modeVpt());
+      else if (wasFit) { const nv = modeVpt(); if (viewMode === 'page') canvas.setViewportTransform(nv); else { v[5] = Math.min(v[5], 40); canvas.setViewportTransform(v); } }
       else { v[4] = stage.clientWidth / 2 - cx * v[0]; v[5] = stage.clientHeight / 2 - cy * v[3]; canvas.setViewportTransform(v); }
     });
     ro.observe(stage);
