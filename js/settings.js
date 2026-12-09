@@ -1,5 +1,5 @@
 // 설정: 구글 시트 연결, 동기화, 오프라인 준비, 화면, 백업, 저장공간
-import { $, $$, h, esc, icons, toast, modal, confirmDialog, download, fmtDate, isEraseButton } from './util.js';
+import { $, $$, h, esc, icons, toast, modal, confirmDialog, download, fmtDate, isEraseButton, UI_SCALES, autoUiScale, applyUiScale } from './util.js';
 import { cfg, api, sync, state, pendingCount, prefetchAll, exportBackup, importBackup, on, db } from './store.js';
 import { NEXT_KEYS, PREV_KEYS } from './viewer.js';
 import { partLabel, partIcon, partDialog } from './parts.js';
@@ -91,6 +91,9 @@ export async function renderSettings() {
     <section class="card set-card">
       <h2><i data-lucide="sun-moon"></i>화면</h2>
       <div class="seg" id="themeSeg"><button data-v="auto">기기 설정 따르기</button><button data-v="light">밝게</button><button data-v="dark">어둡게</button></div>
+      <h3 class="set-sub">화면 크기 (글자·버튼 배율)</h3>
+      <p class="muted small">큰 모니터에서 작게 보이면 키워 보세요. <b>자동</b>은 모니터 크기와 윈도우 디스플레이 배율(출력 설정)에 맞춰 정해요. 악보 편집·프레젠테이션에서는 메뉴·버튼만 커지고 악보는 그대로 선명해요.</p>
+      <div class="scale-seg" id="scaleSeg">${UI_SCALES.map(v => `<button data-v="${v}">${v === 'auto' ? `자동 (지금 ${Math.round(autoUiScale() * 100)}%)` : Math.round(+v * 100) + '%'}</button>`).join('')}</div>
     </section>
 
     <section class="card set-card">
@@ -118,6 +121,8 @@ export async function renderSettings() {
     </section>
   </div>`;
   icons();
+  const curScale = localStorage.getItem('uiScale') || 'auto';
+  $('#scaleSeg').querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.v === curScale); b.onclick = () => { localStorage.setItem('uiScale', b.dataset.v); const z = applyUiScale(); renderSettings(); toast(`화면 크기 ${Math.round(z * 100)}%`); }; });
   $('#themeSeg').querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.v === theme); b.onclick = () => { localStorage.setItem('theme', b.dataset.v); applyTheme(); renderSettings(); }; });
 
   $('#gsSave').onclick = async () => {

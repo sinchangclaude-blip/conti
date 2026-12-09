@@ -268,3 +268,25 @@ export const ytOpenUrl = ({ id, list, ids }) => {
 // S펜 버튼(buttons 2), 펜 지우개 끝(buttons 32 / button 5), PC 마우스 오른쪽 버튼
 export const isEraseButton = e => (e.pointerType === 'pen' || e.pointerType === 'mouse') &&
   (!!(e.buttons & 2) || !!(e.buttons & 32) || e.button === 2 || e.button === 5);
+
+/* ---------- 화면 크기(배율): 큰 모니터에서는 자동으로 크게 ---------- */
+export const UI_SCALES = ['auto', '0.9', '1', '1.15', '1.3', '1.5'];
+export function autoUiScale() {
+  const w = window.innerWidth, h = window.innerHeight;
+  const coarse = window.matchMedia && matchMedia('(pointer: coarse)').matches;
+  if (coarse || w < 1280) return 1;                       // 휴대폰·태블릿은 그대로
+  const s = Math.min(w / 1440, h / 800);                   // 1440×800 화면을 기준(100%)으로
+  return Math.max(1, Math.min(1.6, Math.round(s * 20) / 20));
+}
+export function currentUiScale() {
+  const pref = localStorage.getItem('uiScale') || 'auto';
+  return pref === 'auto' ? autoUiScale() : (+pref || 1);
+}
+export function applyUiScale() {
+  const z = currentUiScale();
+  document.documentElement.style.setProperty('--uiz', String(z));
+  document.documentElement.classList.toggle('ui-zoomed', z !== 1);
+  return z;
+}
+let _uizT = 0;
+window.addEventListener('resize', () => { clearTimeout(_uizT); _uizT = setTimeout(() => { if ((localStorage.getItem('uiScale') || 'auto') === 'auto') applyUiScale(); }, 200); });

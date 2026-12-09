@@ -1,6 +1,7 @@
 // 주석 편집기: 원본 악보 위 투명 레이어에 필기·형광펜·텍스트·도형 (Fabric.js)
 // 좌표는 '원본 사진 픽셀' 기준으로 저장 → 어떤 화면·인쇄 크기에서도 위치가 정확히 맞음
 import { ytButton } from './media.js';
+import { NOTE_TYPES, NOTE_GROUPS, buildNote, noteIconSVG, isRest, hasStem } from './notes.js';
 import { $, $$, h, esc, icons, toast, modal, confirmDialog, promptDialog, keyName, isEraseButton } from './util.js';
 import { listAnnos, saveAnnoMeta, saveAnnoContent, getAnnoContent, deleteAnno, saveSong, getSong, pageAnno } from './store.js';
 import { loadPageImage } from './render.js';
@@ -85,6 +86,7 @@ export function openEditor(song, { annoId } = {}) {
         <div class="tool-group staffs" title="5선지 넣기">
           <button class="staff-btn" data-staff="1" title="5선지 1마디 넣기 — 넣은 뒤 옮기거나 크기를 바꾸고, 펜으로 음표를 그려요"><svg viewBox="0 0 30 20" aria-hidden="true"><g stroke="currentColor" stroke-width="1.3"><path d="M3 3h24M3 6.5h24M3 10h24M3 13.5h24M3 17h24"/><path d="M3 3v14M27 3v14" stroke-width="1.6"/></g></svg><span>1마디</span></button>
           <button class="staff-btn" data-staff="4" title="5선지 4마디 넣기 — 넣은 뒤 옮기거나 크기를 바꾸고, 펜으로 음표를 그려요"><svg viewBox="0 0 30 20" aria-hidden="true"><g stroke="currentColor" stroke-width="1.3"><path d="M1 3h28M1 6.5h28M1 10h28M1 13.5h28M1 17h28"/><path d="M1 3v14M8 3v14M15 3v14M22 3v14M29 3v14" stroke-width="1.3"/></g></svg><span>4마디</span></button>
+          <button class="staff-btn note-btn" title="음표 넣기 — 음표·쉼표·임시표를 골라 악보(오선지)를 누르면 들어가요"><svg viewBox="0 0 30 20" aria-hidden="true"><ellipse cx="11" cy="15" rx="4.2" ry="3" transform="rotate(-22 11 15)" fill="currentColor"/><path d="M15 15V2.5c1 3 5 4 4.5 8" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg><span>음표</span></button>
         </div>
         <div class="tool-group actions">
           <button class="icon-btn undo" title="실행 취소 (Ctrl+Z)"><i data-lucide="undo-2"></i></button>
@@ -158,7 +160,7 @@ export function openEditor(song, { annoId } = {}) {
     // ---- 저장 ----
     const setState = t => $('.save-state', el).textContent = t;
     const markDirty = () => { dirty = true; setState('저장 안 됨'); };
-    const snapshot = () => canvas.getObjects().filter(o => !o._temp && !o._ref).map(o => o.toObject(['hl', 'sf', 'sfPos', 'fillMode', 'staff']));
+    const snapshot = () => canvas.getObjects().filter(o => !o._temp && !o._ref).map(o => o.toObject(['hl', 'sf', 'sfPos', 'fillMode', 'staff', 'note']));
     async function save(silent) {
       if (viewOnlyFor(anno)) { dirty = false; return; }
       if (loadFailed) { if (!silent) toast('주석을 불러오지 못한 상태라 저장하지 않았어요. 인터넷 연결 후 다시 열어 주세요', 'error'); dirty = false; return; }
@@ -225,7 +227,7 @@ export function openEditor(song, { annoId } = {}) {
       el.classList.toggle('shape-selected', canvas.getActiveObjects().some(isShape));
     }
     function prepObj(o) {
-      o.perPixelTargetFind = o.type !== 'i-text' && o.type !== 'textbox' && !o.staff;
+      o.perPixelTargetFind = o.type !== 'i-text' && o.type !== 'textbox' && !o.staff && !o.note;
       o.visible = visible;
       o.set({ borderColor: '#4263eb', cornerColor: '#4263eb', cornerStyle: 'circle', transparentCorners: false, cornerSize: 14 });
       applyToolToObj(o);
@@ -474,7 +476,8 @@ export function openEditor(song, { annoId } = {}) {
       }
       canvas.selection = t === 'select';
       canvas.skipTargetFind = !(t === 'select' || t === 'objEraser' || t === 'text');
-      canvas.defaultCursor = (t === 'stamp' || t === 'chord') ? 'copy' : t === 'hand' ? 'grab' : t === 'objEraser' ? 'cell' : t === 'text' ? 'text' : (t === 'select' ? 'default' : 'crosshair');
+      if (t !== 'note') { const np = $('.note-pop', el); if (np) np.hidden = true; }
+      canvas.defaultCursor = (t === 'stamp' || t === 'chord' || t === 'note') ? 'copy' : t === 'hand' ? 'grab' : t === 'objEraser' ? 'cell' : t === 'text' ? 'text' : (t === 'select' ? 'default' : 'crosshair');
       if (t !== 'select') canvas.discardActiveObject();
       canvas.getObjects().forEach(applyToolToObj);
       canvas.requestRenderAll();
@@ -775,7 +778,57 @@ export function openEditor(song, { annoId } = {}) {
       setTool('select'); canvas.setActiveObject(g); canvas.requestRenderAll();
       toast(`5선지 ${bars}마디를 넣었어요. 끌어서 옮기고 모서리로 크기를 바꾼 뒤, 펜으로 음표를 그려 보세요`);
     }
-    $$('.staff-btn', el).forEach(b => b.onclick = () => insertStaff(+b.dataset.staff));
+    $$('.staff-btn[data-staff]', el).forEach(b => b.onclick = () => insertStaff(+b.dataset.staff));
+
+    // ---- 음표 넣기 ----
+    let armedNote = '';
+    const notePop = h(`<div class="note-pop" hidden role="dialog" aria-label="음표 넣기">
+      <div class="np-head"><b>♪ 음표 넣기</b><span class="muted small np-hint">고른 뒤 악보를 누르세요 · 오선지 안에서는 줄·칸에 맞춰져요</span><button class="icon-btn sm np-close" title="음표 판 닫기"><i data-lucide="x"></i></button></div>
+      <div class="np-body">${NOTE_GROUPS.map(([gname, list]) => `<div class="np-row"><span class="np-label">${gname}</span><div class="np-btns">${list.map(t => `<button class="np-b" data-note="${t}" title="${(NOTE_TYPES.find(x => x[0] === t) || [, t])[1]}">${noteIconSVG(t)}</button>`).join('')}</div></div>`).join('')}</div>
+    </div>`);
+    el.append(notePop);
+    const paintNotes = () => $$('.np-b', notePop).forEach(b => b.classList.toggle('on', b.dataset.note === armedNote && tool === 'note'));
+    $('.note-btn', el).onclick = () => {
+      if (!notePop.hidden) { notePop.hidden = true; if (tool === 'note') setTool('select'); return; }
+      notePop.hidden = false; icons();
+      if (!armedNote) armedNote = 'q';
+      setTool('note'); paintNotes();
+    };
+    $('.np-close', notePop).onclick = () => { notePop.hidden = true; if (tool === 'note') setTool('select'); };
+    notePop.addEventListener('click', e => { const b = e.target.closest('.np-b'); if (!b) return; armedNote = b.dataset.note; if (tool !== 'note') setTool('note'); notePop.hidden = false; paintNotes(); });
+    // 이 위치를 덮는 5선지(내가 넣은 오선지) 찾기
+    function staffAt(p) {
+      for (const o of canvas.getObjects().slice().reverse()) {
+        if (!o.staff || !o.visible || o.angle) continue;
+        const r = o.getBoundingRect(true, true);
+        const sw = ((o._objects && o._objects[0] && o._objects[0].strokeWidth) || 0) * (o.scaleY || 1);
+        const top = r.top + sw / 2, gap = (r.height - sw) / 4;
+        if (gap <= 0) continue;
+        if (p.x >= r.left - gap && p.x <= r.left + r.width + gap && p.y >= top - gap * 4 && p.y <= top + gap * 8) return { top, gap };
+      }
+      return null;
+    }
+    function placeNote(p) {
+      const t = armedNote, s = staffAt(p);
+      const g = s ? s.gap : unit() * 15;
+      let x = p.x, y = p.y, down = false;
+      if (s) {
+        const mid = s.top + 2 * g;
+        if (isRest(t)) y = t === 'rw' ? s.top + g : mid;
+        else if (t === 'bar') y = mid;
+        else y = s.top + Math.round((p.y - s.top) / (g / 2)) * (g / 2);
+        down = y <= mid + 0.01;
+      }
+      const objs = buildNote(t, g, { color, down: hasStem(t) && down });
+      if (s && (hasStem(t) || t === 'w')) {        // 덧줄
+        const F = fabric, lw = Math.max(1, g * 0.1);
+        for (let ly = s.top - g; ly >= y - 0.01; ly -= g) objs.push(new F.Line([-g, ly - y, g, ly - y], { stroke: color, strokeWidth: lw, selectable: false }));
+        for (let ly = s.top + 5 * g; ly <= y + 0.01; ly += g) objs.push(new F.Line([-g, ly - y, g, ly - y], { stroke: color, strokeWidth: lw, selectable: false }));
+      }
+      const grp = new fabric.Group(objs, { objectCaching: false, note: t });
+      grp.set({ left: grp.left + x, top: grp.top + y }); grp.setCoords();
+      prepObj(grp); canvas.add(grp); canvas.requestRenderAll();
+    }
 
     // ---- 곡 정보 수정(제목·키·유튜브·송폼·가사…) ----
     const openSongInfo = async () => {
@@ -818,6 +871,7 @@ export function openEditor(song, { annoId } = {}) {
       const p = canvas.getPointer(opt.e);
       if (tool === 'stamp') { if (armed) placeStamp(p); else toast('위에서 넣을 송폼 기호를 먼저 고르세요'); return; }
       if (tool === 'chord') { if (armedChord) placeChord(p); else toast('위에서 넣을 코드를 먼저 고르세요'); return; }
+      if (tool === 'note') { if (armedNote) placeNote(p); else toast('음표 판에서 넣을 음표를 먼저 고르세요'); return; }
       if (tool === 'text') {
         if (opt.target && (opt.target.type === 'i-text' || opt.target.type === 'textbox')) return;
         const t = new fabric.IText('', { left: p.x, top: p.y - fontSize() / 2, fontSize: fontSize(), fill: color, fontFamily: 'Pretendard Variable, Pretendard, sans-serif', fontWeight: '600' });

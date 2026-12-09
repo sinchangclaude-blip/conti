@@ -1,7 +1,7 @@
 // 오프라인용 서비스 워커: 앱 화면 파일을 기기에 저장 (구글 서버 요청은 저장하지 않음)
-const CACHE = 'sela-conti-v3.8.0';
+const CACHE = 'sela-conti-v3.9.0';
 const SHELL = ['./', 'index.html', 'css/style.css', 'manifest.json', 'icons/icon-192.png', 'icons/apple-touch-icon.png', 'fonts/jua-brand.woff2',
-  'js/app.js', 'js/util.js', 'js/store.js', 'js/library.js', 'js/editor.js', 'js/conti.js', 'js/viewer.js', 'js/export.js', 'js/render.js', 'js/settings.js', 'js/media.js', 'js/compose.js', 'js/shareui.js', 'js/parts.js', 'js/chords.js', 'js/tooltip.js', 'js/autofill.js', 'js/afqueue.js', 'js/bulk.js', 'js/share.js', 'share.html',
+  'js/app.js', 'js/util.js', 'js/store.js', 'js/library.js', 'js/editor.js', 'js/conti.js', 'js/viewer.js', 'js/export.js', 'js/render.js', 'js/settings.js', 'js/media.js', 'js/compose.js', 'js/shareui.js', 'js/parts.js', 'js/chords.js', 'js/tooltip.js', 'js/autofill.js', 'js/afqueue.js', 'js/bulk.js', 'js/notes.js', 'js/share.js', 'share.html',
   'lib/lucide.min.js', 'lib/dexie.min.js', 'lib/fabric-5.3.0-erasing.min.js', 'lib/Sortable.min.js', 'lib/jspdf.umd.min.js', 'lib/jszip.min.js', 'lib/heic2any.min.js', 'apps-script/Code.gs'];
 // 설치할 때는 브라우저 임시 저장본이 아닌 서버의 최신 파일을 받음(새 버전과 옛 파일이 섞이지 않게)
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });

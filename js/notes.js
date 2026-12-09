@@ -1,0 +1,71 @@
+// 음표·쉼표·임시표 모양 만들기(fabric 도형). 음표 머리(또는 기호 가운데)가 (0,0)
+// g = 오선 줄 간격
+export const NOTE_TYPES = [
+  ['w', '온음표'], ['h', '2분음표'], ['q', '4분음표'], ['e', '8분음표'], ['s', '16분음표'],
+  ['hd', '점2분음표'], ['qd', '점4분음표'], ['ed', '점8분음표'], ['ee', '8분음표 2개(묶음)'], ['ssss', '16분음표 4개(묶음)'],
+  ['rw', '온쉼표'], ['rh', '2분쉼표'], ['rq', '4분쉼표'], ['re', '8분쉼표'], ['rs', '16분쉼표'],
+  ['sharp', '올림표 ♯'], ['flat', '내림표 ♭'], ['nat', '제자리표 ♮'], ['dot', '점'], ['tie', '붙임줄'], ['bar', '마디선'], ['fermata', '늘임표']
+];
+export const NOTE_GROUPS = [
+  ['음표', ['w', 'h', 'q', 'e', 's', 'hd', 'qd', 'ed', 'ee', 'ssss']],
+  ['쉼표', ['rw', 'rh', 'rq', 're', 'rs']],
+  ['기호', ['sharp', 'flat', 'nat', 'dot', 'tie', 'bar', 'fermata']]
+];
+export const isRest = t => t[0] === 'r';
+export const hasStem = t => ['h', 'q', 'e', 's', 'hd', 'qd', 'ed', 'ee', 'ssss'].includes(t);
+
+export function buildNote(type, g, { color = '#111', down = false } = {}) {
+  const F = window.fabric;
+  const out = [];
+  const st = (w) => ({ stroke: color, strokeWidth: w * g, fill: '', strokeLineCap: 'round', strokeLineJoin: 'round', selectable: false });
+  const line = (x1, y1, x2, y2, w = 0.12) => out.push(new F.Line([x1 * g, y1 * g, x2 * g, y2 * g], st(w)));
+  const path = (d, w = 0.14, fill = '') => out.push(new F.Path(d.replace(/(-?\d*\.?\d+)/g, n => String(+n * g)), { ...st(w), fill: fill || '' }));
+  const head = (x, y, kind) => {
+    if (kind === 'whole') out.push(new F.Ellipse({ left: x * g, top: y * g, rx: 0.66 * g, ry: 0.4 * g, originX: 'center', originY: 'center', fill: '', stroke: color, strokeWidth: 0.26 * g, selectable: false }));
+    else if (kind === 'open') out.push(new F.Ellipse({ left: x * g, top: y * g, rx: 0.52 * g, ry: 0.33 * g, angle: -22, originX: 'center', originY: 'center', fill: '', stroke: color, strokeWidth: 0.19 * g, selectable: false }));
+    else out.push(new F.Ellipse({ left: x * g, top: y * g, rx: 0.62 * g, ry: 0.42 * g, angle: -22, originX: 'center', originY: 'center', fill: color, stroke: color, strokeWidth: 0.02 * g, selectable: false }));
+  };
+  const dot = (x, y) => out.push(new F.Circle({ left: x * g, top: y * g, radius: 0.16 * g, originX: 'center', originY: 'center', fill: color, selectable: false }));
+  const sx = down ? -0.57 : 0.57, sy = down ? 1 : -1;          // 기둥 쪽·방향
+  const stem = (x = 0) => line(x + sx, 0.1 * sy, x + sx, 3.4 * sy, 0.12);
+  const flag = (x = 0, k = 0) => {
+    const tx = x + sx, ty = (3.4 - k * 0.75) * sy;
+    path(`M ${tx} ${ty} C ${tx + 0.1} ${ty - 1.0 * sy} ${tx + 1.15} ${ty - 1.25 * sy} ${tx + 0.75} ${ty - 2.45 * sy}`, 0.2);
+  };
+  const beam = (x1, x2, k = 0) => {
+    const y = (3.4 - k * 0.7) * sy, h = 0.42 * sy;
+    out.push(new F.Polygon([{ x: (x1 + sx) * g, y: y * g }, { x: (x2 + sx) * g, y: y * g }, { x: (x2 + sx) * g, y: (y - h) * g }, { x: (x1 + sx) * g, y: (y - h) * g }], { fill: color, stroke: color, strokeWidth: 0.02 * g, selectable: false }));
+  };
+  switch (type) {
+    case 'w': head(0, 0, 'whole'); break;
+    case 'h': case 'hd': head(0, 0, 'open'); stem(); if (type === 'hd') dot(1.05, -0.3); break;
+    case 'q': case 'qd': head(0, 0); stem(); if (type === 'qd') dot(1.05, -0.3); break;
+    case 'e': case 'ed': head(0, 0); stem(); flag(); if (type === 'ed') dot(1.05, -0.3); break;
+    case 's': head(0, 0); stem(); flag(0, 0); flag(0, 1); break;
+    case 'ee': head(0, 0); head(2.2, 0); stem(0); stem(2.2); beam(0, 2.2); break;
+    case 'ssss': for (let i = 0; i < 4; i++) { head(i * 1.8, 0); stem(i * 1.8); } beam(0, 5.4, 0); beam(0, 5.4, 1); break;
+    case 'rw': out.push(new F.Rect({ left: -0.6 * g, top: 0, width: 1.2 * g, height: 0.5 * g, fill: color, selectable: false })); line(-0.95, 0, 0.95, 0, 0.1); break;
+    case 'rh': out.push(new F.Rect({ left: -0.6 * g, top: -0.5 * g, width: 1.2 * g, height: 0.5 * g, fill: color, selectable: false })); line(-0.95, 0, 0.95, 0, 0.1); break;
+    case 'rq': path('M -0.25 -1.55 L 0.38 -0.85 L -0.15 -0.25 L 0.38 0.38 C -0.3 0.05 -0.38 0.75 0.12 1.2', 0.24); break;
+    case 're': dot(-0.32, -0.55); path('M -0.32 -0.5 Q 0.05 -0.2 0.42 -0.72 L -0.05 1.0', 0.16); break;
+    case 'rs': dot(-0.25, -0.55); dot(-0.45, 0.35); path('M -0.25 -0.5 Q 0.12 -0.2 0.5 -0.72 L -0.2 1.9', 0.16); path('M -0.45 0.4 Q -0.05 0.7 0.3 0.18', 0.16); break;
+    case 'sharp': line(-0.22, -1.15, -0.22, 1.25, 0.1); line(0.22, -1.25, 0.22, 1.15, 0.1); line(-0.5, -0.25, 0.5, -0.5, 0.24); line(-0.5, 0.5, 0.5, 0.25, 0.24); break;
+    case 'flat': line(-0.3, -1.8, -0.3, 0.5, 0.12); path('M -0.3 0.5 C 0.75 -0.05 0.45 -0.75 -0.3 -0.1', 0.16); break;
+    case 'nat': line(-0.25, -1.15, -0.25, 0.45, 0.1); line(0.25, -0.45, 0.25, 1.15, 0.1); line(-0.25, -0.2, 0.25, -0.4, 0.22); line(-0.25, 0.4, 0.25, 0.2, 0.22); break;
+    case 'dot': dot(0, 0); break;
+    case 'tie': path('M 0 0 Q 1.2 0.95 2.4 0', 0.16); break;
+    case 'bar': line(0, -2, 0, 2, 0.14); break;
+    case 'fermata': path('M -0.9 0.3 C -0.8 -0.9 0.8 -0.9 0.9 0.3', 0.18); dot(0, 0.05); break;
+  }
+  return out;
+}
+
+// 아이콘용 SVG(팔레트 버튼)
+export function noteIconSVG(type) {
+  const F = window.fabric;
+  const g = 10, objs = buildNote(type, g, { color: '#123456', down: false });
+  const grp = new F.Group(objs);
+  const pad = 3, w = grp.width + pad * 2, h = grp.height + pad * 2;
+  const svg = grp.toSVG().replace(/rgb\(18,52,86\)|#123456/gi, 'currentColor');
+  return `<svg viewBox="${(grp.left - pad).toFixed(1)} ${(grp.top - pad).toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}" aria-hidden="true">${svg}</svg>`;
+}

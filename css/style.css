@@ -952,3 +952,37 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .ed-top .ed-title { flex: 0 1 auto; }
 .ed-top .ed-title b { min-width: 5em; }
 @media (max-width: 1400px) { .ed-top .song-info span { display: none; } .ed-top .song-info { padding: 0 9px; } }
+/* ---------- 음표 판 ---------- */
+.note-pop { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 40; width: min(620px, 96vw); background: var(--surface); border: 1px solid var(--line2); border-radius: 18px; box-shadow: 0 16px 40px rgba(30,20,80,.22); padding: 10px 12px 12px; }
+.note-pop .np-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.note-pop .np-hint { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.note-pop .np-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+.note-pop .np-label { flex: none; width: 34px; font-size: 12px; font-weight: 800; color: var(--muted); }
+.note-pop .np-btns { display: flex; flex-wrap: wrap; gap: 5px; }
+.note-pop .np-b { width: 46px; height: 46px; border: 1px solid var(--line2); background: var(--surface); border-radius: 11px; display: flex; align-items: center; justify-content: center; color: var(--text); padding: 4px; cursor: pointer; }
+.note-pop .np-b svg { max-width: 100%; max-height: 100%; }
+.note-pop .np-b:hover { border-color: var(--primary); }
+.note-pop .np-b.on { background: var(--primary); color: #fff; border-color: var(--primary); }
+.editor[data-tool="note"] .note-btn { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); }
+@media (max-width: 760px) {
+  .note-pop { left: 6px; right: 6px; bottom: 6px; transform: none; width: auto; padding: 6px 8px 8px; border-radius: 14px; }
+  .note-pop .np-head { margin-bottom: 4px; } .note-pop .np-hint { font-size: 11.5px; }
+  .note-pop .np-body { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: thin; padding-bottom: 2px; }
+  .note-pop .np-row { flex: none; padding: 0; }
+  .note-pop .np-label { display: none; }
+  .note-pop .np-btns { flex-wrap: nowrap; gap: 4px; }
+  .note-pop .np-row + .np-row { border-left: 1px solid var(--line2); padding-left: 10px; }
+  .note-pop .np-b { width: 42px; height: 42px; }
+}
+/* ---------- 화면 크기(배율) ---------- */
+#app, footer.credit, #modalRoot, #toastRoot,
+.editor .ed-top, .editor .ed-toolbar, .editor .note-pop,
+.viewer .v-top, .viewer .v-next, .viewer .v-dots { zoom: var(--uiz, 1); }
+.modal { max-height: calc((100dvh - 32px) / var(--uiz, 1)); }
+.conti-side { max-height: calc((100dvh - 100px) / var(--uiz, 1)); }
+@media (orientation: landscape) and (min-width: 640px) { .conti-side { max-height: calc((100dvh - 48px) / var(--uiz, 1)); } }
+.scale-seg { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.scale-seg button { padding: 8px 14px; border-radius: 99px; border: 1px solid var(--line2); background: var(--surface); font-weight: 700; color: var(--text); cursor: pointer; }
+.scale-seg button.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+.set-sub { font-size: 15px; margin: 16px 0 4px; }
+@media (orientation: landscape) and (min-width: 1000px) { body { padding-left: calc(216px * var(--uiz, 1)); } }
