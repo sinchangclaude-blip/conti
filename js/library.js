@@ -313,7 +313,7 @@ export function createLibrary({ onOpen }) {
     if (key !== lastKey) { shownLimit = {}; lastKey = key; }
     drawGroups = groupSongs(list, f.group);
     if (!songs.length) {
-      listEl.innerHTML = `<div class="empty"><i data-lucide="music-4"></i><h3>아직 악보가 없어요</h3><p>위의 <b>악보 올리기</b>를 눌러 첫 악보를 등록해 보세요.<br>JPG, PNG, HEIC(아이폰), WEBP 등 사진 파일을 쓸 수 있어요.</p></div>`;
+      listEl.innerHTML = `<div class="empty"><i data-lucide="music-4"></i><h3>아직 악보가 없어요</h3><p>위의 <b>악보 올리기</b>를 눌러 첫 악보를 등록해 보세요.<br>사진(JPG·PNG·HEIC), PDF, 스캔(TIFF), MusicXML, 한글·워드·파워포인트 문서 속 악보 그림까지 올릴 수 있어요.</p></div>`;
       icons(); return;
     }
     const groups = groupSongs(list, f.group);
@@ -441,7 +441,7 @@ export function createLibrary({ onOpen }) {
   dz.addEventListener('dragleave', e => { if (!dz.contains(e.relatedTarget)) $('#dropZone').classList.remove('on'); });
   dz.addEventListener('drop', async e => {
     e.preventDefault(); $('#dropZone').classList.remove('on');
-    const files = [...e.dataTransfer.files].filter(isImageFile);
+    const files = [...e.dataTransfer.files];
     if (files.length) { await importSharedFiles(files, () => render()); render(); }
   });
   return { render };
@@ -456,7 +456,7 @@ async function preparePages(files) {
     prog(`사진을 준비하는 중… (${i + 1}/${files.length})`);
     try {
       const r = await normalizeImage(files[i]);
-      pages.push({ id: uid(), w: r.w, h: r.h, mime: r.mime, _blob: r.blob, _name: files[i].name });
+      pages.push({ id: uid(), w: r.w, h: r.h, mime: r.mime, _blob: r.blob, _name: files[i].name, _i: i });
     } catch (e) { toast(`${files[i].name}: ${e.message}`, 'error'); }
   }
   prog(null);
@@ -473,21 +473,39 @@ function toastProgress(msg) {
 
 // 악보 올리기·사진첩 공유로 받은 악보 사진 → 자동 스캔해서 바로 등록(입력 창 없이)
 export async function importSharedFiles(files, onProgress = () => {}) {
-  files = files.filter(isImageFile);
-  if (!files.length) return toast('사진 파일만 올릴 수 있어요', 'error');
-  let together = false;
-  if (files.length > 1) {
-    together = await new Promise(res => modal({
-      title: `악보 사진 ${files.length}장`,
-      body: `<p class="confirm-msg">이 사진들이 <b>한 곡의 여러 페이지</b>인가요, 아니면 <b>각각 다른 곡</b>인가요?<br><span class="muted small">고르면 자동으로 읽어서 바로 등록해요.</span></p>`,
-      actions: [{ label: '각각 다른 곡', cls: 'ghost', value: false }, { label: '한 곡의 여러 페이지', cls: 'primary', value: true }],
-      onClose: v => res(v)
+  const { expandFiles } = await import('./importers.js');
+  const conv = toastProgress('파일을 읽는 중…');
+  let units, problems;
+  try { ({ units, problems } = await expandFiles(files, m => conv(m))); } finally { conv(null); }
+  problems.forEach((m, i) => setTimeout(() => toast(m, 'error'), i * 2600));
+  if (!units.length) return;
+  const total = units.reduce((n, u) => n + u.images.length, 0);
+  const multi = units.some(u => u.images.length > 1);
+  // 묶는 방법: file(파일마다 한 곡) · each(쪽마다 다른 곡) · all(전부 한 곡)
+  let mode = 'file';
+  if (total > 1) {
+    const desc = units.length === 1 ? `「${esc(units[0].name)}」 ${total}쪽` : `파일 ${units.length}개 · 악보 ${total}쪽`;
+    const acts = units.length === 1
+      ? [{ label: '쪽마다 다른 곡 (악보집)', cls: 'ghost', value: 'each' }, { label: '한 곡의 여러 페이지', cls: 'primary', value: 'file' }]
+      : multi
+        ? [{ label: '쪽마다 다른 곡', cls: 'ghost', value: 'each' }, { label: '전부 한 곡', cls: 'ghost', value: 'all' }, { label: '파일마다 한 곡', cls: 'primary', value: 'file' }]
+        : [{ label: '각각 다른 곡', cls: 'ghost', value: 'each' }, { label: '한 곡의 여러 페이지', cls: 'primary', value: 'all' }];
+    const q = units.length === 1 ? '이 악보가 <b>한 곡의 여러 페이지</b>인가요, 아니면 <b>쪽마다 다른 곡</b>이 든 악보집인가요?'
+      : multi ? '<b>파일마다 한 곡</b>(여러 쪽 PDF는 한 곡으로)으로 등록할까요?' : '이 사진들이 <b>한 곡의 여러 페이지</b>인가요, 아니면 <b>각각 다른 곡</b>인가요?';
+    mode = await new Promise(res => modal({
+      title: desc, body: `<p class="confirm-msg">${q}<br><span class="muted small">고르면 자동으로 읽어서 바로 등록해요.</span></p>`,
+      actions: acts, onClose: v => res(v)
     }));
-    if (together === undefined) return;
+    if (!mode) return;
   }
-  const pages = await preparePages(files);
-  if (!pages.length) return;
-  const groups = together ? [pages] : pages.map(p => [p]);
+  const flat = units.flatMap(u => u.images.map(f => ({ f, u })));
+  const pagesAll = await preparePages(flat.map(x => x.f));
+  if (!pagesAll.length) return;
+  const unitOf = p => flat[p._i] && flat[p._i].u;
+  let groups;
+  if (mode === 'each') groups = pagesAll.map(p => [p]);
+  else if (mode === 'all') groups = [pagesAll];
+  else { const m = new Map(); pagesAll.forEach(p => { const u = unitOf(p); if (!m.has(u)) m.set(u, []); m.get(u).push(p); }); groups = [...m.values()]; }
   const { fillOne } = await import('./afqueue.js');
   const prog = toastProgress('악보를 등록하는 중…');
   const done = [], later = [];
@@ -497,7 +515,7 @@ export async function importSharedFiles(files, onProgress = () => {}) {
     const pg = groups[i];
     for (const p of pg) { await addFile(p._blob, p.id); }
     const thumbId = await addFile(await makeThumb(pg[0]._blob));
-    pg.forEach(p => { delete p._blob; delete p._name; });
+    pg.forEach(p => { delete p._blob; delete p._name; delete p._i; });
     const song = { title: '새 악보 (제목 확인 중)', needsTitle: true, artist: '', key: '', mode: 'major', bpm: null, tempo: '', themes: [], folders: [], lyrics: '', songForm: '', youtube: '',
       pages: pg, thumbId, af: 'pending', src: 'share', createdAt: Date.now() };
     await saveSong(song);

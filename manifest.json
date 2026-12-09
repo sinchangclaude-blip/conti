@@ -38,6 +38,8 @@
           "name": "scores",
           "accept": [
             "image/*",
+            "application/pdf",
+            ".pdf",
             ".jpg",
             ".jpeg",
             ".png",
@@ -45,7 +47,22 @@
             ".heic",
             ".heif",
             ".gif",
-            ".bmp"
+            ".bmp",
+            ".tif",
+            ".tiff",
+            "image/tiff",
+            ".musicxml",
+            ".mxl",
+            "application/vnd.recordare.musicxml+xml",
+            "application/vnd.recordare.musicxml",
+            ".hwp",
+            ".hwpx",
+            ".docx",
+            ".pptx",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "application/x-hwp",
+            "application/haansofthwp"
           ]
         }
       ]
