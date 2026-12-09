@@ -1368,6 +1368,12 @@ export function openEditor(song, { annoId } = {}) {
     stage.addEventListener('pointercancel', endPenErase, true);
     stage.addEventListener('contextmenu', e => e.preventDefault());
 
+    // 폰: 악보를 만지면 메뉴를 접어 악보를 크게, 메뉴를 만지면 다시 펼침
+    const phonePortrait = () => matchMedia('(max-width: 600px) and (orientation: portrait)').matches;
+    const setWorking = on => { if (!phonePortrait()) on = false; if (el.classList.contains('working') === on) return; el.classList.toggle('working', on); };
+    stage.addEventListener('pointerdown', () => setWorking(true), true);
+    $('.ed-toolbar', el).addEventListener('pointerdown', e => { if (uiMode === 'full') setWorking(false); }, true);
+    $('.ed-top', el).addEventListener('pointerdown', () => setWorking(false), true);
     stage.addEventListener('pointerdown', e => {
       const r = upper.getBoundingClientRect();
       ptrs.set(e.pointerId, { x: e.clientX - r.left, y: e.clientY - r.top, type: e.pointerType });
