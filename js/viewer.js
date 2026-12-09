@@ -1,4 +1,4 @@
-// 프레젠테이션 모드: 예배 중 콘티를 곡 순서대로 전체화면에 한 장씩
+// 프리젠테이션 모드: 예배 중 콘티를 곡 순서대로 전체화면에 한 장씩
 // 넘기기: 화면 오른쪽/왼쪽 누르기, 밀기(스와이프), 키보드, 블루투스 페이지 터너(화살표·PageUp/Down·스페이스 등)
 import { $, $$, h, esc, icons, toast, keyName, canvasToBlob } from './util.js';
 import { getSong } from './store.js';

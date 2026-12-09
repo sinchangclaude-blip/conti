@@ -67,7 +67,7 @@ on('changed', d => {
   else if (tab === 'conti') renderConti();
 });
 
-// ---- 전체 화면(프레젠테이션)일 때도 대화상자·알림이 보이도록 그 안으로 옮김 ----
+// ---- 전체 화면(프리젠테이션)일 때도 대화상자·알림이 보이도록 그 안으로 옮김 ----
 document.addEventListener('fullscreenchange', () => {
   const host = document.fullscreenElement || document.body;
   ['modalRoot', 'toastRoot'].forEach(id => { const n = document.getElementById(id); if (n && n.parentElement !== host) host.appendChild(n); });

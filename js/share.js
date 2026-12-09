@@ -171,7 +171,7 @@ async function start() {
   }
   $('#presentTop')?.addEventListener('click', () => openPresenter(0));
 
-  // ---- 예배용 전자악보(프레젠테이션 모드) ----
+  // ---- 예배용 전자악보(프리젠테이션 모드) ----
   const NEXT_KEYS = ['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter', 'MediaTrackNext', 'n', 'N'];
   const PREV_KEYS = ['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace', 'MediaTrackPrevious', 'p', 'P'];
   async function pageUrl(a, b) {

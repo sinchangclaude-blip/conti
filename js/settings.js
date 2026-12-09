@@ -81,8 +81,8 @@ export async function renderSettings() {
     </section>
 
     <section class="card set-card">
-      <h2><i data-lucide="presentation"></i>프레젠테이션 · 페이지 터너</h2>
-      <p class="muted">블루투스 페이지 터너(발 페달·리모컨)를 기기에 연결한 뒤, 아래 칸을 한 번 누르고 페달을 밟아 보세요. "다음"이나 "이전"이 나오면 프레젠테이션에서도 그대로 넘어가요.</p>
+      <h2><i data-lucide="presentation"></i>프리젠테이션 · 페이지 터너</h2>
+      <p class="muted">블루투스 페이지 터너(발 페달·리모컨)를 기기에 연결한 뒤, 아래 칸을 한 번 누르고 페달을 밟아 보세요. "다음"이나 "이전"이 나오면 프리젠테이션에서도 그대로 넘어가요.</p>
       <div class="key-test" id="keyTest" tabindex="0"><span>여기를 누른 뒤 페이지 터너를 눌러 보세요</span></div>
       <div class="muted small" id="keyTestInfo">아직 신호 없음</div>
       <p class="muted small">· 넘기기: 오른쪽 누르기·왼쪽으로 밀기 / → ↓ PageDown 스페이스 Enter<br>· 이전: 왼쪽 누르기·오른쪽으로 밀기 / ← ↑ PageUp<br>· 숫자 1~9: 그 순서의 곡으로 바로 이동 · 가운데 누르기: 메뉴 보이기/숨기기</p>
@@ -92,7 +92,7 @@ export async function renderSettings() {
       <h2><i data-lucide="sun-moon"></i>화면</h2>
       <div class="seg" id="themeSeg"><button data-v="auto">기기 설정 따르기</button><button data-v="light">밝게</button><button data-v="dark">어둡게</button></div>
       <h3 class="set-sub">화면 크기 (글자·버튼 배율)</h3>
-      <p class="muted small">큰 모니터에서 작게 보이면 키워 보세요. <b>자동</b>은 모니터 크기와 윈도우 디스플레이 배율(출력 설정)에 맞춰 정해요. 악보 편집·프레젠테이션에서는 메뉴·버튼만 커지고 악보는 그대로 선명해요.</p>
+      <p class="muted small">큰 모니터에서 작게 보이면 키워 보세요. <b>자동</b>은 모니터 크기와 윈도우 디스플레이 배율(출력 설정)에 맞춰 정해요. 악보 편집·프리젠테이션에서는 메뉴·버튼만 커지고 악보는 그대로 선명해요.</p>
       <div class="scale-seg" id="scaleSeg">${UI_SCALES.map(v => `<button data-v="${v}">${v === 'auto' ? `자동 (지금 ${Math.round(autoUiScale() * 100)}%)` : Math.round(+v * 100) + '%'}</button>`).join('')}</div>
     </section>
 

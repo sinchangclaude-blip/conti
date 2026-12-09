@@ -310,7 +310,7 @@ export async function renderSaved() {
     <ol class="sc-songs">${(c.items || []).map(it => `<li>${esc(it.title || '')}${it.key ? ` <small>(${esc(it.key)})</small>` : ''}</li>`).join('')}</ol>
     <div class="sc-actions">
       <button class="btn primary sm" data-a="open"><i data-lucide="${mine ? 'pencil' : 'eye'}"></i>${mine ? '열기·수정' : '열기'}</button>
-      <button class="btn ghost sm" data-a="view"><i data-lucide="presentation"></i>프레젠테이션</button>
+      <button class="btn ghost sm" data-a="view"><i data-lucide="presentation"></i>프리젠테이션</button>
       <button class="btn live-btn sm" data-a="live" title="인도자가 넘기는 악보를 모두가 동시에 보기"><span class="lv-dot"></span>실시간 예배</button>
       <button class="btn ghost sm" data-a="share"><i data-lucide="share-2"></i>공유</button>
       ${vids ? `<button class="btn ghost sm" data-a="listen"><i data-lucide="headphones"></i>듣기</button>` : ''}

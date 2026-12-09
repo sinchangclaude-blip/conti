@@ -88,7 +88,7 @@ export async function exportDialog(conti) {
       <label><input type="checkbox" data-c="number"> 연주 순서 번호 붙이기</label>
       <label><input type="checkbox" data-c="header"> 곡 정보(제목·키·송폼) 함께 넣기</label>
       <label><input type="checkbox" data-c="anno"> 주석(필기·메모) 포함</label>
-      <label><input type="checkbox" data-c="layered"> 보기 설정대로 주석 겹쳐 인쇄 <small class="muted">(지금: ${viewLabel()} — 프레젠테이션의 '보기' 버튼에서 바꿔요)</small></label>
+      <label><input type="checkbox" data-c="layered"> 보기 설정대로 주석 겹쳐 인쇄 <small class="muted">(지금: ${viewLabel()} — 프리젠테이션의 '보기' 버튼에서 바꿔요)</small></label>
       <label><input type="checkbox" data-c="cover"> 첫 장에 콘티 순서표 넣기</label>
     </div>
     <div class="dpi-check"></div>

@@ -703,7 +703,7 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
   .editor .tool { height: 40px; }
 }
 
-/* ---------- v2.3: 프레젠테이션 모드 ---------- */
+/* ---------- v2.3: 프리젠테이션 모드 ---------- */
 .btn.primary-soft { background: var(--primary-soft); color: var(--primary); border-color: transparent; }
 .viewer.present { background: #0c0c10; user-select: none; -webkit-user-select: none; }
 .present .v-top { position: absolute; left: 0; right: 0; top: 0; z-index: 3; background: linear-gradient(rgba(12,12,16,.92), rgba(12,12,16,.75)); backdrop-filter: blur(8px); transition: transform .25s, opacity .25s; flex-wrap: wrap; }
@@ -821,7 +821,7 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
   .editor .stamp, .editor .chordb { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; padding: 4px 4px; min-height: 32px; }
   .editor .chord-row { grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); }
 }
-/* 프레젠테이션 송폼 띠 */
+/* 프리젠테이션 송폼 띠 */
 .present .v-page { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; max-width: 100%; min-width: 0; }
 .present .v-page.sf-bottom { flex-direction: column-reverse; }
 .present .v-page img { min-height: 0; }
@@ -831,7 +831,7 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .present .v-page.sf-bottom .v-sf { border-bottom: 0; border-top: 2px solid #e6e4f0; }
 .present.fit-width .v-page { height: auto; width: 100%; }
 
-/* 전체 화면 안으로 옮겨진 대화상자·알림이 프레젠테이션 위에 오도록 */
+/* 전체 화면 안으로 옮겨진 대화상자·알림이 프리젠테이션 위에 오도록 */
 .viewer #modalRoot .modal-back { z-index: 200; }
 .viewer #toastRoot { z-index: 300; }
 .viewer .layer-pop, .viewer .chord-panel { z-index: 210; }
@@ -1146,15 +1146,19 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .live-btn { display: inline-flex; align-items: center; gap: 8px; background: #fff0f1; color: #d61f33; border: 1.5px solid #ffc2c8; font-weight: 800; }
 .live-btn:hover { background: #d61f33; color: #fff; border-color: #d61f33; }
 [data-theme="dark"] .live-btn { background: #3a1a20; color: #ff8a95; border-color: #6b2a33; }
-.v-live { position: absolute; z-index: 20; left: 50%; bottom: 54px; transform: translateX(-50%); display: flex; align-items: center; gap: 9px; background: rgba(214,31,51,.92); color: #fff; padding: 8px 10px 8px 14px; border-radius: 99px; font-weight: 800; font-size: 13.5px; box-shadow: 0 6px 20px rgba(0,0,0,.35); white-space: nowrap; max-width: calc(100vw - 20px); }
+.v-live { position: absolute; z-index: 20; left: 50%; transform: translateX(-50%); bottom: max(10px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 7px; background: rgba(214,31,51,.42); color: #fff; padding: 5px 6px 5px 10px; border-radius: 99px; font-weight: 800; font-size: 11.5px; white-space: nowrap; max-width: min(78vw, 360px); pointer-events: none; text-shadow: 0 1px 2px rgba(0,0,0,.45); transition: background .2s, opacity .2s; opacity: .85; }
+.v-live .lv-back { pointer-events: auto; }
+.v-live:not(:has(.lv-back:not([hidden]))) { padding-right: 10px; }
 .v-live .lv-dot { background: #fff; box-shadow: none; animation: lvBlink 1.2s infinite; }
 @keyframes lvBlink { 50% { opacity: .3; } }
 .v-live .lv-text { overflow: hidden; text-overflow: ellipsis; padding-right: 4px; }
-.v-live.paused { background: rgba(60,56,90,.94); }
+.v-live.paused { background: rgba(60,56,90,.5); }
 .v-live.paused .lv-dot { animation: none; opacity: .6; }
-.v-live.err { background: rgba(150,90,0,.95); }
-.v-live .lv-back { border: 0; background: #fff; color: #d61f33; font-weight: 800; border-radius: 99px; padding: 6px 12px; cursor: pointer; font-size: 13px; }
-.presenter .v-live { bottom: 50px; }
+.v-live.err { background: rgba(150,90,0,.6); }
+.v-live .lv-back { border: 0; background: rgba(255,255,255,.9); color: #d61f33; font-weight: 800; border-radius: 99px; padding: 5px 10px; cursor: pointer; font-size: 12px; text-shadow: none; }
+.presenter .v-live { bottom: 10px; }
+.presenter.bars .v-live { bottom: 52px; }
+.v-live .lv-dot { width: 8px; height: 8px; }
 .live-dlg .ld-state { margin: 8px 0 12px; display: flex; align-items: center; gap: 6px; }
 .live-dlg .ld-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
 .live-dlg .ld-opt { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 18px 12px; border-radius: 16px; border: 2px solid var(--line2); background: var(--surface); color: var(--text); cursor: pointer; }
