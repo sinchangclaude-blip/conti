@@ -471,6 +471,52 @@ function toastProgress(msg) {
   return set;
 }
 
+// 사진첩에서 공유로 받은 악보 사진 → 자동 스캔해서 바로 등록(입력 창 없이)
+export async function importSharedFiles(files, onProgress = () => {}) {
+  files = files.filter(isImageFile);
+  if (!files.length) return toast('사진 파일만 올릴 수 있어요', 'error');
+  let together = false;
+  if (files.length > 1) {
+    together = await new Promise(res => modal({
+      title: `악보 사진 ${files.length}장을 받았어요`,
+      body: `<p class="confirm-msg">이 사진들이 <b>한 곡의 여러 페이지</b>인가요, 아니면 <b>각각 다른 곡</b>인가요?<br><span class="muted small">고르면 자동으로 읽어서 바로 등록해요.</span></p>`,
+      actions: [{ label: '각각 다른 곡', cls: 'ghost', value: false }, { label: '한 곡의 여러 페이지', cls: 'primary', value: true }],
+      onClose: v => res(v)
+    }));
+    if (together === undefined) return;
+  }
+  const pages = await preparePages(files);
+  if (!pages.length) return;
+  const groups = together ? [pages] : pages.map(p => [p]);
+  const { fillOne } = await import('./afqueue.js');
+  const prog = toastProgress('악보를 등록하는 중…');
+  const done = [], later = [];
+  for (let i = 0; i < groups.length; i++) {
+    const tag = groups.length > 1 ? ` (${i + 1}/${groups.length})` : '';
+    prog(`악보 저장 중${tag}…`);
+    const pg = groups[i];
+    for (const p of pg) { await addFile(p._blob, p.id); }
+    const thumbId = await addFile(await makeThumb(pg[0]._blob));
+    pg.forEach(p => { delete p._blob; delete p._name; });
+    const song = { title: '새 악보 (제목 확인 중)', needsTitle: true, artist: '', key: '', mode: 'major', bpm: null, tempo: '', themes: [], folders: [], lyrics: '', songForm: '', youtube: '',
+      pages: pg, thumbId, af: 'pending', src: 'share', createdAt: Date.now() };
+    await saveSong(song);
+    try {
+      const s = await fillOne(song.id, { serverOnly: false, onStep: m => prog(`자동 스캔 중${tag} · ${m}`) });
+      if (s && s.needsTitle) { s.title = '새 악보 (제목을 적어 주세요)'; await saveSong(s); }
+      done.push(s || song);
+    } catch (e) {
+      later.push(song);
+      if (/QUOTA|NO_SERVER/.test(e.message || '')) prog('AI 사용량이 부족해요 · 나머지 정보는 나중에 자동으로 채워요');
+    }
+    onProgress();
+  }
+  prog(null);
+  const names = done.map(s => `"${s.title}"${s.key ? ' ' + keyName(s.key, s.mode) : ''}`).slice(0, 3).join(', ');
+  if (done.length) toast(`${done.length}곡을 자동으로 등록했어요: ${names}${done.length > 3 ? ' …' : ''}${later.length ? ` · ${later.length}곡은 악보만 먼저 올리고 정보는 나중에 채워요` : ''}`, 'ok');
+  else if (later.length) toast(`${later.length}곡의 악보를 먼저 올렸어요. 제목·키·가사는 연결되면 자동으로 채워요`, 'ok');
+  if (done.some(s => s.title.startsWith('새 악보'))) setTimeout(() => toast('제목을 읽지 못한 곡이 있어요. 「새 악보」 카드를 눌러 제목을 적어 주세요'), 3500);
+}
 async function handleUpload(files) {
   files = files.filter(isImageFile);
   if (!files.length) return toast('사진 파일만 올릴 수 있어요', 'error');

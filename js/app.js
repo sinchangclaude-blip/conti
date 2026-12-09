@@ -106,6 +106,26 @@ window.addEventListener('beforeunload', e => {
 
 // 시작
 icons();
+// 사진첩 → 공유 → 셀라 콘티 로 받은 악보 사진
+async function takeSharedInbox() {
+  try {
+    const box = await caches.open('sela-share-inbox');
+    const keys = await box.keys();
+    const files = [];
+    for (const k of keys.sort((a, b) => a.url.localeCompare(b.url, undefined, { numeric: true }))) {
+      const r = await box.match(k); if (!r) continue;
+      const b = await r.blob();
+      files.push(new File([b], decodeURIComponent(r.headers.get('X-Name') || '악보.jpg'), { type: b.type || r.headers.get('Content-Type') || 'image/jpeg' }));
+      await box.delete(k);
+    }
+    if (!files.length) return toast('받은 사진이 없어요. 사진첩에서 다시 공유해 주세요', 'error');
+    const { importSharedFiles } = await import('./library.js');
+    await importSharedFiles(files, () => library.render());
+    library.render();
+  } catch (e) { toast('받은 사진을 열지 못했어요: ' + e.message, 'error'); }
+}
+const fromShareTarget = new URLSearchParams(location.search).has('share-target');
+if (fromShareTarget) history.replaceState(null, '', location.pathname + '#library');
 // 공유 링크의 「앱 설치·데이터 연결」: #setup=<배포 ID> 로 열면 설정에 주소를 미리 채워 둠
 const setupM = location.hash.match(/^#setup=([\w-]{20,})/);
 if (setupM) {
@@ -114,6 +134,7 @@ if (setupM) {
   if (cfg.connected && cfg.url === url) { goTab('library'); setTimeout(() => toast('이미 셀라찬양단 자료와 연결되어 있어요', 'ok'), 500); }
   else { sessionStorage.setItem('setupUrl', url); goTab('settings'); }
 } else goTab((location.hash || '#library').slice(1).replace(/[^a-z]/g, '') || 'library');
+if (fromShareTarget) setTimeout(takeSharedInbox, 600);
 paintSync();
 if (cfg.connected) sync().catch(e => toast('동기화 오류: ' + e.message, 'error')).finally(() => setTimeout(startAfq, 4000));
 else if (!localStorage.getItem('welcomed')) {

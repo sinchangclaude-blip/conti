@@ -54,14 +54,15 @@ export async function startAfq() {
   }
 }
 
-async function fillOne(id) {
+export async function fillOne(id, { serverOnly = true, onStep = () => {} } = {}) {
   const s0 = await getSong(id);
   if (!s0 || s0.af !== 'pending') return;
   const blob = s0.pages && s0.pages[0] && await getFile(s0.pages[0].id);
   if (!blob) throw new Error('악보 사진을 불러오지 못했어요');
-  const { r, via } = await analyzeScore(blob, () => {}, { serverOnly: true });
+  const { r, via } = await analyzeScore(blob, onStep, { serverOnly });
   const s = await getSong(id);          // 그사이 사람이 고쳤을 수 있으니 최신 내용에 채움
   if (!s) return;
+  onStep('유튜브 영상 찾는 중…');
   if (s.needsTitle && r.title) { s.title = r.title; s.needsTitle = false; }
   if (r.artist) s.artist = !s.artist ? r.artist : s.artist.includes(r.artist) ? s.artist : `${r.artist} · ${s.artist}`;
   if (r.key && !s.key) { s.key = r.key; s.mode = r.mode; }
@@ -76,4 +77,5 @@ async function fillOne(id) {
   }
   s.af = 'done'; s.afVia = via; delete s.afStub; delete s.afErr;
   await saveSong(s);
+  return s;
 }

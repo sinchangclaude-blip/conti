@@ -1,13 +1,31 @@
 // 오프라인용 서비스 워커: 앱 화면 파일을 기기에 저장 (구글 서버 요청은 저장하지 않음)
-const CACHE = 'sela-conti-v3.18.0';
+const CACHE = 'sela-conti-v3.19.0';
 const SHELL = ['./', 'index.html', 'css/style.css', 'manifest.json', 'icons/icon-192.png', 'icons/apple-touch-icon.png', 'fonts/jua-brand.woff2',
   'js/app.js', 'js/util.js', 'js/store.js', 'js/library.js', 'js/editor.js', 'js/conti.js', 'js/viewer.js', 'js/export.js', 'js/render.js', 'js/settings.js', 'js/media.js', 'js/compose.js', 'js/shareui.js', 'js/parts.js', 'js/chords.js', 'js/tooltip.js', 'js/autofill.js', 'js/afqueue.js', 'js/bulk.js', 'js/notes.js', 'js/sfbuilder.js', 'js/scorebuild.js', 'js/live.js', 'js/livedlg.js', 'js/share.js', 'share.html',
   'lib/lucide.min.js', 'lib/dexie.min.js', 'lib/fabric-5.3.0-erasing.min.js', 'lib/Sortable.min.js', 'lib/jspdf.umd.min.js', 'lib/jszip.min.js', 'lib/heic2any.min.js', 'apps-script/Code.gs'];
 // 설치할 때는 브라우저 임시 저장본이 아닌 서버의 최신 파일을 받음(새 버전과 옛 파일이 섞이지 않게)
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+// 사진첩 → 공유 → 「셀라 콘티」: 받은 악보 사진을 잠시 보관해 두고 앱을 열어 곡 추가로 이어 줌
+const INBOX = 'sela-share-inbox';
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
+  if (e.request.method === 'POST' && u.pathname.endsWith('/share-target')) {
+    e.respondWith((async () => {
+      try {
+        const fd = await e.request.formData();
+        const files = fd.getAll('scores').filter(f => f && typeof f !== 'string' && f.size);
+        const box = await caches.open(INBOX);
+        for (const k of await box.keys()) await box.delete(k);
+        let n = 0;
+        for (const f of files) {
+          await box.put(new Request(`./__inbox/${Date.now()}_${n++}`), new Response(f, { headers: { 'Content-Type': f.type || 'image/jpeg', 'X-Name': encodeURIComponent(f.name || `악보${n}.jpg`) } }));
+        }
+      } catch (err) {}
+      return Response.redirect(new URL('./?share-target=1', self.registration.scope).href, 303);
+    })());
+    return;
+  }
   if (e.request.method !== 'GET') return;
   if (u.hostname.endsWith('google.com') || u.hostname.endsWith('googleusercontent.com')) return;
   const sameOrigin = u.origin === location.origin;
