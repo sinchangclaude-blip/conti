@@ -433,6 +433,7 @@ export function createLibrary({ onOpen }) {
   // 업로드
   const fileInput = $('#fileInput');
   $('#btnUpload').onclick = () => fileInput.click();
+  $('#btnCompose').onclick = async () => { const { openComposer } = await import('./scorebuild.js'); const s = await openComposer(); render(); if (s) onOpen(s); };
   $('#btnBulk').onclick = async () => { const { openBulkImport } = await import('./bulk.js'); openBulkImport(() => render()); };
   fileInput.onchange = async () => { const files = [...fileInput.files]; fileInput.value = ''; if (files.length) { await handleUpload(files); render(); } };
   const dz = $('#view-library');

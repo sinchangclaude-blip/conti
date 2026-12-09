@@ -2,7 +2,7 @@
 // 좌표는 '원본 사진 픽셀' 기준으로 저장 → 어떤 화면·인쇄 크기에서도 위치가 정확히 맞음
 import { ytButton } from './media.js';
 import { sfBuilder } from './sfbuilder.js';
-import { DRUMS, DRUM_RHYTHMS, DRUM_MARKS, NOTE_TYPES, NOTE_GROUPS, buildNote, noteIconSVG, isRest, hasStem, FIGS, FIG_ORDER } from './notes.js';
+import { DRUMS, DRUM_RHYTHMS, DRUM_MARKS, NOTE_TYPES, NOTE_GROUPS, buildNote, noteIconSVG, isRest, hasStem, FIGS, FIG_ORDER, figLayout } from './notes.js';
 import { $, $$, h, esc, icons, toast, modal, confirmDialog, promptDialog, keyName, isEraseButton } from './util.js';
 import { listAnnos, saveAnnoMeta, saveAnnoContent, getAnnoContent, deleteAnno, saveSong, getSong, pageAnno } from './store.js';
 import { loadPageImage } from './render.js';
@@ -35,6 +35,15 @@ const TOOLS = [
   ['line', 'minus', '직선'], ['arrow', 'move-up-right', '화살표'], ['circle', 'circle', '동그라미'], ['rect', 'square', '네모'],
   ['eraser', 'eraser', '지우개'], ['objEraser', 'x-circle', '선 지우기'], ['hand', 'hand', '화면 이동']
 ];
+
+// 악보 바깥 배경색(악보는 그대로 흰 종이)
+const ED_BGS = [
+  { id: 'lavender', n: '라벤더', c: '#ece7fb', line: '#c9bdf0' }, { id: 'mint', n: '민트', c: '#e2f5ec', line: '#b5e2cc' },
+  { id: 'sky', n: '하늘', c: '#e1eefb', line: '#b6d2ef' }, { id: 'peach', n: '피치', c: '#fde9e0', line: '#f3c6b2' },
+  { id: 'lemon', n: '레몬', c: '#fbf4d6', line: '#ecdc9a' }, { id: 'pink', n: '핑크', c: '#fbe5ef', line: '#efbcd3' },
+  { id: 'cream', n: '크림', c: '#f6f1e7', line: '#ddd1b9' }, { id: 'gray', n: '회색(진하게)', c: '#dfe3ea', line: '#999' }
+];
+const edBg = () => ED_BGS.find(b => b.id === localStorage.getItem('edBg')) || ED_BGS[0];
 
 export function openEditor(song, { annoId } = {}) {
   return new Promise(async resolve => {
@@ -105,6 +114,7 @@ export function openEditor(song, { annoId } = {}) {
           <button class="icon-btn zoom-out" title="축소"><i data-lucide="zoom-out"></i></button>
           <button class="icon-btn zoom-fit" title="화면에 맞추기"><i data-lucide="scan"></i></button>
           <button class="icon-btn zoom-in" title="확대"><i data-lucide="zoom-in"></i></button>
+          <button class="icon-btn bg-pick" title="악보 바깥 배경색 고르기"><i data-lucide="paint-bucket"></i></button>
         </div>
       </div>
       <div class="tb-resizer" title="끌어서 도구 막대 너비 조절 (두 번 누르면 자동)"><span></span></div>
@@ -169,7 +179,7 @@ export function openEditor(song, { annoId } = {}) {
     // ---- 저장 ----
     const setState = t => $('.save-state', el).textContent = t;
     const markDirty = () => { dirty = true; setState('저장 안 됨'); };
-    const snapshot = () => canvas.getObjects().filter(o => !o._temp && !o._ref).map(o => o.toObject(['hl', 'sf', 'sfPos', 'fillMode', 'staff', 'staffLines', 'staffDrum', 'note']));
+    const snapshot = () => canvas.getObjects().filter(o => !o._temp && !o._ref).map(o => o.toObject(['hl', 'sf', 'sfPos', 'fillMode', 'staff', 'staffLines', 'staffDrum', 'note', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy']));
     async function save(silent) {
       if (viewOnlyFor(anno)) { dirty = false; return; }
       if (loadFailed) { if (!silent) toast('주석을 불러오지 못한 상태라 저장하지 않았어요. 인터넷 연결 후 다시 열어 주세요', 'error'); dirty = false; return; }
@@ -858,6 +868,74 @@ export function openEditor(song, { annoId } = {}) {
       figPop.hidden = true;
       armedNote = b.dataset.note; if (tool !== 'note') setTool('note'); notePop.hidden = false; paintNotes();
     });
+    // 음표 묶음 만들기: 다시 그릴 수 있게 만든 방법을 함께 기억 (머리 자리 = 그린 좌표 (0,0))
+    function noteGroup(objs, t, { g, down, head }, x, y) {
+      const grp = new fabric.Group(objs, { objectCaching: false, note: t });
+      const cx = grp.left + grp.width / 2, cy = grp.top + grp.height / 2;
+      grp.set({ left: grp.left + x, top: grp.top + y, nG: g, nDown: !!down, nHead: head || 'n', nColor: color, nLx: -cx, nLy: -cy });
+      grp.setCoords();
+      return grp;
+    }
+    // ---- 묶음 음표 안 음 높이를 끌어서 바꾸기 ----
+    const figH = h('<div class="fig-handles" hidden></div>');
+    stage.append(figH);
+    const figOf = o => o && o.note && FIGS[o.note] && o.nG && !o.angle && o.type === 'group' ? o : null;
+    function updFigHandles() {
+      const o = figOf(canvas.getActiveObject());
+      if (!o || tool !== 'select' || !visible) { if (!figH.hidden) { figH.hidden = true; figH.innerHTML = ''; } return; }
+      const lay = figLayout(o.note).filter(n => !n.rest), ys = o.nYs || [];
+      if (figH.children.length !== lay.length || figH.dataset.for !== String(o.__uid || (o.__uid = Math.random()))) {
+        figH.innerHTML = lay.map(n => `<span class="fh" data-i="${n.i}" title="위아래로 끌어 이 음의 높이를 바꿔요"></span>`).join('');
+        figH.dataset.for = String(o.__uid);
+      }
+      figH.hidden = false;
+      const m = o.calcTransformMatrix(), v = canvas.viewportTransform;
+      const cr = canvas.upperCanvasEl.getBoundingClientRect(), sr = stage.getBoundingClientRect();
+      lay.forEach((n, k) => {
+        const a = fabric.util.transformPoint(new fabric.Point(o.nLx + n.x * o.nG, o.nLy + ((+ys[n.i]) || 0) * o.nG), m);
+        const sp = fabric.util.transformPoint(a, v);
+        const el2 = figH.children[k];
+        el2.style.left = (sp.x + cr.x - sr.x) + 'px'; el2.style.top = (sp.y + cr.y - sr.y) + 'px';
+      });
+    }
+    function rebuildFig(o, ys) {
+      const objs = buildNote(o.note, o.nG, { color: o.nColor || color, down: o.nDown, head: o.nHead || 'n', ys });
+      const abs = fabric.util.transformPoint(new fabric.Point(o.nLx, o.nLy), o.calcTransformMatrix());
+      const ng = new fabric.Group(objs, { objectCaching: false });
+      const cx = ng.left + ng.width / 2, cy = ng.top + ng.height / 2;
+      ng.set({ originX: 'center', originY: 'center', left: abs.x + cx * (o.scaleX || 1), top: abs.y + cy * (o.scaleY || 1), scaleX: o.scaleX, scaleY: o.scaleY,
+        note: o.note, nG: o.nG, nDown: o.nDown, nHead: o.nHead, nColor: o.nColor, nYs: ys.slice(), nLx: -cx, nLy: -cy });
+      ng.__uid = o.__uid;
+      ng.setCoords(); prepObj(ng);
+      const idx = canvas.getObjects().indexOf(o);
+      restoring = true; canvas.remove(o); canvas.insertAt(ng, idx); restoring = false;
+      canvas.setActiveObject(ng); canvas.requestRenderAll();
+      return ng;
+    }
+    figH.addEventListener('pointerdown', e => {
+      const hd = e.target.closest('.fh'); if (!hd) return;
+      e.preventDefault(); e.stopPropagation();
+      let o = figOf(canvas.getActiveObject()); if (!o) return;
+      const i = +hd.dataset.i, n = FIGS[o.note][1].length;
+      const base = Array.from({ length: n }, (_, k) => (o.nYs && +o.nYs[k]) || 0);
+      const y0 = e.clientY, start = base[i];
+      const per = canvas.viewportTransform[0] * (o.scaleY || 1) * o.nG;   // 화면에서 한 줄 간격 크기
+      hd.setPointerCapture(e.pointerId); hd.classList.add('drag');
+      let last = start, changed = false;
+      const mv = ev => {
+        const v = Math.round(((ev.clientY - y0) / per + start) * 2) / 2;   // 반 칸(줄·칸) 단위
+        if (v === last) return;
+        last = v; base[i] = v; o = rebuildFig(o, base); changed = true; updFigHandles();
+      };
+      const up = () => {
+        hd.removeEventListener('pointermove', mv); hd.removeEventListener('pointerup', up); hd.removeEventListener('pointercancel', up);
+        $$('.fh', figH).forEach(x => x.classList.remove('drag'));
+        if (changed) pushHist();
+      };
+      hd.addEventListener('pointermove', mv); hd.addEventListener('pointerup', up); hd.addEventListener('pointercancel', up);
+    });
+    canvas.on('after:render', updFigHandles);
+
     // ---- 드럼 악보 ----
     let drumPart = 'hh', drumRh = 'ee';
     const drumIcon = ([, , pos, hd]) => {
@@ -885,7 +963,7 @@ export function openEditor(song, { annoId } = {}) {
       if (!drumPop.hidden) { drumPop.hidden = true; if (tool === 'drum') setTool('select'); return; }
       if (!notePop.hidden) notePop.hidden = true;
       drumPop.hidden = false; icons(); setTool('drum'); paintDrum();
-      if (!canvas.getObjects().some(o => o.staffDrum)) toast('먼저 「＋ 드럼 4마디」로 드럼 악보를 넣으세요');
+      if (!canvas.getObjects().some(o => o.staffDrum) && !((song.pages[page] || {}).staves || []).some(x => x.drum)) toast('먼저 「＋ 드럼 4마디」로 드럼 악보를 넣으세요');
     };
     $('.np-close', drumPop).onclick = () => { drumPop.hidden = true; if (tool === 'drum') setTool('select'); };
     drumPop.addEventListener('click', e => {
@@ -912,8 +990,7 @@ export function openEditor(song, { annoId } = {}) {
         for (let ly = s.top + 5 * g; ly <= y + 0.01; ly += g) objs.push(new F.Line([-g, ly - y, g, ly - y], { stroke: color, strokeWidth: lw, selectable: false }));
         if (d[0] === 'ohh') objs.push(new F.Circle({ left: 0.46 * g, top: -4.1 * g, radius: 0.38 * g, originX: 'center', originY: 'center', fill: '', stroke: color, strokeWidth: 0.13 * g, selectable: false }));
       }
-      const grp = new fabric.Group(objs, { objectCaching: false, note: t });
-      grp.set({ left: grp.left + p.x, top: grp.top + y }); grp.setCoords();
+      const grp = noteGroup(objs, t, { g, down: hasStem(t) && down, head: headS }, p.x, y);
       prepObj(grp); canvas.add(grp); canvas.requestRenderAll();
     }
 
@@ -932,7 +1009,13 @@ export function openEditor(song, { annoId } = {}) {
         if (gap <= 0) continue;
         if (p.x >= r.left - gap && p.x <= r.left + r.width + gap && p.y >= top - gap * 4 && p.y <= top + gap * 8) return { top, gap };
       }
-      return null;
+      // 새 악보 만들기로 그린 악보의 오선(그림 속 오선): 가장 가까운 줄
+      let best = null, bd = Infinity;
+      ((song.pages[page] || {}).staves || []).forEach(st => {
+        const g = st.gap, d = Math.abs(p.y - (st.top + 2 * g));
+        if (p.x >= st.x0 - g && p.x <= st.x1 + g && p.y >= st.top - g * 5 && p.y <= st.top + g * 9 && d < bd) { bd = d; best = { top: st.top, gap: g, drum: st.drum }; }
+      });
+      return best;
     }
     function placeNote(p) {
       const t = armedNote, s = staffAt(p);
@@ -952,8 +1035,7 @@ export function openEditor(song, { annoId } = {}) {
         for (let ly = s.top - g; ly >= y - 0.01; ly -= g) objs.push(new F.Line([-g, ly - y, g, ly - y], { stroke: color, strokeWidth: lw, selectable: false }));
         for (let ly = s.top + 5 * g; ly <= y + 0.01; ly += g) objs.push(new F.Line([-g, ly - y, g, ly - y], { stroke: color, strokeWidth: lw, selectable: false }));
       }
-      const grp = new fabric.Group(objs, { objectCaching: false, note: t });
-      grp.set({ left: grp.left + x, top: grp.top + y }); grp.setCoords();
+      const grp = noteGroup(objs, t, { g, down: hasStem(t) && down, head: 'n' }, x, y);
       prepObj(grp); canvas.add(grp); canvas.requestRenderAll();
     }
 
@@ -981,13 +1063,36 @@ export function openEditor(song, { annoId } = {}) {
     });
     canvas.on('object:added', e => { if (!restoring && !e.target._temp) pushHist(); });
     canvas.on('object:modified', () => pushHist());
-    // 악보(그림) 밖은 어둡게 칠해 구분
+    // 악보(그림) 밖은 밝은 파스텔 색(또는 회색)으로 칠해 구분
+    const applyStageBg = () => { const b = edBg(); stage.style.background = document.documentElement.dataset.theme === 'dark' ? '' : b.c; };
+    applyStageBg();
+    $('.bg-pick', el).onclick = ev => {
+      const old = $('.bg-pop', el); if (old) { old.remove(); return; }
+      const cur = edBg().id;
+      const pop = h(`<div class="bg-pop"><b>악보 바깥 배경</b><div class="bg-sw">${ED_BGS.map(b => `<button class="${b.id === cur ? 'on' : ''}" data-bg="${b.id}" style="--c:${b.c}" title="${b.n}"><i></i><span>${b.n}</span></button>`).join('')}</div></div>`);
+      el.append(pop);
+      const r = ev.currentTarget.getBoundingClientRect();
+      pop.style.left = Math.min(r.left, innerWidth - 250) + 'px'; pop.style.top = Math.min(r.bottom + 6, innerHeight - 190) + 'px';
+      const off = e2 => { if (!pop.contains(e2.target) && !e2.target.closest('.bg-pick')) { pop.remove(); document.removeEventListener('pointerdown', off, true); } };
+      setTimeout(() => document.addEventListener('pointerdown', off, true));
+      pop.onclick = e2 => { const b = e2.target.closest('[data-bg]'); if (!b) return; localStorage.setItem('edBg', b.dataset.bg); $$('[data-bg]', pop).forEach(x => x.classList.toggle('on', x === b)); applyStageBg(); canvas.requestRenderAll(); };
+    };
     canvas.on('after:render', () => {
       if (!imgW || !imgH) return;
       const ctx = canvas.getContext(), v = canvas.viewportTransform;
       const x = v[4], y = v[5], w = imgW * v[0], hh = imgH * v[3];
       const W = canvas.getWidth(), H = canvas.getHeight();
       const dark = document.documentElement.dataset.theme === 'dark';
+      const bg = edBg();
+      if (!dark && bg.id !== 'gray') {                    // 파스텔: 바깥을 밝은 색으로 덮고 종이 그림자
+        ctx.save();
+        ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.rect(x, y, w, hh);
+        ctx.fillStyle = bg.c; ctx.fill('evenodd');
+        ctx.shadowColor = 'rgba(60,40,120,.22)'; ctx.shadowBlur = 16; ctx.shadowOffsetY = 3;
+        ctx.lineWidth = 1; ctx.strokeStyle = bg.line; ctx.strokeRect(x - .5, y - .5, w + 1, hh + 1);
+        ctx.restore();
+        return;
+      }
       ctx.save();
       ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.rect(x, y, w, hh);
       ctx.fillStyle = dark ? 'rgba(0,0,0,.62)' : 'rgba(46,40,78,.42)';
@@ -1287,7 +1392,7 @@ export function openEditor(song, { annoId } = {}) {
         } else { fix(cloned); canvas.add(cloned); }
         canvas.setActiveObject(cloned);
         canvas.requestRenderAll();
-      }, ['hl', 'fillMode', 'note', 'staff', 'staffLines', 'staffDrum']);
+      }, ['hl', 'fillMode', 'note', 'staff', 'staffLines', 'staffDrum', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy']);
     }
     const duplicate = () => {
       const a = canvas.getActiveObject();
@@ -1362,7 +1467,7 @@ export function openEditor(song, { annoId } = {}) {
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); $('.redo', el).click(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); $('.save', el).click(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicate(); }
-      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && canvas.getActiveObject()) { canvas.getActiveObject().clone(c => { clip = c; }, ['hl', 'fillMode', 'note', 'staff', 'staffLines', 'staffDrum']); toast('복사했어요. Ctrl+V로 붙여넣기'); }
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && canvas.getActiveObject()) { canvas.getActiveObject().clone(c => { clip = c; }, ['hl', 'fillMode', 'note', 'staff', 'staffLines', 'staffDrum', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy']); toast('복사했어요. Ctrl+V로 붙여넣기'); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v' && clip) { e.preventDefault(); if (tool !== 'select') setTool('select'); cloneInto(clip, unit() * 20); clip.set({ left: clip.left + unit() * 20, top: clip.top + unit() * 20 }); }
       else if ((e.key === 'Delete' || e.key === 'Backspace') && canvas.getActiveObject()) { e.preventDefault(); $('.del-sel', el).click(); }
       else if (e.key === 'Escape') setTool('select');

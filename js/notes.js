@@ -35,7 +35,15 @@ export const DRUMS = [
 export const DRUM_RHYTHMS = ['q', 'e', 's', 'h', 'qd', 'ed', 'ee', 'ssss', 'eds', 'sed', 'ess', 'sse', 'ses', 'trip', 're_e', 'rss'];
 export const DRUM_MARKS = ['rq', 're', 'rs', 'accent'];
 
-export function buildNote(type, g, { color = '#111', down = false, head: headShape = 'n' } = {}) {
+// 묶음 리듬 안 음표 자리(머리 x 좌표, 줄 간격 단위)
+export function figLayout(type) {
+  const seq = FIGS[type] ? FIGS[type][1] : [];
+  let x = 0; const out = [];
+  seq.forEach((d, i) => { out.push({ i, d, x, rest: d[0] === 'r' }); x += d === 'ed' ? 2.3 : 1.9; });
+  return out;
+}
+
+export function buildNote(type, g, { color = '#111', down = false, head: headShape = 'n', ys = null } = {}) {
   const F = window.fabric;
   const out = [];
   const st = (w) => ({ stroke: color, strokeWidth: w * g, fill: '', strokeLineCap: 'round', strokeLineJoin: 'round', selectable: false });
@@ -67,7 +75,8 @@ export function buildNote(type, g, { color = '#111', down = false, head: headSha
     const [, seq, tup] = FIGS[type];
     const xs = []; let x = 0;
     seq.forEach(d => { xs.push(x); x += d === 'ed' ? 2.3 : 1.9; });
-    const notes = seq.map((d, i) => ({ d, x: xs[i] })).filter(n => n.d[0] !== 'r');
+    const notes = seq.map((d, i) => ({ d, x: xs[i], y: (ys && +ys[i]) || 0 })).filter(n => n.d[0] !== 'r');
+    const hy = notes.map(n => n.y), by = down ? Math.max(0, ...hy) + 3.4 : Math.min(0, ...hy) - 3.4;   // 빔 높이(가장 바깥 음표 기준)
     seq.forEach((d, i) => {
       if (d[0] === 'r') {                               // 쉼표는 자기 자리에
         const objs = buildNote(d, g, { color });
@@ -75,9 +84,21 @@ export function buildNote(type, g, { color = '#111', down = false, head: headSha
         out.push(...objs);
       }
     });
-    notes.forEach(n => { head(n.x, 0); stem(n.x); if (n.d === 'ed') dot(n.x + 1.05, -0.3); });
-    if (notes.length === 1) { const n = notes[0]; flag(n.x, 0); if (n.d === 's') flag(n.x, 1); }
+    const fbeam = (x1, x2, k = 0) => {
+      const y = by - k * 0.7 * sy, h = 0.42 * sy;
+      out.push(new F.Polygon([{ x: (x1 + sx) * g, y: y * g }, { x: (x2 + sx) * g, y: y * g }, { x: (x2 + sx) * g, y: (y - h) * g }, { x: (x1 + sx) * g, y: (y - h) * g }], { fill: color, stroke: color, strokeWidth: 0.02 * g, selectable: false }));
+    };
+    notes.forEach(n => {
+      head(n.x, n.y);
+      line(n.x + sx, n.y + 0.1 * sy, n.x + sx, notes.length > 1 ? by : n.y + 3.4 * sy, 0.12);
+      if (n.d === 'ed') dot(n.x + 1.05, n.y - 0.3);
+    });
+    if (notes.length === 1) {
+      const n = notes[0], fl = k => { const tx = n.x + sx, ty = n.y + (3.4 - k * 0.75) * sy; path(`M ${tx} ${ty} C ${tx + 0.1} ${ty - 1.0 * sy} ${tx + 1.15} ${ty - 1.25 * sy} ${tx + 0.75} ${ty - 2.45 * sy}`, 0.2); };
+      fl(0); if (n.d === 's') fl(1);
+    }
     else if (notes.length > 1) {
+      const beam = fbeam;
       beam(notes[0].x, notes[notes.length - 1].x, 0);
       notes.forEach((n, k) => {
         if (n.d !== 's') return;
@@ -90,7 +111,7 @@ export function buildNote(type, g, { color = '#111', down = false, head: headSha
     }
     if (tup) {
       const mid = (notes[0].x + notes[notes.length - 1].x) / 2 + sx;
-      out.push(new F.Text(String(tup), { left: mid * g, top: (down ? 4.5 : -4.5) * g, originX: 'center', originY: 'center', fontSize: 1.25 * g, fontStyle: 'italic', fontWeight: '700', fontFamily: 'Georgia, serif', fill: color, selectable: false }));
+      out.push(new F.Text(String(tup), { left: mid * g, top: (by + (down ? 1.1 : -1.1)) * g, originX: 'center', originY: 'center', fontSize: 1.25 * g, fontStyle: 'italic', fontWeight: '700', fontFamily: 'Georgia, serif', fill: color, selectable: false }));
     }
     return out;
   }

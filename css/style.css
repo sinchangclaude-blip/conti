@@ -1064,3 +1064,28 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 }
 .editor:has(.drum-pop:not([hidden])) .nudge-pad { bottom: 210px; }
 .drum-pop .dp-part.on small { color: #fff; }
+/* 묶음 음표 음 높이 손잡이 */
+.fig-handles { position: absolute; inset: 0; pointer-events: none; z-index: 6; }
+.fig-handles .fh { position: absolute; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; border: 2px solid var(--primary); background: rgba(255,255,255,.55); box-shadow: 0 1px 4px rgba(40,20,120,.35); pointer-events: auto; cursor: ns-resize; touch-action: none; }
+.fig-handles .fh::after { content: ''; position: absolute; inset: 5px; border-radius: 50%; background: var(--primary); opacity: .5; }
+.fig-handles .fh.drag, .fig-handles .fh:hover { background: var(--primary); }
+@media (pointer: coarse) { .fig-handles .fh { width: 26px; height: 26px; margin: -13px 0 0 -13px; } }
+/* 악보 바깥 배경색 고르기 */
+.bg-pop { position: fixed; z-index: 140; width: 240px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 14px 40px rgba(20,10,60,.22); padding: 10px; }
+.bg-pop b { font-size: 13px; }
+.bg-pop .bg-sw { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+.bg-pop .bg-sw button { display: flex; flex-direction: column; align-items: center; gap: 3px; border: 0; background: none; cursor: pointer; padding: 2px; color: var(--text); }
+.bg-pop .bg-sw i { width: 36px; height: 36px; border-radius: 10px; background: var(--c); border: 1px solid rgba(0,0,0,.12); box-shadow: inset 0 0 0 3px #fff; }
+.bg-pop .bg-sw button.on i { outline: 2.5px solid var(--primary); outline-offset: 1px; }
+.bg-pop .bg-sw span { font-size: 10.5px; font-weight: 700; white-space: nowrap; }
+/* ---------- 새 악보 만들기 ---------- */
+.compose .cp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 12px; }
+.compose .cp-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 700; }
+.compose .cp-grid .cp-wide { grid-column: span 2; }
+.compose .cp-sec { margin: 14px 0 6px; font-size: 13px; font-weight: 800; }
+.compose .cp-seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+.compose .cp-seg button { border: 1.5px solid var(--line2); background: var(--surface); border-radius: 10px; padding: 9px 6px; font-weight: 700; font-size: 12.5px; color: var(--text); cursor: pointer; line-height: 1.3; }
+.compose .cp-seg button.on { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, var(--surface)); color: var(--primary); }
+.compose .cp-lyrics { width: 100%; resize: vertical; font-size: 14px; line-height: 1.6; }
+.compose .cp-info { margin-top: 8px; }
+@media (max-width: 760px) { .compose .cp-grid { grid-template-columns: 1fr 1fr; } .compose .cp-seg { grid-template-columns: 1fr 1fr; } }
