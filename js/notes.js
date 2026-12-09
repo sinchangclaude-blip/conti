@@ -4,12 +4,14 @@ export const NOTE_TYPES = [
   ['w', '온음표'], ['h', '2분음표'], ['q', '4분음표'], ['e', '8분음표'], ['s', '16분음표'],
   ['hd', '점2분음표'], ['qd', '점4분음표'], ['ed', '점8분음표'], ['ee', '8분음표 2개(묶음)'], ['ssss', '16분음표 4개(묶음)'],
   ['rw', '온쉼표'], ['rh', '2분쉼표'], ['rq', '4분쉼표'], ['re', '8분쉼표'], ['rs', '16분쉼표'],
-  ['sharp', '올림표 ♯'], ['flat', '내림표 ♭'], ['nat', '제자리표 ♮'], ['dot', '점'], ['tie', '붙임줄'], ['bar', '마디선'], ['fermata', '늘임표']
+  ['sharp', '올림표 ♯'], ['flat', '내림표 ♭'], ['nat', '제자리표 ♮'], ['dot', '점'], ['tie', '붙임줄'], ['bar', '마디선(마디 나누기)'], ['fermata', '늘임표'],
+  ['gclef', '높은음자리표'], ['fclef', '낮은음자리표'], ['pclef', '드럼(타악기) 음자리표'], ['dbar', '겹세로줄'], ['fbar', '끝세로줄'], ['rpts', '도돌이표 시작'], ['rpte', '도돌이표 끝']
 ];
 export const NOTE_GROUPS = [
   ['음표', ['w', 'h', 'q', 'e', 's', 'hd', 'qd', 'ed', 'ee', 'ssss']],
   ['쉼표', ['rw', 'rh', 'rq', 're', 'rs']],
-  ['기호', ['sharp', 'flat', 'nat', 'dot', 'tie', 'bar', 'fermata']]
+  ['음자리·마디', ['gclef', 'fclef', 'pclef', 'bar', 'dbar', 'fbar', 'rpts', 'rpte']],
+  ['기호', ['sharp', 'flat', 'nat', 'dot', 'tie', 'fermata']]
 ];
 // 한 박 안의 묶음 리듬(8분·16분 조합). 'ed' = 점8분, 're'·'rs' = 쉼표
 export const FIGS = {
@@ -133,6 +135,23 @@ export function buildNote(type, g, { color = '#111', down = false, head: headSha
     case 'tie': path('M 0 0 Q 1.2 0.95 2.4 0', 0.16); break;
     case 'bar': line(0, -2, 0, 2, 0.14); break;
     case 'accent': path('M -0.75 -0.4 L 0.75 0 L -0.75 0.4', 0.17); break;
+    case 'gclef':                                     // 오선 가운데 줄 = 0
+      path('M 1.42 1.32 C 1.0 1.42 0.82 0.85 1.2 0.6 C 1.85 0.25 2.42 1.05 2.0 1.72 C 1.55 2.42 0.3 2.25 0.22 1.2 C 0.15 0.1 1.35 -0.45 1.72 -1.45 C 2.0 -2.25 1.88 -3.45 1.45 -3.5 C 1.02 -3.55 0.86 -2.4 1.06 -1.4 L 1.7 3.05 C 1.8 3.75 1.05 3.95 0.75 3.5', 0.24);
+      out.push(new F.Circle({ left: 0.9 * g, top: 3.35 * g, radius: 0.3 * g, originX: 'center', originY: 'center', fill: color, selectable: false })); break;
+    case 'fclef':
+      path('M 0.3 -0.85 C 0.25 -1.7 1.1 -2.1 1.75 -1.65 C 2.45 -1.15 2.1 0.5 0.25 1.55', 0.26);
+      [[0.45, -0.9, 0.34], [2.55, -1.5, 0.17], [2.55, -0.5, 0.17]].forEach(([cx, cy, r]) => out.push(new F.Circle({ left: cx * g, top: cy * g, radius: r * g, originX: 'center', originY: 'center', fill: color, selectable: false })));
+      break;
+    case 'pclef': case 'fbar': case 'rpts': case 'rpte': {
+      const R = (x, w, y1 = -2, y2 = 2) => out.push(new F.Rect({ left: x * g, top: y1 * g, width: w * g, height: (y2 - y1) * g, fill: color, selectable: false }));
+      const D = (x, y) => out.push(new F.Circle({ left: x * g, top: y * g, radius: 0.22 * g, originX: 'center', originY: 'center', fill: color, selectable: false }));
+      if (type === 'pclef') { R(-0.5, 0.32, -1, 1); R(0.15, 0.32, -1, 1); }
+      if (type === 'fbar') { line(-0.55, -2, -0.55, 2, 0.12); R(-0.1, 0.48); }
+      if (type === 'rpts') { R(-0.6, 0.48); line(0.25, -2, 0.25, 2, 0.12); D(0.8, -0.5); D(0.8, 0.5); }
+      if (type === 'rpte') { R(0.12, 0.48); line(-0.25, -2, -0.25, 2, 0.12); D(-0.8, -0.5); D(-0.8, 0.5); }
+      break;
+    }
+    case 'dbar': line(-0.3, -2, -0.3, 2, 0.12); line(0.3, -2, 0.3, 2, 0.12); break;
     case 'fermata': path('M -0.9 0.3 C -0.8 -0.9 0.8 -0.9 0.9 0.3', 0.18); dot(0, 0.05); break;
   }
   return out;

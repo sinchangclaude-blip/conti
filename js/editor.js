@@ -37,6 +37,7 @@ const TOOLS = [
 ];
 
 // 악보 바깥 배경색(악보는 그대로 흰 종이)
+const STAFF_MARKS = new Set(['bar', 'dbar', 'fbar', 'rpts', 'rpte', 'gclef', 'fclef', 'pclef']);
 const ED_BGS = [
   { id: 'lavender', n: '라벤더', c: '#ece7fb', line: '#c9bdf0' }, { id: 'mint', n: '민트', c: '#e2f5ec', line: '#b5e2cc' },
   { id: 'sky', n: '하늘', c: '#e1eefb', line: '#b6d2ef' }, { id: 'peach', n: '피치', c: '#fde9e0', line: '#f3c6b2' },
@@ -179,7 +180,7 @@ export function openEditor(song, { annoId } = {}) {
     // ---- 저장 ----
     const setState = t => $('.save-state', el).textContent = t;
     const markDirty = () => { dirty = true; setState('저장 안 됨'); };
-    const snapshot = () => canvas.getObjects().filter(o => !o._temp && !o._ref).map(o => o.toObject(['hl', 'sf', 'sfPos', 'fillMode', 'staff', 'staffLines', 'staffDrum', 'note', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy']));
+    const snapshot = () => canvas.getObjects().filter(o => !o._temp && !o._ref).map(o => o.toObject(['hl', 'sf', 'sfPos', 'fillMode', 'staff', 'staffLines', 'staffDrum', 'sGap', 'sW', 'sSw', 'sColor', 'note', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy']));
     async function save(silent) {
       if (viewOnlyFor(anno)) { dirty = false; return; }
       if (loadFailed) { if (!silent) toast('주석을 불러오지 못한 상태라 저장하지 않았어요. 인터넷 연결 후 다시 열어 주세요', 'error'); dirty = false; return; }
@@ -801,11 +802,8 @@ export function openEditor(song, { annoId } = {}) {
     $(`[data-w="${wLevel}"]`, el).classList.add('on');
 
     // ---- 5선지 넣기(1마디 / 4마디) ----
-    function insertStaff(bars, lines = 5, drum = false) {
-      if (!visible) { toast('주석이 숨겨져 있어요. 눈 버튼을 눌러 다시 보이게 하세요'); return; }
-      const gap = unit() * 15;                         // 줄 간격(악보 오선 크기와 비슷하게)
-      const W = bars === 1 ? unit() * 260 : unit() * 820;
-      const sw = Math.max(1, unit() * 1.1 * wLevel);
+    // 오선지 도형 만들기(위치 없이). 마디 늘이기·줄이기에서도 다시 씀
+    function makeStaffParts(bars, lines, drum, { gap, W, sw, color }) {
       const st = { stroke: color, strokeWidth: sw, strokeLineCap: 'butt', selectable: false };
       const parts = [];
       if (lines === 1) {                                  // 드럼·리듬 1줄 악보
@@ -821,15 +819,56 @@ export function openEditor(song, { annoId } = {}) {
           parts.push(new fabric.Rect({ ...cl, left: gap * 0.5 }), new fabric.Rect({ ...cl, left: gap * 1.05 }));
         }
       }
+      return parts;
+    }
+    function insertStaff(bars, lines = 5, drum = false) {
+      if (!visible) { toast('주석이 숨겨져 있어요. 눈 버튼을 눌러 다시 보이게 하세요'); return; }
+      const gap = unit() * 15;                         // 줄 간격(악보 오선 크기와 비슷하게)
+      const W = bars === 1 ? unit() * 260 : unit() * 820;
+      const sw = Math.max(1, unit() * 1.1 * wLevel);
+      const parts = makeStaffParts(bars, lines, drum, { gap, W, sw, color });
       const inv = fabric.util.invertTransform(canvas.viewportTransform);
       const c = fabric.util.transformPoint(new fabric.Point(canvas.getWidth() / 2, canvas.getHeight() * (drum ? 0.3 : 0.5)), inv);
-      const g = new fabric.Group(parts, { left: c.x, top: c.y, originX: 'center', originY: 'center', staff: bars, staffLines: lines, staffDrum: drum || undefined, objectCaching: false });
+      const g = new fabric.Group(parts, { left: c.x, top: c.y, originX: 'center', originY: 'center', staff: bars, staffLines: lines, staffDrum: drum || undefined, sGap: gap, sW: W, sSw: sw, sColor: color, objectCaching: false });
       prepObj(g); canvas.add(g); el._lastStaff = () => { const r = g.getBoundingRect(); const cr = canvas.upperCanvasEl.getBoundingClientRect(); return { x: cr.x + r.left, y: cr.y + r.top, w: r.width, h: r.height }; };
       setTool('select'); canvas.setActiveObject(g); canvas.requestRenderAll();
       toast(drum ? `드럼 악보 ${bars}마디를 넣었어요. 파트와 리듬을 고른 뒤 악보를 누르세요` : `5선지 ${bars}마디를 넣었어요. 끌어서 옮기고 모서리로 크기를 바꾼 뒤, 펜으로 음표를 그려 보세요`);
       return g;
     }
     $$('.staff-btn[data-staff]', el).forEach(b => b.onclick = () => insertStaff(+b.dataset.staff, +(b.dataset.lines || 5)));
+    // ---- 오선지 마디 늘이기·줄이기 (선택한 오선지 위에 작은 막대) ----
+    const barBar = h(`<div class="bar-bar" hidden><button class="bb-minus" title="마지막 마디 빼기">마디 −</button><b class="bb-n"></b><button class="bb-plus" title="오른쪽에 마디 하나 더하기">마디 +</button></div>`);
+    stage.append(barBar);
+    const staffSel = () => { const o = canvas.getActiveObject(); return o && o.staff && o.type === 'group' && !o.angle && tool === 'select' && visible ? o : null; };
+    function staffInfo(o) {                             // 예전에 넣은 오선지는 모양에서 크기 알아내기
+      const ln = o._objects[0], sw = o.sSw || ln.strokeWidth || 1;
+      const lines = o.staffLines || 5, W = o.sW || (ln.x2 - ln.x1) || (o.width - sw);
+      const gap = o.sGap || (lines === 1 ? (o.height - sw) / 2 : (o.height - sw) / 4);
+      return { gap, W, sw, color: o.sColor || ln.stroke || color, lines };
+    }
+    function resizeStaff(o, delta) {
+      const n = (o.staff || 1) + delta; if (n < 1 || n > 16) return o;
+      const inf = staffInfo(o), barW = inf.W / o.staff, W = barW * n;
+      const r = o.getBoundingRect(true, true);
+      const g = new fabric.Group(makeStaffParts(n, inf.lines, !!o.staffDrum, { ...inf, W }), { objectCaching: false });
+      g.set({ originX: 'left', originY: 'top', left: r.left, top: r.top, scaleX: o.scaleX, scaleY: o.scaleY,
+        staff: n, staffLines: inf.lines, staffDrum: o.staffDrum, sGap: inf.gap, sW: W, sSw: inf.sw, sColor: inf.color });
+      g.setCoords(); prepObj(g);
+      const idx = canvas.getObjects().indexOf(o);
+      restoring = true; canvas.remove(o); canvas.insertAt(g, idx); restoring = false;
+      canvas.setActiveObject(g); canvas.requestRenderAll(); pushHist();
+      return g;
+    }
+    $('.bb-plus', barBar).onclick = () => { const o = staffSel(); if (o) resizeStaff(o, 1); };
+    $('.bb-minus', barBar).onclick = () => { const o = staffSel(); if (o) resizeStaff(o, -1); };
+    canvas.on('after:render', () => {
+      const o = staffSel();
+      if (!o) { barBar.hidden = true; return; }
+      const r = o.getBoundingRect(), cr = canvas.upperCanvasEl.getBoundingClientRect(), sr = stage.getBoundingClientRect();
+      barBar.hidden = false; $('.bb-n', barBar).textContent = `${o.staff}마디`;
+      barBar.style.left = Math.max(4, r.left + cr.x - sr.x) + 'px';
+      barBar.style.top = Math.max(4, r.top + cr.y - sr.y - 44) + 'px';
+    });
 
     // ---- 음표 넣기 ----
     let armedNote = '';
@@ -1025,7 +1064,7 @@ export function openEditor(song, { annoId } = {}) {
       else if (s) {
         const mid = s.top + 2 * g;
         if (isRest(t)) y = t === 'rw' ? s.top + g : mid;
-        else if (t === 'bar') y = mid;
+        else if (STAFF_MARKS.has(t)) y = mid;
         else y = s.top + Math.round((p.y - s.top) / (g / 2)) * (g / 2);
         down = y <= mid + 0.01;
       }
