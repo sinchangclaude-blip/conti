@@ -11,8 +11,19 @@ export const NOTE_GROUPS = [
   ['쉼표', ['rw', 'rh', 'rq', 're', 'rs']],
   ['기호', ['sharp', 'flat', 'nat', 'dot', 'tie', 'bar', 'fermata']]
 ];
-export const isRest = t => t[0] === 'r';
-export const hasStem = t => ['h', 'q', 'e', 's', 'hd', 'qd', 'ed', 'ee', 'ssss'].includes(t);
+// 한 박 안의 묶음 리듬(8분·16분 조합). 'ed' = 점8분, 're'·'rs' = 쉼표
+export const FIGS = {
+  ee: ['8분음표 2개', ['e', 'e']], eds: ['점8분 + 16분', ['ed', 's']], sed: ['16분 + 점8분', ['s', 'ed']],
+  ess: ['8분 + 16분 2개', ['e', 's', 's']], sse: ['16분 2개 + 8분', ['s', 's', 'e']], ses: ['16분 + 8분 + 16분 (당김)', ['s', 'e', 's']],
+  ssss: ['16분음표 4개', ['s', 's', 's', 's']], eeee: ['8분음표 4개 (2박)', ['e', 'e', 'e', 'e']],
+  trip: ['8분 셋잇단음표', ['e', 'e', 'e'], 3], strip: ['16분 셋잇단음표', ['s', 's', 's'], 3],
+  rsss: ['16분쉼표 + 16분 3개', ['rs', 's', 's', 's']], rss: ['8분쉼표 + 16분 2개', ['re', 's', 's']],
+  re_e: ['8분쉼표 + 8분', ['re', 'e']], e_re: ['8분 + 8분쉼표', ['e', 're']]
+};
+export const FIG_ORDER = ['ee', 'eds', 'sed', 'ess', 'sse', 'ses', 'ssss', 'eeee', 'trip', 'strip', 're_e', 'e_re', 'rss', 'rsss'];
+export const isFig = t => !!FIGS[t];
+export const isRest = t => t[0] === 'r' && !FIGS[t];
+export const hasStem = t => ['h', 'q', 'e', 's', 'hd', 'qd', 'ed'].includes(t) || !!FIGS[t];
 
 export function buildNote(type, g, { color = '#111', down = false } = {}) {
   const F = window.fabric;
@@ -36,14 +47,43 @@ export function buildNote(type, g, { color = '#111', down = false } = {}) {
     const y = (3.4 - k * 0.7) * sy, h = 0.42 * sy;
     out.push(new F.Polygon([{ x: (x1 + sx) * g, y: y * g }, { x: (x2 + sx) * g, y: y * g }, { x: (x2 + sx) * g, y: (y - h) * g }, { x: (x1 + sx) * g, y: (y - h) * g }], { fill: color, stroke: color, strokeWidth: 0.02 * g, selectable: false }));
   };
+  if (FIGS[type]) {                                   // 묶음 리듬 그리기
+    const [, seq, tup] = FIGS[type];
+    const xs = []; let x = 0;
+    seq.forEach(d => { xs.push(x); x += d === 'ed' ? 2.3 : 1.9; });
+    const notes = seq.map((d, i) => ({ d, x: xs[i] })).filter(n => n.d[0] !== 'r');
+    seq.forEach((d, i) => {
+      if (d[0] === 'r') {                               // 쉼표는 자기 자리에
+        const objs = buildNote(d, g, { color });
+        objs.forEach(o => o.set({ left: o.left + xs[i] * g }));
+        out.push(...objs);
+      }
+    });
+    notes.forEach(n => { head(n.x, 0); stem(n.x); if (n.d === 'ed') dot(n.x + 1.05, -0.3); });
+    if (notes.length === 1) { const n = notes[0]; flag(n.x, 0); if (n.d === 's') flag(n.x, 1); }
+    else if (notes.length > 1) {
+      beam(notes[0].x, notes[notes.length - 1].x, 0);
+      notes.forEach((n, k) => {
+        if (n.d !== 's') return;
+        const nx = notes[k + 1], pv = notes[k - 1];
+        if (nx && nx.d === 's') beam(n.x, nx.x, 1);
+        else if (!(pv && pv.d === 's')) {               // 혼자인 16분: 짧은 꺾인 빔
+          if (!nx) beam(n.x - 0.9, n.x, 1); else beam(n.x, n.x + 0.9, 1);
+        }
+      });
+    }
+    if (tup) {
+      const mid = (notes[0].x + notes[notes.length - 1].x) / 2 + sx;
+      out.push(new F.Text(String(tup), { left: mid * g, top: (down ? 4.5 : -4.5) * g, originX: 'center', originY: 'center', fontSize: 1.25 * g, fontStyle: 'italic', fontWeight: '700', fontFamily: 'Georgia, serif', fill: color, selectable: false }));
+    }
+    return out;
+  }
   switch (type) {
     case 'w': head(0, 0, 'whole'); break;
     case 'h': case 'hd': head(0, 0, 'open'); stem(); if (type === 'hd') dot(1.05, -0.3); break;
     case 'q': case 'qd': head(0, 0); stem(); if (type === 'qd') dot(1.05, -0.3); break;
     case 'e': case 'ed': head(0, 0); stem(); flag(); if (type === 'ed') dot(1.05, -0.3); break;
     case 's': head(0, 0); stem(); flag(0, 0); flag(0, 1); break;
-    case 'ee': head(0, 0); head(2.2, 0); stem(0); stem(2.2); beam(0, 2.2); break;
-    case 'ssss': for (let i = 0; i < 4; i++) { head(i * 1.8, 0); stem(i * 1.8); } beam(0, 5.4, 0); beam(0, 5.4, 1); break;
     case 'rw': out.push(new F.Rect({ left: -0.6 * g, top: 0, width: 1.2 * g, height: 0.5 * g, fill: color, selectable: false })); line(-0.95, 0, 0.95, 0, 0.1); break;
     case 'rh': out.push(new F.Rect({ left: -0.6 * g, top: -0.5 * g, width: 1.2 * g, height: 0.5 * g, fill: color, selectable: false })); line(-0.95, 0, 0.95, 0, 0.1); break;
     case 'rq': path('M -0.25 -1.55 L 0.38 -0.85 L -0.15 -0.25 L 0.38 0.38 C -0.3 0.05 -0.38 0.75 0.12 1.2', 0.24); break;

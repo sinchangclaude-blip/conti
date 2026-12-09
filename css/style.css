@@ -1017,3 +1017,26 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .sfb-tok .x { display: none; margin-left: 4px; }
 .sfb-tok.on { padding-right: 6px; }
 .sfb-tok.on .x { display: inline-flex; align-items: center; justify-content: center; opacity: .9; background: rgba(255,255,255,.22); }
+/* ---------- 리듬 조합 고르기 ---------- */
+.note-pop .np-b.has-figs { position: relative; }
+.note-pop .np-b.has-figs::after { content: ''; position: absolute; right: 3px; bottom: 3px; border: 4px solid transparent; border-right-color: currentColor; border-bottom-color: currentColor; opacity: .55; }
+.fig-pop { position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); background: var(--surface); border: 1px solid var(--line2); border-radius: 16px; box-shadow: 0 16px 40px rgba(30,20,80,.25); padding: 10px 12px 12px; max-height: 60vh; overflow: auto; }
+.fig-pop .fig-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+.fig-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 6px; }
+.fig-b { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 6px; border: 1px solid var(--line2); background: var(--surface); border-radius: 12px; color: var(--text); cursor: pointer; }
+.fig-b svg { height: 40px; max-width: 100%; }
+.fig-b span { font-size: 11.5px; font-weight: 700; line-height: 1.25; text-align: center; color: var(--muted); }
+.fig-b:hover { border-color: var(--primary); }
+.fig-b.on { background: var(--primary-soft); border-color: var(--primary); }
+.fig-b.on span { color: var(--primary); }
+@media (max-width: 760px) { .fig-grid { grid-template-columns: repeat(3, 1fr); } .fig-b svg { height: 34px; } }
+/* ---------- 악상기호: 섹션·악기 In/Out·톤 ---------- */
+.stamp-panel { width: min(390px, calc(100vw - 16px)); }
+.stamp.box { border: 2px solid currentColor; border-radius: 4px; }
+.stamp.cue { border-radius: 99px; }
+.stamp.tone { font-style: italic; font-weight: 700; }
+.cue-grid { display: grid; grid-template-columns: 74px repeat(3, 1fr); gap: 4px; align-items: center; }
+.cue-grid .cue-h { font-size: 11px; font-weight: 800; color: var(--muted); text-align: center; }
+.cue-grid .cue-name { font-size: 13px; font-weight: 800; line-height: 1.1; }
+.cue-grid .cue-name small { display: block; font-size: 10.5px; color: var(--muted); font-weight: 700; }
+.cue-grid .stamp { min-width: 0; width: 100%; padding: 5px 4px; }
