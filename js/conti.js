@@ -35,6 +35,7 @@ export function initConti(d) {
   };
   $('#btnContiSave').onclick = () => save();
   $('#btnContiView').onclick = () => { if (!cur.items.length) return toast('곡을 먼저 추가해 주세요'); readMeta(); deps.view(cur); };
+  $('#btnContiLive').onclick = () => { if (!cur.items.length) return toast('곡을 먼저 추가해 주세요'); if (!cur.id) return toast('콘티를 먼저 저장해 주세요'); if (dirty) return toast('바뀐 내용을 먼저 저장해 주세요'); readMeta(); deps.live(cur); };
   $('#btnContiExport').onclick = () => { if (!cur.items.length) return toast('곡을 먼저 추가해 주세요'); readMeta(); deps.exportConti(cur); };
   $('#btnUnlock').onclick = unlock;
   $('#btnContiShare').onclick = () => { if (!cur.id) return toast('콘티를 먼저 저장해 주세요'); if (dirty) return toast('바뀐 내용을 먼저 저장해 주세요'); shareDialog(cur); };
@@ -310,6 +311,7 @@ export async function renderSaved() {
     <div class="sc-actions">
       <button class="btn primary sm" data-a="open"><i data-lucide="${mine ? 'pencil' : 'eye'}"></i>${mine ? '열기·수정' : '열기'}</button>
       <button class="btn ghost sm" data-a="view"><i data-lucide="presentation"></i>프레젠테이션</button>
+      <button class="btn live-btn sm" data-a="live" title="인도자가 넘기는 악보를 모두가 동시에 보기"><span class="lv-dot"></span>실시간 예배</button>
       <button class="btn ghost sm" data-a="share"><i data-lucide="share-2"></i>공유</button>
       ${vids ? `<button class="btn ghost sm" data-a="listen"><i data-lucide="headphones"></i>듣기</button>` : ''}
       <button class="btn ghost sm" data-a="export"><i data-lucide="printer"></i>인쇄</button>
@@ -326,6 +328,7 @@ async function onSavedClick(e) {
   const a = b.dataset.a;
   if (a === 'open' || a === 'copy') { if (await loadConti(c, { copy: a === 'copy' })) { deps.goTab('conti'); if (a === 'copy') toast('복제했어요. 날짜와 곡을 바꾸고 저장하세요'); } }
   else if (a === 'view') deps.view(c);
+  else if (a === 'live') deps.live(c);
   else if (a === 'listen') openListen(c, songsById);
   else if (a === 'share') shareDialog(c);
   else if (a === 'export') deps.exportConti(c);

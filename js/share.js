@@ -3,6 +3,7 @@ import { $, $$, h, esc, icons, toast, keyName, tempoLabel, fmtDate, base64ToBlob
 import { renderComposite } from './compose.js';
 import { createRefPanel, itemVideo } from './media.js';
 import './tooltip.js';
+import { startFollower, liveActive } from './live.js';
 
 const params = new URLSearchParams(location.hash.slice(1) || location.search.slice(1));
 const DEP = params.get('s'), CID = params.get('c'), TOK = params.get('t'), KIND = params.get('k') || '', AID = params.get('a') || '';
@@ -61,7 +62,10 @@ async function start() {
       ${isSong && s0 ? `<div class="badges" style="margin-top:6px"><span class="badge key">${esc(keyName(s0.key, s0.mode))}</span>${s0.bpm ? `<span class="badge">${esc(s0.bpm)} BPM</span>` : ''}${s0.songForm ? `<span class="so-flow">${esc(s0.songForm)}</span>` : ''}</div>` : ''}
       ${conti.leader ? `<div class="sc-leader">인도 ${esc(conti.leader)}</div>` : ''}
       ${conti.memo ? `<p class="share-memo">${esc(conti.memo).replace(/\n/g, '<br>')}</p>` : ''}
-      <button class="btn primary present-big" id="btnPresent"><i data-lucide="monitor-play"></i>예배용 전자악보로 보기<small>전체 화면 · 화면 터치나 페달로 넘기기</small></button>
+      <div class="present-row">
+        <button class="btn primary present-big" id="btnPresent"><i data-lucide="monitor-play"></i>예배용 전자악보로 보기<small>전체 화면 · 화면 터치나 페달로 넘기기</small></button>
+        ${isSong ? '' : `<button class="btn present-big live-big" id="btnFollow"><span class="lv-dot"></span>실시간 따라가기<small class="lf-sub">인도자가 넘기는 화면을 함께 봐요</small></button>`}
+      </div>
     </section>
     <div class="share-layout">
       <section class="card share-order">
@@ -151,6 +155,20 @@ async function start() {
   $$('.ss-page').forEach(el => io.observe(el));
 
   $('#btnPresent').onclick = () => openPresenter(0);
+  if ($('#btnFollow')) {
+    $('#btnFollow').onclick = () => openPresenter(0, { follow: true });
+    // 지금 진행 중인지 가끔 확인해서 알려 주기
+    const peek = async () => {
+      if (document.querySelector('.presenter')) return;
+      try {
+        const r = await call('liveGet', {});
+        const on = liveActive(r.live, r.now);
+        $('#btnFollow').classList.toggle('on-air', on);
+        $('.lf-sub').textContent = on ? `지금 ${r.live.lead || '인도자'}님이 진행 중이에요 · 눌러서 함께 보기` : '인도자가 넘기는 화면을 함께 봐요';
+      } catch (e) { if (/알 수 없는 요청|팀 비밀번호/.test(e.message)) { clearInterval(peekT); } }
+    };
+    peek(); const peekT = setInterval(peek, 20000);
+  }
   $('#presentTop')?.addEventListener('click', () => openPresenter(0));
 
   // ---- 예배용 전자악보(프레젠테이션 모드) ----
@@ -161,7 +179,7 @@ async function start() {
     if (!urls.has(key)) await draw($(`.ss-page[data-i="${a}"][data-pi="${b}"]`));
     return urls.get(key) || '';
   }
-  function openPresenter(startSong = 0) {
+  function openPresenter(startSong = 0, { follow = false } = {}) {
     let k = Math.max(0, all.findIndex(([a]) => a === startSong));
     let two = localStorage.getItem('shPresTwo') === '1';
     const pv = h(`<div class="presenter">
@@ -177,7 +195,8 @@ async function start() {
       </div>
       <div class="pr-bar bottom"><span class="pr-count"></span><span class="pr-next"></span></div>
       <div class="pr-drawer" hidden><b>곡 목록</b>${items.map((it, i) => { const s = songsById.get(it.songId); return `<button data-song="${i}"><span class="num">${i + 1}</span>${esc(s.title)}<span class="badge key">${esc(it.key ? keyName(it.key, s.mode) : keyName(s.key, s.mode))}</span></button>`; }).join('')}</div>
-      <div class="pr-hint">화면 오른쪽을 누르면 다음 쪽, 왼쪽은 이전 쪽 · 가운데를 누르면 메뉴</div>
+      ${follow ? '<div class="v-live follow"><span class="lv-dot"></span><span class="lv-text">인도자 화면에 연결하는 중…</span><button class="lv-back" hidden>인도자 화면으로</button></div>' : ''}
+      <div class="pr-hint">${follow ? '인도자가 넘기면 자동으로 넘어가요 · 직접 넘겨 봐도 「인도자 화면으로」를 누르면 다시 따라가요' : '화면 오른쪽을 누르면 다음 쪽, 왼쪽은 이전 쪽 · 가운데를 누르면 메뉴'}</div>
     </div>`);
     document.body.appendChild(pv); document.body.classList.add('no-scroll'); icons();
     let wake = null;
@@ -207,7 +226,8 @@ async function start() {
       // 다음 쪽 미리 그려 두기
       [ks[ks.length - 1] + 1, ks[ks.length - 1] + 2].forEach(x => { if (all[x]) pageUrl(...all[x]).catch(() => {}); });
     };
-    const go = d => {
+    const go = (d, auto) => {
+      if (!auto) userNav();
       const step = twoNow() ? 2 : 1, nk = k + d * step;
       if (nk < 0) { k = 0; toast('첫 쪽이에요'); return; }
       if (nk > all.length - 1) { toast('마지막 쪽이에요'); return; }
@@ -216,6 +236,7 @@ async function start() {
     const close = fromPop => {
       pv.remove(); document.body.classList.remove('no-scroll');
       document.removeEventListener('keydown', onKey); window.removeEventListener('popstate', onPop); document.removeEventListener('visibilitychange', onVis);
+      if (follower) follower.stop();
       try { wake && wake.release(); } catch {}
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
       if (fromPop !== true) history.back();
@@ -233,7 +254,7 @@ async function start() {
     $('.pr-stage', pv).onclick = () => { if (pv.classList.contains('bars')) pv.classList.remove('bars'); else showBars(); };
     $('.pr-close', pv).onclick = () => close();
     $('.pr-list', pv).onclick = () => { const d = $('.pr-drawer', pv); d.hidden = !d.hidden; showBars(); };
-    $('.pr-drawer', pv).onclick = e => { const b = e.target.closest('[data-song]'); if (!b) return; k = all.findIndex(([a]) => a === +b.dataset.song); $('.pr-drawer', pv).hidden = true; show(); showBars(1500); };
+    $('.pr-drawer', pv).onclick = e => { const b = e.target.closest('[data-song]'); if (!b) return; userNav(); k = all.findIndex(([a]) => a === +b.dataset.song); $('.pr-drawer', pv).hidden = true; show(); showBars(1500); };
     $('.pr-anno', pv).onclick = () => { showAnno = !showAnno; $('#toggleAnno span').textContent = showAnno ? '주석 끄기' : '주석 켜기'; show(); showBars(); };
     $('.pr-two', pv).onclick = () => { two = !two; localStorage.setItem('shPresTwo', two ? '1' : '0'); if (two && innerWidth <= innerHeight * 1.15) toast('두 쪽 보기는 화면을 가로로 돌렸을 때 적용돼요'); show(); showBars(); };
     $('.pr-full', pv).onclick = () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else pv.requestFullscreen?.().catch(() => toast('이 기기에서는 전체 화면을 지원하지 않아요')); };
@@ -241,6 +262,29 @@ async function start() {
     pv.addEventListener('touchstart', e => { if (e.touches.length === 1) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; } else sx = null; }, { passive: true });
     pv.addEventListener('touchend', e => { if (sx === null) return; const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx < 0 ? 1 : -1); sx = null; });
     addEventListener('resize', () => pv.isConnected && show());
+    // ---- 실시간 따라가기 ----
+    let follower = null, paused = false, lastLive = null, liveErr = '';
+    const lv = $('.v-live', pv);
+    function paintLive() {
+      if (!lv) return;
+      $('.lv-text', lv).textContent = liveErr ? liveErr : !lastLive ? '인도자가 시작하기를 기다리는 중…' : lastLive.end ? '인도자가 실시간을 끝냈어요' : paused ? '직접 넘겨 보는 중' : `LIVE · ${lastLive.lead || '인도자'} 화면을 따라가는 중`;
+      lv.classList.toggle('paused', !!(paused || !lastLive || lastLive.end));
+      lv.classList.toggle('err', !!liveErr);
+      $('.lv-back', lv).hidden = !(paused && lastLive && !lastLive.end);
+    }
+    function userNav() { if (follow && !paused && lastLive && !lastLive.end) { paused = true; paintLive(); } }
+    const followTo = l => {
+      let t = all.findIndex(([a, b]) => songsById.get(items[a].songId).id === l.sid && b === l.p);
+      if (t < 0) t = all.findIndex(([a, b]) => a === l.i && b === l.p);
+      if (t >= 0 && t !== k) { k = t; show(); }
+    };
+    if (follow) {
+      follower = startFollower({ call: (a, p) => call(a, p), contiId: CID,
+        onLive: l => { lastLive = l; if (l && !l.end && !paused) followTo(l); paintLive(); },
+        onStatus: st => { liveErr = st.ok ? '' : st.needUpdate ? '인도자 쪽 서버가 아직 실시간 기능을 지원하지 않아요' : '연결이 불안정해요 · 다시 연결하는 중…'; paintLive(); } });
+      $('.lv-back', lv).onclick = e => { e.stopPropagation(); paused = false; if (lastLive) followTo(lastLive); paintLive(); };
+      paintLive();
+    }
     if (pv.requestFullscreen && !document.fullscreenElement) pv.requestFullscreen().catch(() => {});
     show(); showBars(4500);
     setTimeout(() => $('.pr-hint', pv)?.remove(), 4500);

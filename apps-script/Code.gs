@@ -15,6 +15,8 @@
  * 7. (악보 자동 채우기) 왼쪽 [서비스 +]에서 'Drive API'와 'YouTube Data API v3'를 추가하고,
  *    setup 을 한 번 더 실행해 권한을 허용한 뒤 새 버전으로 배포하세요.
  *    (선택) 더 정확한 AI 인식: aistudio.google.com 에서 무료 Gemini API 키를 받아 앱 설정에 붙여넣기.
+ * 8. (실시간 예배) 이 코드로 바꿔 붙여넣은 뒤 6번처럼 '새 버전'으로 배포하면
+ *    인도자가 넘기는 악보 화면을 모두가 동시에 따라 볼 수 있어요. (추가 서비스·권한 필요 없음)
  *
  * 데이터 저장 위치
  *  - 이 시트의 songs / annos / contis / files 탭 : 곡 정보·주석 목록·콘티
@@ -85,6 +87,10 @@ function doPost(e) {
     try { return json_(req.action === 'shared' ? shared_(req.c, req.t, req.k, req.a) : sharedFile_(req.c, req.t, req.id, req.k, req.a)); }
     catch (err) { return json_({ ok: false, error: String(err && err.message || err) }); }
   }
+  // 실시간 예배: 인도자가 보고 있는 곡·쪽 위치 받기(보기 전용, 비밀번호 필요 없음)
+  if (req.action === 'liveGet') {
+    try { return json_(liveGet_(req.c, req.v)); } catch (err) { return json_({ ok: false, error: String(err && err.message || err) }); }
+  }
   if (String(req.key || '') !== TEAM_KEY) return json_({ ok: false, error: '팀 비밀번호가 맞지 않습니다.' });
   try {
     switch (req.action) {
@@ -98,12 +104,37 @@ function doPost(e) {
       case 'scan':     return json_(scan_(req.data, req.mime, req.top));
       case 'aiKey':    return json_(setAiKey_(req.value));
       case 'ytsearch': return json_(ytsearch_(req.q));
+      case 'liveSet':  return json_(liveSet_(req.c, req.pos));
       case 'makeShare': return withLock_(() => json_(makeShare_(req.id, !!req.renew, req.k)));
       default:         return json_({ ok: false, error: '알 수 없는 요청: ' + req.action });
     }
   } catch (err) {
     return json_({ ok: false, error: String(err && err.message || err) });
   }
+}
+
+/* ---------- 실시간 예배(인도자 화면 따라가기) ----------
+ * 위치는 시트가 아니라 빠른 캐시에만 6시간 보관해요. 따라보는 사람 수는 최근 15초 안에 물어본 기기 수예요. */
+function liveKey_(c) { const id = String(c || '').replace(/[^\w-]/g, '').slice(0, 80); if (!id) throw new Error('콘티가 없어요'); return id; }
+function liveViewers_(cache, id, v) {
+  const k = 'livev_' + id, now = Date.now();
+  let m = {}; try { m = JSON.parse(cache.get(k) || '{}'); } catch (e) {}
+  Object.keys(m).forEach(x => { if (now - m[x] > 15000) delete m[x]; });
+  if (v) { m[String(v).slice(0, 40)] = now; cache.put(k, JSON.stringify(m), 21600); }
+  return Object.keys(m).length;
+}
+function liveSet_(c, pos) {
+  const cache = CacheService.getScriptCache(), id = liveKey_(c);
+  if (!pos) { cache.remove('live_' + id); return { ok: true, live: null }; }
+  const v = { i: Number(pos.i) || 0, p: Number(pos.p) || 0, sid: String(pos.sid || '').slice(0, 60), lead: String(pos.lead || '').slice(0, 40),
+    sess: String(pos.sess || '').slice(0, 40), end: !!pos.end, ts: Date.now() };
+  cache.put('live_' + id, JSON.stringify(v), 21600);
+  return { ok: true, live: v, viewers: liveViewers_(cache, id, '') };
+}
+function liveGet_(c, viewer) {
+  const cache = CacheService.getScriptCache(), id = liveKey_(c);
+  let live = null; try { live = JSON.parse(cache.get('live_' + id) || 'null'); } catch (e) {}
+  return { ok: true, live, now: Date.now(), viewers: liveViewers_(cache, id, viewer) };
 }
 
 /* ---------- 레코드 ---------- */
@@ -201,7 +232,7 @@ function pinStr_(v) {
 
 // 어떤 인식 기능이 켜져 있는지(설정 화면에 표시)
 function features_() {
-  return { drive: typeof Drive !== 'undefined', youtube: typeof YouTube !== 'undefined', ai: !!PropertiesService.getScriptProperties().getProperty('GEMINI_KEY') };
+  return { live: true, drive: typeof Drive !== 'undefined', youtube: typeof YouTube !== 'undefined', ai: !!PropertiesService.getScriptProperties().getProperty('GEMINI_KEY') };
 }
 // Gemini API 키 저장(선택). 빈 값이면 지움. 키는 서버(스크립트 속성)에만 저장되고 앱에는 돌려주지 않음
 function setAiKey_(v) {

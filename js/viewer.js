@@ -5,7 +5,8 @@ import { getSong } from './store.js';
 import { pageObjects, loadPageImage, renderComposite } from './render.js';
 import { openListen, itemVideo } from './media.js';
 import { getLayers, layerPicker, viewLabel } from './parts.js';
-import { listAnnos } from './store.js';
+import { listAnnos, api } from './store.js';
+import { startLeader, startFollower } from './live.js';
 
 export async function resolveItems(conti) {
   const out = [];
@@ -23,7 +24,7 @@ export const PREV_KEYS = ['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace', 'MediaT
 const PREF_KEY = 'presentPrefs';
 const loadPrefs = () => ({ sfBand: true, fit: 'page', twoUp: false, anno: true, mine: true, autoHide: true, ...(JSON.parse(localStorage.getItem(PREF_KEY) || '{}')) });
 
-export async function openViewer(conti, { onExport, start = 0 } = {}) {
+export async function openViewer(conti, { onExport, start = 0, live = '' } = {}) {
   const items = await resolveItems(conti);
   if (!items.length) return toast('보여줄 곡이 없어요');
   const pages = [];
@@ -53,6 +54,7 @@ export async function openViewer(conti, { onExport, start = 0 } = {}) {
     <div class="v-next"></div>
     <div class="v-dots"></div>
     <div class="v-flash"></div>
+    ${live ? `<div class="v-live ${live}"><span class="lv-dot"></span><span class="lv-text"></span><button class="lv-back" hidden>인도자 화면으로</button></div>` : ''}
   </div>`);
   document.body.appendChild(el);
   document.body.classList.add('no-scroll');
@@ -91,6 +93,7 @@ export async function openViewer(conti, { onExport, start = 0 } = {}) {
   async function show(k, { fromEnd = false } = {}) {
     i = Math.max(0, Math.min(pages.length - 1, k));
     const pg = pages[i], it = pg.it, s = it.song;
+    if (leader) leader.update({ i: pg.idx, p: pg.pi, sid: s.id });
     const pk = keyName(it.key || s.key, s.mode);
     const flow = it.flow || s.songForm;
     $('.v-info', el).innerHTML = `<b><span class="v-num">${pg.idx + 1}</span>${esc(s.title)}</b><span class="badge key">${esc(pk)}</span>${it.key && it.key !== s.key ? `<small>원키 ${esc(keyName(s.key, s.mode))}</small>` : ''}${flow ? `<span class="flow">${esc(flow)}</span>` : ''}${s.pages.length > 1 ? `<small>${pg.pi + 1}/${s.pages.length}쪽</small>` : ''}${it.memo ? `<span class="v-memo">💬 ${esc(it.memo)}</span>` : ''}`;
@@ -119,6 +122,7 @@ export async function openViewer(conti, { onExport, start = 0 } = {}) {
   // ---- 넘기기(너비 맞춤일 때는 먼저 아래로 스크롤) ----
   const flash = dir => { const f = $('.v-flash', el); f.className = 'v-flash ' + dir; void f.offsetWidth; f.classList.add('go'); };
   function next() {
+    userNav();
     if (prefs.fit === 'width' && stage.scrollTop + stage.clientHeight < stage.scrollHeight - 4) {
       stage.scrollBy({ top: stage.clientHeight * 0.85, behavior: 'smooth' }); return;
     }
@@ -126,6 +130,7 @@ export async function openViewer(conti, { onExport, start = 0 } = {}) {
     else toast('마지막 페이지예요');
   }
   function prev() {
+    userNav();
     if (prefs.fit === 'width' && stage.scrollTop > 4) { stage.scrollBy({ top: -stage.clientHeight * 0.85, behavior: 'smooth' }); return; }
     if (i > 0) { flash('left'); show(i - 1, { fromEnd: true }); }
   }
@@ -140,7 +145,7 @@ export async function openViewer(conti, { onExport, start = 0 } = {}) {
     if (e.target.closest && e.target.closest('input,textarea,select')) return;
     if (NEXT_KEYS.includes(e.key)) { e.preventDefault(); next(); }
     else if (PREV_KEYS.includes(e.key)) { e.preventDefault(); prev(); }
-    else if (e.key === 'Home') { e.preventDefault(); show(0); }
+    else if (e.key === 'Home') { e.preventDefault(); userNav(); show(0); }
     else if (e.key === 'End') { e.preventDefault(); show(pages.length - 1); }
     else if (/^[1-9]$/.test(e.key)) { const t = pages.findIndex(x => x.idx === +e.key - 1 && x.pi === 0); if (t >= 0) show(t); }
     else if (e.key === 'Escape' && !document.fullscreenElement) close();
@@ -186,7 +191,7 @@ export async function openViewer(conti, { onExport, start = 0 } = {}) {
     el.appendChild(box);
     const off = ev => { if (!box.contains(ev.target)) { box.remove(); document.removeEventListener('pointerdown', off, true); } };
     setTimeout(() => document.addEventListener('pointerdown', off, true));
-    box.onclick = ev => { const b = ev.target.closest('[data-n]'); if (!b) return; box.remove(); document.removeEventListener('pointerdown', off, true); show(pages.findIndex(x => x.idx === +b.dataset.n)); };
+    box.onclick = ev => { const b = ev.target.closest('[data-n]'); if (!b) return; box.remove(); document.removeEventListener('pointerdown', off, true); userNav(); show(pages.findIndex(x => x.idx === +b.dataset.n)); };
   };
   if (onExport) $('.v-export', el).onclick = () => onExport();
   const songsById = new Map(items.map(it => [it.song.id, it.song]));
@@ -202,6 +207,8 @@ export async function openViewer(conti, { onExport, start = 0 } = {}) {
   window.addEventListener('resize', onResize);
 
   function close() {
+    if (leader) leader.stop();
+    if (follower) follower.stop();
     document.removeEventListener('keydown', onKey);
     document.removeEventListener('visibilitychange', onVis);
     window.removeEventListener('resize', onResize);
@@ -212,6 +219,41 @@ export async function openViewer(conti, { onExport, start = 0 } = {}) {
     el.remove(); document.body.classList.remove('no-scroll');
   }
   $('.v-close', el).onclick = close;
+
+  // ---- 실시간 예배 ----
+  let leader = null, follower = null, paused = false, lastLive = null, viewers = 0, liveErr = '';
+  const lv = $('.v-live', el);
+  const paintLive = () => {
+    if (!lv) return;
+    let t;
+    if (liveErr) t = liveErr;
+    else if (live === 'lead') t = `LIVE 인도 중 · 따라보는 사람 ${viewers}명`;
+    else if (!lastLive) t = '인도자가 시작하기를 기다리는 중…';
+    else if (lastLive.end) t = '인도자가 실시간을 끝냈어요';
+    else if (paused) t = '직접 넘겨 보는 중';
+    else t = `LIVE · ${lastLive.lead || '인도자'} 화면을 따라가는 중`;
+    $('.lv-text', lv).textContent = t;
+    lv.classList.toggle('paused', live === 'follow' && (paused || !lastLive || !!lastLive.end));
+    lv.classList.toggle('err', !!liveErr);
+    $('.lv-back', lv).hidden = !(live === 'follow' && paused && lastLive && !lastLive.end);
+  };
+  const followTo = l => {
+    const t = pages.findIndex(x => x.it.song.id === l.sid && x.pi === l.p);
+    const k = t >= 0 ? t : pages.findIndex(x => x.idx === l.i && x.pi === l.p);
+    if (k >= 0 && k !== i) { flash(k > i ? 'right' : 'left'); show(k); }
+  };
+  function userNav() { if (live === 'follow' && !paused && lastLive && !lastLive.end) { paused = true; paintLive(); } }
+  const errText = st => st.needUpdate ? '실시간 기능을 쓰려면 앱스 스크립트 코드를 새 버전으로 업데이트해야 해요 (설정 → 안내)' : '연결이 불안정해요 · 다시 연결하는 중…';
+  if (live === 'lead') {
+    leader = startLeader({ call: (a, p) => api(a, p, { timeout: 15000 }), contiId: conti.id, name: conti.leader || '인도자',
+      onStatus: st => { liveErr = st.ok ? '' : errText(st); if (st.ok) viewers = st.viewers; paintLive(); } });
+  } else if (live === 'follow') {
+    follower = startFollower({ call: (a, p) => api(a, p, { timeout: 15000 }), contiId: conti.id,
+      onLive: l => { lastLive = l; if (l && !l.end && !paused) followTo(l); paintLive(); },
+      onStatus: st => { liveErr = st.ok ? '' : errText(st); paintLive(); } });
+  }
+  if (lv) $('.lv-back', lv).onclick = () => { paused = false; if (lastLive) followTo(lastLive); paintLive(); };
+  paintLive();
 
   paintBtns();
   // 시작하면 바로 전체 화면(지원하는 기기)
