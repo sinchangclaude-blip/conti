@@ -1144,7 +1144,7 @@ export function openEditor(song, { annoId } = {}) {
         } else { fix(cloned); canvas.add(cloned); }
         canvas.setActiveObject(cloned);
         canvas.requestRenderAll();
-      }, ['hl', 'fillMode']);
+      }, ['hl', 'fillMode', 'note', 'staff']);
     }
     const duplicate = () => {
       const a = canvas.getActiveObject();
@@ -1166,14 +1166,60 @@ export function openEditor(song, { annoId } = {}) {
     };
     $('.save', el).onclick = () => save().catch(e => toast('저장 실패: ' + e.message, 'error'));
 
+    // ---- 선택한 주석을 화살표로 조금씩 옮기기 ----
+    const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    let nudgeT = 0;
+    function nudge(dx, dy, big) {
+      const o = canvas.getActiveObject(); if (!o || o.isEditing) return false;
+      let step = unit() * 1.5;                                   // 아주 조금(악보 폭의 약 0.15%)
+      const objs = o.type === 'activeSelection' ? o.getObjects() : [o];
+      if (dy && objs.every(x => x.note)) {                       // 음표를 위·아래로: 오선지 한 칸(반음 자리) 단위
+        const c = o.getCenterPoint(), st = staffAt(c);
+        if (st) step = st.gap / 2;
+      }
+      if (big) step *= 8;
+      o.set({ left: o.left + dx * step, top: o.top + dy * step }); o.setCoords();
+      canvas.requestRenderAll();
+      clearTimeout(nudgeT); nudgeT = setTimeout(() => pushHist(), 350);
+      return true;
+    }
+    const nudgePad = h(`<div class="nudge-pad" hidden aria-label="선택한 주석 옮기기">
+      <button data-nd="0,-1" title="위로 (키보드 ↑, Shift+↑ 크게)"><i data-lucide="chevron-up"></i></button>
+      <button data-nd="-1,0" title="왼쪽으로 (키보드 ←)"><i data-lucide="chevron-left"></i></button>
+      <button data-nd="big" class="nd-big" title="크게 옮기기 켜기/끄기 (키보드에서는 Shift)">×8</button>
+      <button data-nd="1,0" title="오른쪽으로 (키보드 →)"><i data-lucide="chevron-right"></i></button>
+      <button data-nd="0,1" title="아래로 (키보드 ↓)"><i data-lucide="chevron-down"></i></button>
+    </div>`);
+    el.append(nudgePad);
+    let ndBig = false, ndRepeat = 0;
+    const ndStop = () => { clearInterval(ndRepeat); ndRepeat = 0; };
+    nudgePad.addEventListener('pointerdown', e => {
+      const b = e.target.closest('[data-nd]'); if (!b) return;
+      e.preventDefault();
+      if (b.dataset.nd === 'big') { ndBig = !ndBig; b.classList.toggle('on', ndBig); return; }
+      const [dx, dy] = b.dataset.nd.split(',').map(Number);
+      nudge(dx, dy, ndBig); ndStop();
+      const t0 = setTimeout(() => { ndRepeat = setInterval(() => nudge(dx, dy, ndBig), 70); }, 380);   // 누르고 있으면 계속
+      const up = () => { clearTimeout(t0); ndStop(); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
+      window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+    });
+    const syncPad = () => { const o = canvas.getActiveObject(); nudgePad.hidden = !o || !!o.isEditing; if (!nudgePad.hidden) icons(); };
+    canvas.on('selection:created', syncPad); canvas.on('selection:updated', syncPad); canvas.on('selection:cleared', syncPad);
+    canvas.on('text:editing:entered', syncPad); canvas.on('text:editing:exited', syncPad);
+
     const onKey = e => {
       const editing = canvas.getActiveObject()?.isEditing;
       if (editing) return;
+      const tg = e.target;
+      if (tg && (tg.closest && (tg.closest('input, textarea, select, [contenteditable="true"]') || tg.closest('.modal-back')))) return;   // 다른 입력 칸에 글을 쓰는 중
+      if (ARROWS[e.key] && !e.ctrlKey && !e.metaKey && canvas.getActiveObject()) {
+        e.preventDefault(); nudge(ARROWS[e.key][0], ARROWS[e.key][1], e.shiftKey); return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? $('.redo', el).click() : $('.undo', el).click(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); $('.redo', el).click(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); $('.save', el).click(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicate(); }
-      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && canvas.getActiveObject()) { canvas.getActiveObject().clone(c => { clip = c; }, ['hl', 'fillMode']); toast('복사했어요. Ctrl+V로 붙여넣기'); }
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && canvas.getActiveObject()) { canvas.getActiveObject().clone(c => { clip = c; }, ['hl', 'fillMode', 'note', 'staff']); toast('복사했어요. Ctrl+V로 붙여넣기'); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v' && clip) { e.preventDefault(); if (tool !== 'select') setTool('select'); cloneInto(clip, unit() * 20); clip.set({ left: clip.left + unit() * 20, top: clip.top + unit() * 20 }); }
       else if ((e.key === 'Delete' || e.key === 'Backspace') && canvas.getActiveObject()) { e.preventDefault(); $('.del-sel', el).click(); }
       else if (e.key === 'Escape') setTool('select');
