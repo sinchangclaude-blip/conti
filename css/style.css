@@ -1198,25 +1198,33 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
   .editor[data-ui="min"] .mini-bar::-webkit-scrollbar { display: none; }
   .mini-bar button { flex: none; width: 42px; height: 42px; }
 }
-/* ---------- 폰 세로 화면: 메뉴는 한 줄로 밀어서 보기, 작업 중엔 악보를 크게 ---------- */
+/* ---------- 폰 세로 화면: 위 메뉴 두 줄(닫기·제목·저장 / 나머지는 옆으로 밀기), 도구는 한 줄 ---------- */
+.ed-top-scroll { display: contents; }
 @media (max-width: 600px) and (orientation: portrait) {
-  .editor .ed-top { flex-wrap: nowrap !important; overflow-x: auto; overflow-y: hidden; gap: 6px; padding: 6px 8px; scrollbar-width: none; align-items: center; min-height: 0; }
-  .editor .ed-top::-webkit-scrollbar { display: none; }
-  .editor .ed-top > * { flex: none !important; margin: 0 !important; }
-  .editor .ed-top .back { position: sticky; left: 0; z-index: 3; box-shadow: 8px 0 10px -4px var(--surface); }
-  .editor .ed-top .save { position: sticky; right: 0; z-index: 3; box-shadow: -10px 0 12px -2px var(--surface); }
-  .editor .ed-top .ed-title { max-width: 44vw; }
-  .editor .ed-top .ed-title b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .editor .ed-top { display: grid !important; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; padding: 4px 8px 5px; padding-top: max(4px, env(safe-area-inset-top)); }
+  .editor .ed-top .back { grid-column: 1; grid-row: 1; height: 38px; padding: 0 10px; }
+  .editor .ed-top .ed-title { grid-column: 2; grid-row: 1; min-width: 0; font-size: 15px; }
+  .editor .ed-top .ed-title b { max-width: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .editor .ed-top .save { grid-column: 3; grid-row: 1; height: 38px; padding: 0 14px; }
   .editor .ed-top .save-state { display: none; }
-  .editor .ed-top .btn, .editor .ed-top .icon-btn, .editor .ed-top .memo-add { height: 40px; }
-  /* 도구 막대: 부분 보기 = 한 줄(옆으로 밀기), 전체 보기 = 여러 줄이되 높이 제한(위아래로 밀기) */
+  .editor .ed-top-scroll { grid-column: 1 / -1; grid-row: 2; display: flex; align-items: center; gap: 6px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 1px 0; -webkit-mask-image: linear-gradient(90deg, #000 90%, transparent); mask-image: linear-gradient(90deg, #000 90%, transparent); }
+  .editor .ed-top-scroll::-webkit-scrollbar { display: none; }
+  .editor .ed-top-scroll > * { flex: none !important; margin: 0 !important; }
+  .editor .ed-top-scroll .btn, .editor .ed-top-scroll .icon-btn, .editor .ed-top-scroll .memo-add, .editor .ed-top-scroll select { height: 34px; min-height: 34px; font-size: 13px; }
+  .editor .ed-top-scroll .ui-mode .ui-badge { padding: 1px 5px; }
+  .editor .ed-top-scroll .ui-mode .ui-badge b { font-size: 11.5px; }
+  .editor .ed-top-scroll .ui-mode .ui-badge small { font-size: 8.5px; }
+  /* 도구 막대: 한 줄로 옆으로 밀기(부분·최소·작업 중), 전체 보기는 여러 줄이되 높이 제한 */
   .editor .ed-toolbar { scrollbar-width: none; }
   .editor .ed-toolbar::-webkit-scrollbar { display: none; }
-  .editor[data-ui="compact"] .ed-toolbar, .editor.working .ed-toolbar { flex-wrap: nowrap !important; overflow-x: auto !important; overflow-y: hidden !important; max-height: 62px !important; padding: 4px 6px !important; gap: 6px !important; align-items: center; }
-  .editor[data-ui="compact"] .ed-toolbar .tool-group, .editor.working .ed-toolbar .tool-group { flex: none !important; flex-wrap: nowrap !important; width: auto !important; border: 0 !important; padding: 0 4px !important; margin: 0 !important; }
-  .editor[data-ui="compact"] .ed-toolbar .tool-group + .tool-group, .editor.working .ed-toolbar .tool-group + .tool-group { border-left: 1px solid var(--line) !important; padding-left: 8px !important; }
+  .editor[data-ui="compact"] .ed-toolbar, .editor[data-ui="min"] .ed-toolbar, .editor.working .ed-toolbar { display: flex !important; flex-direction: row !important; flex-wrap: nowrap !important; overflow-x: auto !important; overflow-y: hidden !important; max-height: 56px !important; min-height: 0 !important; padding: 3px 6px !important; gap: 6px !important; align-items: center; -webkit-mask-image: linear-gradient(90deg, #000 90%, transparent); mask-image: linear-gradient(90deg, #000 90%, transparent); }
+  .editor[data-ui="compact"] .ed-toolbar .tool-group, .editor[data-ui="min"] .ed-toolbar .tool-group, .editor.working .ed-toolbar .tool-group { flex: none !important; flex-wrap: nowrap !important; width: auto !important; border: 0 !important; padding: 0 4px !important; margin: 0 !important; }
+  .editor[data-ui="compact"] .ed-toolbar .tool-group + .tool-group, .editor[data-ui="min"] .ed-toolbar .tool-group + .tool-group, .editor.working .ed-toolbar .tool-group + .tool-group { border-left: 1px solid var(--line) !important; padding-left: 8px !important; }
+  .editor[data-ui="compact"] .ed-toolbar .tool span, .editor[data-ui="min"] .ed-toolbar .tool span, .editor.working .ed-toolbar .tool span { display: none; }
   .editor[data-ui="full"]:not(.working) .ed-toolbar { max-height: 34vh; overflow-y: auto !important; }
-  .editor.working .ed-toolbar .tool-group.input-mode .tg-label, .editor[data-ui="compact"] .ed-toolbar .tool-group.input-mode .tg-label { display: none; }
-  .editor .ed-toolbar .scroll-hint { display: none; }
-  .editor.working .ed-toolbar, .editor[data-ui="compact"] .ed-toolbar { -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent); }
+  .editor:not([data-ui="full"]) .ed-toolbar .im-label, .editor.working .ed-toolbar .im-label { display: none; }
+  /* 최소 보기: 모든 도구를 화면 아래 한 줄로(악보는 크게) */
+  .editor[data-ui="min"] .ed-toolbar { order: 9; border-top: 1px solid var(--line); border-bottom: 0; padding-bottom: max(3px, env(safe-area-inset-bottom)) !important; max-height: 60px !important; }
+  .editor[data-ui="min"] .ed-stage { order: 5; }
+  .editor[data-ui="min"] .mini-bar, .editor .tb-resizer { display: none !important; }
 }

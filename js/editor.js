@@ -137,6 +137,14 @@ export function openEditor(song, { annoId } = {}) {
           <button class="m-expand" title="도구 펼치기"><i data-lucide="chevrons-up"></i></button>
         </div><div class="ed-loading"><span class="spinner"></span>악보를 불러오는 중…</div></div>
     </div>`);
+    // 위 메뉴: 닫기·제목·저장을 뺀 나머지는 한 묶음(폰에서는 옆으로 밀어서 보기, 큰 화면에서는 그대로)
+    {
+      const top = el.querySelector('.ed-top'), mid = document.createElement('div');
+      mid.className = 'ed-top-scroll';
+      [...top.children].filter(c => !c.matches('.back, .ed-title, .save, .save-state')).forEach(c => mid.appendChild(c));
+      const um = mid.querySelector('.ui-mode'); if (um) mid.prepend(um);
+      top.insertBefore(mid, top.querySelector('.save-state'));
+    }
     document.body.appendChild(el);
     document.body.classList.add('no-scroll');
     icons();
