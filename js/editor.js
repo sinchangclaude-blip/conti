@@ -472,6 +472,7 @@ export function openEditor(song, { annoId } = {}) {
       setTool(tool);
     }
     function setTool(t) {
+      try { endGhost(false); } catch {}
       if (!visible && t !== 'hand' && t !== 'select') { toast('주석이 숨겨져 있어요. 눈 버튼을 눌러 다시 보이게 하세요'); return; }
       tool = t;
       if (t !== 'stamp' && armed) { armed = ''; el.classList.remove('stamp-armed'); drawStamps(); }
@@ -1056,6 +1057,77 @@ export function openEditor(song, { annoId } = {}) {
       });
       return best;
     }
+    // 오선지 위 자리 이름(줄·칸) + 높은음자리 기준 음이름
+    function posLabel(k) {
+      const ord = ['첫째', '둘째', '셋째', '넷째', '다섯째'];
+      let where;
+      if (k >= 0 && k <= 8) where = k % 2 === 0 ? `${ord[4 - k / 2]} 줄` : `${ord[(7 - k) / 2]} 칸`;
+      else if (k < 0) where = k % 2 === 0 ? `위 덧줄 ${-k / 2}` : (k === -1 ? '맨 윗줄 위' : `위 덧줄 ${(-k - 1) / 2} 위`);
+      else where = k % 2 === 0 ? `아래 덧줄 ${(k - 8) / 2}` : (k === 9 ? '맨 아랫줄 아래' : `아래 덧줄 ${(k - 9) / 2} 아래`);
+      const L = ['F', 'E', 'D', 'C', 'B', 'A', 'G'][((k % 7) + 7) % 7], oct = 5 - Math.floor((k + 3) / 7);
+      const sol = { C: '도', D: '레', E: '미', F: '파', G: '솔', A: '라', B: '시' }[L];
+      return { where, pitch: `${sol} ${L}${oct}` };
+    }
+    // 음표 자리 계산(오선지에 맞춰 붙이기)
+    function noteSpot(p) {
+      const t = armedNote, s = staffAt(p);
+      const g = s ? s.gap : unit() * 15;
+      let x = p.x, y = p.y, down = false, k = null;
+      if (s && s.lines === 1) { y = s.top; down = false; }
+      else if (s) {
+        const mid = s.top + 2 * g;
+        if (isRest(t)) y = t === 'rw' ? s.top + g : mid;
+        else if (STAFF_MARKS.has(t)) y = mid;
+        else { k = Math.round((p.y - s.top) / (g / 2)); y = s.top + k * (g / 2); }
+        down = y <= mid + 0.01;
+      }
+      return { t, s, g, x, y, down, k };
+    }
+    // ---- 누르고 끌어서 자리 잡기: 줄·칸을 지날 때마다 살짝 진동, 손을 떼면 놓임 ----
+    let ghost = null;
+    const pitchTip = h('<div class="pitch-tip" hidden></div>');
+    stage.append(pitchTip);
+    function showGhost(p) {
+      const sp = noteSpot(p);
+      const key = `${sp.y}|${sp.down}|${sp.s ? 1 : 0}`;
+      if (!ghost || ghost.key !== key) {
+        if (ghost && ghost.key && ghost.s && sp.s && ghost.y !== sp.y) { try { navigator.vibrate && navigator.vibrate(9); } catch {} pitchTip.classList.remove('pulse'); void pitchTip.offsetWidth; pitchTip.classList.add('pulse'); }
+        if (ghost) { restoring = true; canvas.remove(ghost.grp); restoring = false; }
+        const grp = buildPlaced(sp);
+        grp.set({ opacity: 0.5, selectable: false, evented: false, excludeFromExport: true });
+        restoring = true; canvas.add(grp); restoring = false;
+        ghost = { grp, key, y: sp.y, s: !!sp.s, x0: sp.x };
+      } else {
+        ghost.grp.set({ left: ghost.grp.left + (sp.x - ghost.x0) }); ghost.x0 = sp.x; ghost.grp.setCoords();
+      }
+      ghost.sp = sp;
+      canvas.requestRenderAll();
+      // 자리 안내(오선지 안에서만)
+      if (sp.k != null && !(sp.s && sp.s.drum)) {
+        const L = posLabel(sp.k), v = canvas.viewportTransform, cr = canvas.upperCanvasEl.getBoundingClientRect(), sr = stage.getBoundingClientRect();
+        pitchTip.innerHTML = `<b>${L.pitch}</b><span>${L.where}</span>`;
+        pitchTip.hidden = false;
+        pitchTip.style.left = (sp.x * v[0] + v[4] + cr.x - sr.x) + 'px';
+        pitchTip.style.top = (sp.y * v[3] + v[5] + cr.y - sr.y) + 'px';
+      } else pitchTip.hidden = true;
+    }
+    function endGhost(commit) {
+      if (!ghost) return;
+      const sp = ghost.sp;
+      restoring = true; canvas.remove(ghost.grp); restoring = false;
+      ghost = null; pitchTip.hidden = true;
+      if (commit && sp) { const grp = buildPlaced(sp); prepObj(grp); canvas.add(grp); }
+      canvas.requestRenderAll();
+    }
+    function buildPlaced({ t, s, g, x, y, down }) {
+      const objs = buildNote(t, g, { color, down: hasStem(t) && down });
+      if (s && s.lines !== 1 && (hasStem(t) || t === 'w')) {        // 덧줄
+        const F = fabric, lw = Math.max(1, g * 0.1);
+        for (let ly = s.top - g; ly >= y - 0.01; ly -= g) objs.push(new F.Line([-g, ly - y, g, ly - y], { stroke: color, strokeWidth: lw, selectable: false }));
+        for (let ly = s.top + 5 * g; ly <= y + 0.01; ly += g) objs.push(new F.Line([-g, ly - y, g, ly - y], { stroke: color, strokeWidth: lw, selectable: false }));
+      }
+      return noteGroup(objs, t, { g, down: hasStem(t) && down, head: 'n' }, x, y);
+    }
     function placeNote(p) {
       const t = armedNote, s = staffAt(p);
       const g = s ? s.gap : unit() * 15;
@@ -1158,7 +1230,7 @@ export function openEditor(song, { annoId } = {}) {
       if (tool === 'stamp') { if (armed) placeStamp(p); else toast('위에서 넣을 송폼 기호를 먼저 고르세요'); return; }
       if (tool === 'chord') { if (armedChord) placeChord(p); else toast('위에서 넣을 코드를 먼저 고르세요'); return; }
       if (tool === 'drum') { placeDrum(p); return; }
-      if (tool === 'note') { if (armedNote) placeNote(p); else toast('음표 판에서 넣을 음표를 먼저 고르세요'); return; }
+      if (tool === 'note') { if (armedNote) showGhost(p); else toast('음표 판에서 넣을 음표를 먼저 고르세요'); return; }
       if (tool === 'text') {
         if (opt.target && (opt.target.type === 'i-text' || opt.target.type === 'textbox')) return;
         const t = new fabric.IText('', { left: p.x, top: p.y - fontSize() / 2, fontSize: fontSize(), fill: color, fontFamily: 'Pretendard Variable, Pretendard, sans-serif', fontWeight: '600' });
@@ -1181,6 +1253,7 @@ export function openEditor(song, { annoId } = {}) {
     });
     canvas.on('mouse:move', opt => {
       if (navActive) return;
+      if (ghost && tool === 'note') { showGhost(canvas.getPointer(opt.e)); return; }
       if (tool === 'objEraser' && erasing) return eraseAt(opt);
       if (!drag) return;
       const p = canvas.getPointer(opt.e), o = drag.o;
@@ -1190,6 +1263,7 @@ export function openEditor(song, { annoId } = {}) {
       o.setCoords(); canvas.requestRenderAll();
     });
     canvas.on('mouse:up', () => {
+      if (ghost) { endGhost(true); return; }
       erasing = false;
       if (!drag) return;
       const o = drag.o; drag = null;

@@ -1094,3 +1094,9 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .bar-bar button { border: 0; background: color-mix(in srgb, var(--primary) 12%, var(--surface)); color: var(--primary); font-weight: 800; font-size: 12.5px; border-radius: 7px; padding: 6px 10px; cursor: pointer; }
 .bar-bar button:hover { background: var(--primary); color: #fff; }
 .bar-bar .bb-n { font-size: 12px; padding: 0 4px; }
+/* 음표 끌어 놓기: 자리 안내 */
+.pitch-tip { position: absolute; z-index: 8; transform: translate(-50%, calc(-100% - 46px)); pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 1px; background: rgba(30,20,70,.88); color: #fff; border-radius: 10px; padding: 5px 10px 6px; box-shadow: 0 6px 18px rgba(20,10,60,.3); white-space: nowrap; }
+.pitch-tip b { font-size: 15px; font-weight: 800; }
+.pitch-tip span { font-size: 11px; opacity: .8; }
+.pitch-tip.pulse { animation: ptPulse .18s ease-out; }
+@keyframes ptPulse { 0% { transform: translate(-50%, calc(-100% - 46px)) scale(1.12); background: var(--primary); } 100% { transform: translate(-50%, calc(-100% - 46px)) scale(1); } }
