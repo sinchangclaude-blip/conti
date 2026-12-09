@@ -435,14 +435,14 @@ export function createLibrary({ onOpen }) {
   $('#btnUpload').onclick = () => fileInput.click();
   $('#btnCompose').onclick = async () => { const { openComposer } = await import('./scorebuild.js'); const s = await openComposer(); render(); if (s) onOpen(s); };
   $('#btnBulk').onclick = async () => { const { openBulkImport } = await import('./bulk.js'); openBulkImport(() => render()); };
-  fileInput.onchange = async () => { const files = [...fileInput.files]; fileInput.value = ''; if (files.length) { await handleUpload(files); render(); } };
+  fileInput.onchange = async () => { const files = [...fileInput.files]; fileInput.value = ''; if (files.length) { await importSharedFiles(files, () => render()); render(); } };
   const dz = $('#view-library');
   dz.addEventListener('dragover', e => { e.preventDefault(); $('#dropZone').classList.add('on'); });
   dz.addEventListener('dragleave', e => { if (!dz.contains(e.relatedTarget)) $('#dropZone').classList.remove('on'); });
   dz.addEventListener('drop', async e => {
     e.preventDefault(); $('#dropZone').classList.remove('on');
     const files = [...e.dataTransfer.files].filter(isImageFile);
-    if (files.length) { await handleUpload(files); render(); }
+    if (files.length) { await importSharedFiles(files, () => render()); render(); }
   });
   return { render };
 }
@@ -471,14 +471,14 @@ function toastProgress(msg) {
   return set;
 }
 
-// 사진첩에서 공유로 받은 악보 사진 → 자동 스캔해서 바로 등록(입력 창 없이)
+// 악보 올리기·사진첩 공유로 받은 악보 사진 → 자동 스캔해서 바로 등록(입력 창 없이)
 export async function importSharedFiles(files, onProgress = () => {}) {
   files = files.filter(isImageFile);
   if (!files.length) return toast('사진 파일만 올릴 수 있어요', 'error');
   let together = false;
   if (files.length > 1) {
     together = await new Promise(res => modal({
-      title: `악보 사진 ${files.length}장을 받았어요`,
+      title: `악보 사진 ${files.length}장`,
       body: `<p class="confirm-msg">이 사진들이 <b>한 곡의 여러 페이지</b>인가요, 아니면 <b>각각 다른 곡</b>인가요?<br><span class="muted small">고르면 자동으로 읽어서 바로 등록해요.</span></p>`,
       actions: [{ label: '각각 다른 곡', cls: 'ghost', value: false }, { label: '한 곡의 여러 페이지', cls: 'primary', value: true }],
       onClose: v => res(v)
