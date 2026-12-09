@@ -1183,3 +1183,18 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .view-size .vs-btn span { font-size: 10.5px; line-height: 1; white-space: nowrap; }
 .view-size .vs-btn:hover { background: var(--surface); }
 .view-size .vs-btn.on { background: var(--primary); color: #fff; }
+/* 도구 막대 보기 단계 버튼: 글자로 */
+.ui-mode { display: inline-flex !important; align-items: center; gap: 6px; padding: 4px 8px !important; }
+.ui-mode .ui-badge { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; min-width: 34px; padding: 3px 5px; border-radius: 8px; border: 1.5px solid var(--primary); color: var(--primary); background: var(--surface); }
+.ui-mode .ui-badge b { font-size: 12.5px; font-weight: 900; }
+.ui-mode .ui-badge small { font-size: 9.5px; font-weight: 700; }
+.ui-mode .ui-dots { display: inline-flex; flex-direction: column; gap: 2px; }
+.ui-mode .ui-dots i { display: block; width: 6px; height: 6px; border-radius: 2px; background: var(--line2); }
+.ui-mode .ui-dots i.on { background: var(--primary); }
+@media (max-width: 900px) { .ui-mode .ui-badge, .ui-mode .ui-dots { display: inline-flex; } }
+/* 최소 보기 아래 막대: 폰 폭을 넘으면 옆으로 밀기(왼쪽 끝 버튼이 잘리지 않게) */
+@media (max-width: 600px) {
+  .editor[data-ui="min"] .mini-bar { left: 8px; right: 8px; transform: none; max-width: none; overflow-x: auto; justify-content: flex-start; scrollbar-width: none; }
+  .editor[data-ui="min"] .mini-bar::-webkit-scrollbar { display: none; }
+  .mini-bar button { flex: none; width: 42px; height: 42px; }
+}

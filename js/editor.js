@@ -60,7 +60,7 @@ export function openEditor(song, { annoId } = {}) {
         <button class="btn ghost sm song-info" title="곡 정보 수정: 제목·키·유튜브 링크·송폼·가사·폴더"><i data-lucide="info"></i><span>곡 정보</span></button>
         <button class="memo-add" title="개인메모: 악기(피아노·드럼 등)를 고르고 내 메모를 따로 써요. 기본 주석은 바뀌지 않아요">✏️ 개인메모</button>
         <button class="btn ghost sm songform-btn" title="송폼을 악보 위나 아래에 글자로 넣기"><i data-lucide="list-ordered"></i><span>송폼</span></button>
-        <button class="btn ghost sm ui-mode" title="도구 막대 크기: 전체보기 → 부분보기 → 최소보기"><i data-lucide="panel-top"></i><span>전체보기</span></button>
+        <button class="btn ghost sm ui-mode" title="도구 막대 크기: 최소 보기 → 부분 보기 → 전체 보기"></button>
         <button class="btn ghost sm toggle-vis" title="주석 보기/숨기기"><i data-lucide="eye"></i><span>주석 보기</span></button>
         <button class="btn ghost sm share-song" title="이 악보(주석 포함)를 링크로 공유"><i data-lucide="share-2"></i><span>공유</span></button>
         ${ytButton(song, { cls: 'ed-yt' })}
@@ -124,6 +124,7 @@ export function openEditor(song, { annoId } = {}) {
       <div class="tb-resizer" title="끌어서 도구 막대 너비 조절 (두 번 누르면 자동)"><span></span></div>
       <div class="ed-stage"><canvas></canvas>
         <div class="mini-bar">
+          <button data-mtool="select" title="선택·이동 — 한 손가락으로 화면 밀기, 주석 누르면 선택"><i data-lucide="mouse-pointer-2"></i></button>
           <button data-mtool="pen" title="펜으로 그리기"><i data-lucide="pen-line"></i></button>
           <button data-mtool="hl" title="형광펜"><i data-lucide="highlighter"></i></button>
           <button data-mtool="text" title="텍스트"><i data-lucide="type"></i></button>
@@ -1371,7 +1372,7 @@ export function openEditor(song, { annoId } = {}) {
       const r = upper.getBoundingClientRect();
       ptrs.set(e.pointerId, { x: e.clientX - r.left, y: e.clientY - r.top, type: e.pointerType });
       const touches = [...ptrs.values()].filter(p => p.type === 'touch').length;
-      const wantNav = tool === 'hand' || (e.pointerType === 'touch' && (penOnly || touches >= 2)) || e.button === 1;
+      const wantNav = tool === 'hand' || (e.pointerType === 'touch' && (penOnly || touches >= 2 || (tool === 'select' && !canvas.findTarget(e, false)))) || e.button === 1;
       if (wantNav) {
         if (!navActive) cancelDrawing(e);
         navActive = true; startNav();
@@ -1461,8 +1462,9 @@ export function openEditor(song, { annoId } = {}) {
     }, true);
 
     // ---- 도구 막대 보기: 전체보기 / 부분보기 / 최소보기 ----
-    const UI_MODES = [['full', '전체보기', 'panel-top'], ['compact', '부분보기', 'panel-top-close'], ['min', '최소보기', 'minimize-2']];
-    let uiMode = localStorage.getItem('edUi') || (innerWidth < 600 ? 'compact' : 'full');
+    // 최소 → 부분 → 전체 순서로 점점 많이. 폰은 처음에 최소 보기(악보를 크게)
+    const UI_MODES = [['min', '최소'], ['compact', '부분'], ['full', '전체']];
+    let uiMode = localStorage.getItem('edUi2') || (innerWidth < 600 ? 'min' : innerWidth < 1000 ? 'compact' : 'full');
     // ---- 가로 화면 왼쪽 도구 막대 너비: 모니터에 맞춰 자동 + 끌어서 조절 ----
     const tb = $('.ed-toolbar', el), rz = $('.tb-resizer', el);
     const sideMode = () => matchMedia('(orientation: landscape) and (min-width: 640px)').matches;
@@ -1497,13 +1499,13 @@ export function openEditor(song, { annoId } = {}) {
     window.addEventListener('resize', onWinResize);
 
     function setUi(m) {
-      uiMode = m; localStorage.setItem('edUi', m);
+      uiMode = m; localStorage.setItem('edUi2', m);
       el.dataset.ui = m;
       requestAnimationFrame(fitSidebar);
-      const [, label, ic] = UI_MODES.find(x => x[0] === m);
-      $('.ui-mode', el).innerHTML = `<i data-lucide="${ic}"></i><span>${label}</span>`; icons();
+      const n = UI_MODES.findIndex(x => x[0] === m), label = UI_MODES[n][1];
+      $('.ui-mode', el).innerHTML = `<span class="ui-badge"><b>${label}</b><small>보기</small></span><span class="ui-dots">${UI_MODES.map((x, k) => `<i class="${k <= n ? 'on' : ''}"></i>`).join('')}</span>`;
     }
-    $('.ui-mode', el).onclick = () => { const i = UI_MODES.findIndex(x => x[0] === uiMode); setUi(UI_MODES[(i + 1) % 3][0]); toast(UI_MODES[(UI_MODES.findIndex(x => x[0] === uiMode))][1] + '로 바꿨어요'); };
+    $('.ui-mode', el).onclick = () => { const i = UI_MODES.findIndex(x => x[0] === uiMode); setUi(UI_MODES[(i + 1) % 3][0]); toast(`도구 막대: ${UI_MODES[(i + 1) % 3][1]} 보기`); };
     $('.mini-bar', el).addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.mtool) setTool(b.dataset.mtool);
@@ -1652,7 +1654,7 @@ export function openEditor(song, { annoId } = {}) {
     };
 
     drawVersions();
-    setTool('pen');
+    setTool('select');            // 처음엔 선택·이동: 한 손가락으로 화면을 밀고 당겨도 줄이 그어지지 않게
     await loadPage(0);
   });
 }
