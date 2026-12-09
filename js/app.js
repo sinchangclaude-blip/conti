@@ -105,7 +105,14 @@ window.addEventListener('beforeunload', e => {
 
 // 시작
 icons();
-goTab((location.hash || '#library').slice(1).replace(/[^a-z]/g, '') || 'library');
+// 공유 링크의 「앱 설치·데이터 연결」: #setup=<배포 ID> 로 열면 설정에 주소를 미리 채워 둠
+const setupM = location.hash.match(/^#setup=([\w-]{20,})/);
+if (setupM) {
+  const url = `https://script.google.com/macros/s/${setupM[1]}/exec`;
+  history.replaceState(null, '', location.pathname);
+  if (cfg.connected && cfg.url === url) { goTab('library'); setTimeout(() => toast('이미 셀라찬양단 자료와 연결되어 있어요', 'ok'), 500); }
+  else { sessionStorage.setItem('setupUrl', url); goTab('settings'); }
+} else goTab((location.hash || '#library').slice(1).replace(/[^a-z]/g, '') || 'library');
 paintSync();
 if (cfg.connected) sync().catch(e => toast('동기화 오류: ' + e.message, 'error')).finally(() => setTimeout(startAfq, 4000));
 else if (!localStorage.getItem('welcomed')) {

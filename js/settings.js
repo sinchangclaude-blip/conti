@@ -125,6 +125,14 @@ export async function renderSettings() {
   $('#scaleSeg').querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.v === curScale); b.onclick = () => { localStorage.setItem('uiScale', b.dataset.v); const z = applyUiScale(); renderSettings(); toast(`화면 크기 ${Math.round(z * 100)}%`); }; });
   $('#themeSeg').querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.v === theme); b.onclick = () => { localStorage.setItem('theme', b.dataset.v); applyTheme(); renderSettings(); }; });
 
+  const setupUrl = sessionStorage.getItem('setupUrl');
+  if (setupUrl && $('#gsUrl')) {
+    sessionStorage.removeItem('setupUrl');
+    $('#gsUrl').value = setupUrl;
+    const card = $('#gsUrl').closest('section');
+    if (card) { card.classList.add('setup-flash'); card.scrollIntoView({ block: 'center' }); }
+    setTimeout(() => { $('#gsKey').focus(); toast('데이터 주소를 채워 두었어요. 인도자에게 받은 팀 비밀번호만 넣고 「연결 테스트 후 저장」을 누르세요'); }, 400);
+  }
   $('#gsSave').onclick = async () => {
     const url = $('#gsUrl').value.trim(), key = $('#gsKey').value;
     if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)) return toast('주소는 https://script.google.com/…/exec 형태여야 해요', 'error');

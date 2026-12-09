@@ -61,6 +61,7 @@ async function start() {
       ${isSong && s0 ? `<div class="badges" style="margin-top:6px"><span class="badge key">${esc(keyName(s0.key, s0.mode))}</span>${s0.bpm ? `<span class="badge">${esc(s0.bpm)} BPM</span>` : ''}${s0.songForm ? `<span class="so-flow">${esc(s0.songForm)}</span>` : ''}</div>` : ''}
       ${conti.leader ? `<div class="sc-leader">인도 ${esc(conti.leader)}</div>` : ''}
       ${conti.memo ? `<p class="share-memo">${esc(conti.memo).replace(/\n/g, '<br>')}</p>` : ''}
+      <button class="btn primary present-big" id="btnPresent"><i data-lucide="monitor-play"></i>예배용 전자악보로 보기<small>전체 화면 · 화면 터치나 페달로 넘기기</small></button>
     </section>
     <div class="share-layout">
       <section class="card share-order">
@@ -91,8 +92,25 @@ async function start() {
           ${s.pages.map((p, pi) => `<div class="ss-page" data-i="${i}" data-pi="${pi}"><div class="ss-ph" style="aspect-ratio:${p.w || 1000}/${p.h || 1400}"><span class="spinner"></span></div></div>`).join('')}
         </article>`;
       }).join('')}
+    </section>
+    <section class="card join-guide">
+      <h2><i data-lucide="smartphone"></i>셀라찬양단원이신가요? 앱으로 받아 쓰기</h2>
+      <p class="muted">이 링크는 설치 없이 보기만 하는 페이지예요. 앱을 설치하고 팀 자료에 연결하면 모든 악보·콘티를 받아 보고, 내 메모도 적을 수 있어요.</p>
+      <ol class="jg-steps">
+        <li><b>앱 열기</b> — 아래 「앱 설치·연결하기」를 누르면 앱이 열리고 <b>데이터 주소가 자동으로 채워져요</b>.</li>
+        <li><b>앱 설치</b> — 안드로이드: 크롬 메뉴 ⋮ → <b>앱 설치</b>(또는 홈 화면에 추가) · 아이폰: 사파리 공유 버튼 → <b>홈 화면에 추가</b></li>
+        <li><b>팀 비밀번호 입력</b> — 설정 화면의 「팀 비밀번호」 칸에 <b>인도자에게 따로 받은 비밀번호</b>를 넣고 <b>연결 테스트 후 저장</b>을 누르면 끝!</li>
+      </ol>
+      <div class="btn-row">
+        <a class="btn primary" href="./#setup=${encodeURIComponent(DEP)}" target="_blank" rel="noopener"><i data-lucide="download"></i>앱 설치·연결하기</a>
+        <button class="btn ghost" id="copySetup"><i data-lucide="copy"></i>연결 링크 복사</button>
+      </div>
+      <p class="muted small">※ 비밀번호는 보안을 위해 이 페이지에 적혀 있지 않아요.</p>
     </section>`;
   icons();
+  const setupLink = new URL(`./#setup=${DEP}`, location.href).href;
+  $('#openApp').href = setupLink;
+  $('#copySetup').onclick = async () => { try { await navigator.clipboard.writeText(setupLink); toast('앱 설치·연결 링크를 복사했어요', 'ok'); } catch { prompt('이 링크를 복사하세요', setupLink); } };
 
   const ref = createRefPanel($('#shareRef'));
   ref.update(conti, songsById);
@@ -104,6 +122,8 @@ async function start() {
     if (pg) openLightbox(+pg.closest('.ss-page').dataset.i, +pg.closest('.ss-page').dataset.pi);
   });
 
+  const all = [];
+  items.forEach((it, i) => songsById.get(it.songId).pages.forEach((p, pi) => all.push([i, pi])));
   // 악보 그리기(화면에 보일 때 차례대로)
   const urls = new Map();
   async function draw(el) {
@@ -130,6 +150,102 @@ async function start() {
   }), { rootMargin: '600px 0px' });
   $$('.ss-page').forEach(el => io.observe(el));
 
+  $('#btnPresent').onclick = () => openPresenter(0);
+  $('#presentTop')?.addEventListener('click', () => openPresenter(0));
+
+  // ---- 예배용 전자악보(프레젠테이션 모드) ----
+  const NEXT_KEYS = ['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter', 'MediaTrackNext', 'n', 'N'];
+  const PREV_KEYS = ['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace', 'MediaTrackPrevious', 'p', 'P'];
+  async function pageUrl(a, b) {
+    const key = `${a}:${b}:${showAnno}`;
+    if (!urls.has(key)) await draw($(`.ss-page[data-i="${a}"][data-pi="${b}"]`));
+    return urls.get(key) || '';
+  }
+  function openPresenter(startSong = 0) {
+    let k = Math.max(0, all.findIndex(([a]) => a === startSong));
+    let two = localStorage.getItem('shPresTwo') === '1';
+    const pv = h(`<div class="presenter">
+      <div class="pr-stage"><div class="pr-pages"></div></div>
+      <div class="pr-zone prev" aria-label="이전 쪽"></div><div class="pr-zone next" aria-label="다음 쪽"></div>
+      <div class="pr-bar top">
+        <button class="pr-btn pr-close" title="닫기"><i data-lucide="x"></i></button>
+        <div class="pr-info"></div>
+        <button class="pr-btn pr-list" title="곡 목록"><i data-lucide="list-music"></i><span>곡 목록</span></button>
+        <button class="pr-btn pr-anno" title="주석 켜기/끄기"><i data-lucide="pen-line"></i><span></span></button>
+        <button class="pr-btn pr-two" title="가로 화면에서 두 쪽씩 보기"><i data-lucide="book-open"></i><span>두 쪽</span></button>
+        <button class="pr-btn pr-full" title="전체 화면"><i data-lucide="maximize"></i></button>
+      </div>
+      <div class="pr-bar bottom"><span class="pr-count"></span><span class="pr-next"></span></div>
+      <div class="pr-drawer" hidden><b>곡 목록</b>${items.map((it, i) => { const s = songsById.get(it.songId); return `<button data-song="${i}"><span class="num">${i + 1}</span>${esc(s.title)}<span class="badge key">${esc(it.key ? keyName(it.key, s.mode) : keyName(s.key, s.mode))}</span></button>`; }).join('')}</div>
+      <div class="pr-hint">화면 오른쪽을 누르면 다음 쪽, 왼쪽은 이전 쪽 · 가운데를 누르면 메뉴</div>
+    </div>`);
+    document.body.appendChild(pv); document.body.classList.add('no-scroll'); icons();
+    let wake = null;
+    const lockWake = async () => { try { wake = await navigator.wakeLock?.request('screen'); } catch {} };
+    lockWake();
+    const onVis = () => { if (document.visibilityState === 'visible') lockWake(); };
+    document.addEventListener('visibilitychange', onVis);
+    const twoNow = () => two && innerWidth > innerHeight * 1.15;
+    let barT = null;
+    const showBars = (ms = 3200) => { pv.classList.add('bars'); clearTimeout(barT); barT = setTimeout(() => { if (!$('.pr-drawer', pv).hidden) return; pv.classList.remove('bars'); }, ms); };
+    const show = async () => {
+      const step = twoNow() ? 2 : 1;
+      const [a] = all[k], it = items[a], s = songsById.get(it.songId);
+      const flow = it.flow || s.songForm;
+      $('.pr-info', pv).innerHTML = `<b>${a + 1}. ${esc(s.title)}</b><span class="badge key">${esc(it.key ? keyName(it.key, s.mode) : keyName(s.key, s.mode))}</span>${flow ? `<span class="flow">${esc(flow)}</span>` : ''}`;
+      const ks = [k]; if (step === 2 && all[k + 1]) ks.push(k + 1);
+      $('.pr-count', pv).textContent = `${a + 1}곡 / ${items.length}곡 · ${ks.map(x => x + 1).join('–')} / ${all.length}쪽`;
+      const nx = all[ks[ks.length - 1] + 1];
+      $('.pr-next', pv).textContent = nx && nx[0] !== a ? `다음 곡: ${songsById.get(items[nx[0]].songId).title}` : (nx ? '' : '마지막 쪽이에요');
+      $('.pr-anno span', pv).textContent = showAnno ? '주석 끄기' : '주석 켜기';
+      $('.pr-two', pv).classList.toggle('on', two);
+      $$('.pr-drawer [data-song]', pv).forEach(b => b.classList.toggle('on', +b.dataset.song === a));
+      const box = $('.pr-pages', pv);
+      box.classList.toggle('two', ks.length === 2);
+      const srcs = await Promise.all(ks.map(x => pageUrl(...all[x])));
+      box.innerHTML = srcs.map(u => `<img src="${u}" alt="">`).join('');
+      // 다음 쪽 미리 그려 두기
+      [ks[ks.length - 1] + 1, ks[ks.length - 1] + 2].forEach(x => { if (all[x]) pageUrl(...all[x]).catch(() => {}); });
+    };
+    const go = d => {
+      const step = twoNow() ? 2 : 1, nk = k + d * step;
+      if (nk < 0) { k = 0; toast('첫 쪽이에요'); return; }
+      if (nk > all.length - 1) { toast('마지막 쪽이에요'); return; }
+      k = nk; show();
+    };
+    const close = fromPop => {
+      pv.remove(); document.body.classList.remove('no-scroll');
+      document.removeEventListener('keydown', onKey); window.removeEventListener('popstate', onPop); document.removeEventListener('visibilitychange', onVis);
+      try { wake && wake.release(); } catch {}
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      if (fromPop !== true) history.back();
+    };
+    const onPop = () => close(true);
+    history.pushState({ pr: 1 }, '', location.href); window.addEventListener('popstate', onPop);
+    const onKey = e => {
+      if (NEXT_KEYS.includes(e.key)) { e.preventDefault(); go(1); }
+      else if (PREV_KEYS.includes(e.key)) { e.preventDefault(); go(-1); }
+      else if (e.key === 'Escape' && !document.fullscreenElement) close();
+    };
+    document.addEventListener('keydown', onKey);
+    $('.pr-zone.prev', pv).onclick = () => go(-1);
+    $('.pr-zone.next', pv).onclick = () => go(1);
+    $('.pr-stage', pv).onclick = () => { if (pv.classList.contains('bars')) pv.classList.remove('bars'); else showBars(); };
+    $('.pr-close', pv).onclick = () => close();
+    $('.pr-list', pv).onclick = () => { const d = $('.pr-drawer', pv); d.hidden = !d.hidden; showBars(); };
+    $('.pr-drawer', pv).onclick = e => { const b = e.target.closest('[data-song]'); if (!b) return; k = all.findIndex(([a]) => a === +b.dataset.song); $('.pr-drawer', pv).hidden = true; show(); showBars(1500); };
+    $('.pr-anno', pv).onclick = () => { showAnno = !showAnno; $('#toggleAnno span').textContent = showAnno ? '주석 끄기' : '주석 켜기'; show(); showBars(); };
+    $('.pr-two', pv).onclick = () => { two = !two; localStorage.setItem('shPresTwo', two ? '1' : '0'); if (two && innerWidth <= innerHeight * 1.15) toast('두 쪽 보기는 화면을 가로로 돌렸을 때 적용돼요'); show(); showBars(); };
+    $('.pr-full', pv).onclick = () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else pv.requestFullscreen?.().catch(() => toast('이 기기에서는 전체 화면을 지원하지 않아요')); };
+    let sx = null, sy = null;
+    pv.addEventListener('touchstart', e => { if (e.touches.length === 1) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; } else sx = null; }, { passive: true });
+    pv.addEventListener('touchend', e => { if (sx === null) return; const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx < 0 ? 1 : -1); sx = null; });
+    addEventListener('resize', () => pv.isConnected && show());
+    if (pv.requestFullscreen && !document.fullscreenElement) pv.requestFullscreen().catch(() => {});
+    show(); showBars(4500);
+    setTimeout(() => $('.pr-hint', pv)?.remove(), 4500);
+  }
+
   $('#toggleAnno').onclick = () => {
     showAnno = !showAnno;
     $('#toggleAnno span').textContent = showAnno ? '주석 끄기' : '주석 켜기';
@@ -137,8 +253,6 @@ async function start() {
   };
 
   // 크게 보기(좌우로 넘기기)
-  const all = [];
-  items.forEach((it, i) => songsById.get(it.songId).pages.forEach((p, pi) => all.push([i, pi])));
   function openLightbox(i, pi) {
     let k = all.findIndex(([a, b]) => a === i && b === pi);
     const lb = h(`<div class="viewer"><div class="v-top"><button class="icon-btn v-close"><i data-lucide="x"></i></button><div class="v-info"></div></div>
