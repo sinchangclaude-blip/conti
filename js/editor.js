@@ -112,9 +112,12 @@ export function openEditor(song, { annoId } = {}) {
           <button class="icon-btn redo" title="다시 실행 (Ctrl+Y)"><i data-lucide="redo-2"></i></button>
           <button class="icon-btn dup-sel" title="선택한 주석 복사 (Ctrl+D)"><i data-lucide="copy"></i></button>
           <button class="icon-btn del-sel" title="선택한 주석 삭제"><i data-lucide="trash-2"></i></button>
-          <button class="icon-btn zoom-out" title="축소"><i data-lucide="zoom-out"></i></button>
-          <button class="icon-btn zoom-fit" title="화면에 맞추기"><i data-lucide="scan"></i></button>
-          <button class="icon-btn zoom-in" title="확대"><i data-lucide="zoom-in"></i></button>
+          <div class="view-size" role="group" aria-label="보기 크기">
+            <button class="vs-btn zoom-width" title="악보를 화면 너비에 꽉 차게 크게 보기 (위아래로 밀어서 보기)"><i data-lucide="move-horizontal"></i><span>크게 보기</span></button>
+            <button class="vs-btn zoom-fit" title="악보 한 장 전체를 화면에 보기"><i data-lucide="file"></i><span>한 장 보기</span></button>
+            <button class="vs-btn zoom-out" title="조금 작게"><i data-lucide="minus"></i><span>작게</span></button>
+            <button class="vs-btn zoom-in" title="조금 크게"><i data-lucide="plus"></i><span>크게</span></button>
+          </div>
           <button class="icon-btn bg-pick" title="악보 바깥 배경색 고르기"><i data-lucide="paint-bucket"></i></button>
         </div>
       </div>
@@ -176,6 +179,16 @@ export function openEditor(song, { annoId } = {}) {
       const z = Math.min(W / imgW, H / imgH) * 0.97;
       return [z, 0, 0, z, (W - imgW * z) / 2, (H - imgH * z) / 2];
     };
+    // 너비 맞춤: 악보를 화면 너비에 꽉 차게(가장 크게), 위쪽부터
+    const widthVpt = () => {
+      const W = canvas.getWidth(), H = canvas.getHeight();
+      const z = (W / imgW) * 0.98;
+      if (imgH * z <= H) return fitVpt();
+      return [z, 0, 0, z, (W - imgW * z) / 2, 8];
+    };
+    let viewMode = 'width';                              // width(크게 보기) · page(한 장 보기) · free(직접 확대)
+    const modeVpt = () => viewMode === 'page' ? fitVpt() : widthVpt();
+    const paintView = () => { $$('.view-size .zoom-width, .view-size .zoom-fit', el).forEach(b => b.classList.toggle('on', (b.classList.contains('zoom-width') ? 'width' : 'page') === viewMode)); };
 
     // ---- 저장 ----
     const setState = t => $('.save-state', el).textContent = t;
@@ -285,7 +298,8 @@ export function openEditor(song, { annoId } = {}) {
         const objs = await new Promise(r => fabric.util.enlivenObjects(pageAnno(content, p), r));
         objs.forEach(o => { prepObj(o); canvas.add(o); });
         restoring = false;
-        canvas.setViewportTransform(fitVpt());
+        if (viewMode === 'free') viewMode = 'width';
+        canvas.setViewportTransform(modeVpt()); paintView();
         canvas.requestRenderAll();
         hist = [JSON.stringify(snapshot())]; histPos = 0; updateBtns();
         pageLoaded = true;
@@ -1175,7 +1189,7 @@ export function openEditor(song, { annoId } = {}) {
     canvas.on('object:added', e => { if (!restoring && !e.target._temp) pushHist(); });
     canvas.on('object:modified', () => pushHist());
     // 악보(그림) 밖은 밝은 파스텔 색(또는 회색)으로 칠해 구분
-    const applyStageBg = () => { const b = edBg(); stage.style.background = document.documentElement.dataset.theme === 'dark' ? '' : b.c; };
+    const applyStageBg = () => { const b = edBg(); stage.style.background = b.id === 'gray' ? '' : b.c; };
     applyStageBg();
     $('.bg-pick', el).onclick = ev => {
       const old = $('.bg-pop', el); if (old) { old.remove(); return; }
@@ -1195,7 +1209,7 @@ export function openEditor(song, { annoId } = {}) {
       const W = canvas.getWidth(), H = canvas.getHeight();
       const dark = document.documentElement.dataset.theme === 'dark';
       const bg = edBg();
-      if (!dark && bg.id !== 'gray') {                    // 파스텔: 바깥을 밝은 색으로 덮고 종이 그림자
+      if (bg.id !== 'gray') {                    // 파스텔: 바깥을 밝은 색으로 덮고 종이 그림자
         ctx.save();
         ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.rect(x, y, w, hh);
         ctx.fillStyle = bg.c; ctx.fill('evenodd');
@@ -1380,6 +1394,7 @@ export function openEditor(song, { annoId } = {}) {
         let z = clampZoom(nav.v[0] * d / (nav.d || d));
         const k = z / nav.v[0];
         v[0] = v[3] = z;
+        if (Math.abs(k - 1) > 0.002 && viewMode !== 'free') { viewMode = 'free'; paintView(); }
         v[4] = c.x - (nav.c.x - nav.v[4]) * k;
         v[5] = c.y - (nav.c.y - nav.v[5]) * k;
       } else {
@@ -1398,16 +1413,33 @@ export function openEditor(song, { annoId } = {}) {
     stage.addEventListener('pointerup', endPtr, true);
     stage.addEventListener('pointercancel', endPtr, true);
     const clampZoom = z => { const f = fitVpt()[0]; return Math.min(f * 8, Math.max(f * 0.5, z)); };
+    // 마우스 휠: 위아래로 넘겨 보기 · Ctrl(⌘)+휠 또는 터치패드 두 손가락 벌리기: 확대·축소
+    const panLimit = v => {
+      const H = canvas.getHeight(), W = canvas.getWidth(), ch = imgH * v[0], cw = imgW * v[0];
+      v[5] = ch > H ? Math.min(40, Math.max(H - ch - 40, v[5])) : (H - ch) / 2;
+      v[4] = cw > W ? Math.min(40, Math.max(W - cw - 40, v[4])) : (W - cw) / 2;
+      return v;
+    };
     canvas.on('mouse:wheel', opt => {
       const e = opt.e;
-      const z = clampZoom(canvas.getZoom() * Math.pow(0.999, e.deltaY));
-      canvas.zoomToPoint({ x: e.offsetX, y: e.offsetY }, z);
       e.preventDefault(); e.stopPropagation();
+      if (e.ctrlKey || e.metaKey) {
+        const z = clampZoom(canvas.getZoom() * Math.pow(0.995, e.deltaY));
+        canvas.zoomToPoint({ x: e.offsetX, y: e.offsetY }, z);
+        viewMode = 'free'; paintView();
+      } else {
+        const v = canvas.viewportTransform.slice();
+        v[5] -= e.deltaY; v[4] -= e.shiftKey ? e.deltaY : e.deltaX;
+        canvas.setViewportTransform(panLimit(v));
+        if (!localStorage.getItem('wheelTip')) { localStorage.setItem('wheelTip', '1'); toast('마우스 휠은 위아래로 넘겨 보기예요. 확대·축소는 Ctrl+휠 또는 「크게·작게」 버튼'); }
+      }
     });
-    const zoomBy = k => canvas.zoomToPoint({ x: canvas.getWidth() / 2, y: canvas.getHeight() / 2 }, clampZoom(canvas.getZoom() * k));
+    const zoomBy = k => { canvas.zoomToPoint({ x: canvas.getWidth() / 2, y: canvas.getHeight() / 2 }, clampZoom(canvas.getZoom() * k)); viewMode = 'free'; paintView(); };
     $('.zoom-in', el).onclick = () => zoomBy(1.25);
     $('.zoom-out', el).onclick = () => zoomBy(0.8);
-    $('.zoom-fit', el).onclick = () => canvas.setViewportTransform(fitVpt());
+    $('.zoom-fit', el).onclick = () => { viewMode = 'page'; canvas.setViewportTransform(fitVpt()); paintView(); };
+    $('.zoom-width', el).onclick = () => { viewMode = 'width'; canvas.setViewportTransform(widthVpt()); paintView(); };
+    paintView();
     // 그리기 방법: 손가락(한 손가락 그리기, 두 손가락 이동·확대) / 펜(펜으로만 그리기, 손가락은 이동·확대)
     const paintIm = () => $$('[data-im]', el).forEach(b => b.classList.toggle('on', (b.dataset.im === 'pen') === penOnly));
     $('.input-mode', el).onclick = e => {
@@ -1591,11 +1623,11 @@ export function openEditor(song, { annoId } = {}) {
       const W0 = canvas.getWidth(), H0 = canvas.getHeight();
       if (W0 === stage.clientWidth && H0 === stage.clientHeight) return;
       const v = canvas.viewportTransform.slice();
-      const wasFit = Math.abs(v[0] - fitVpt()[0]) < 1e-6;
+      const wasFit = viewMode !== 'free';
       // 화면 가운데에 있던 악보 위치를 기억해 두었다가 그대로 유지(키보드가 떠도 확대가 풀리지 않게)
       const cx = (W0 / 2 - v[4]) / v[0], cy = (H0 / 2 - v[5]) / v[3];
       canvas.setDimensions({ width: stage.clientWidth, height: stage.clientHeight });
-      if (wasFit) canvas.setViewportTransform(fitVpt());
+      if (wasFit) canvas.setViewportTransform(modeVpt());
       else { v[4] = stage.clientWidth / 2 - cx * v[0]; v[5] = stage.clientHeight / 2 - cy * v[3]; canvas.setViewportTransform(v); }
     });
     ro.observe(stage);

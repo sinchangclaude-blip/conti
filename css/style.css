@@ -1176,3 +1176,10 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .live-big.on-air small { color: #fff !important; }
 .live-big.on-air .lv-dot { background: #fff; }
 @keyframes onAir { 50% { box-shadow: 0 0 0 6px rgba(214,31,51,.18); } }
+/* 그림판 보기 크기 */
+.view-size { display: inline-flex; flex-wrap: wrap; gap: 3px; padding: 3px; border-radius: 12px; background: color-mix(in srgb, var(--primary) 7%, var(--surface)); border: 1px solid var(--line); }
+.view-size .vs-btn { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 46px; height: 42px; padding: 2px 6px; border: 0; border-radius: 9px; background: transparent; color: var(--text); cursor: pointer; font-weight: 700; }
+.view-size .vs-btn svg { width: 18px; height: 18px; }
+.view-size .vs-btn span { font-size: 10.5px; line-height: 1; white-space: nowrap; }
+.view-size .vs-btn:hover { background: var(--surface); }
+.view-size .vs-btn.on { background: var(--primary); color: #fff; }
