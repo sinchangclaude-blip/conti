@@ -71,9 +71,11 @@ on('changed', d => {
 });
 
 // ---- 전체 화면(프리젠테이션)일 때도 대화상자·알림이 보이도록 그 안으로 옮김 ----
+// (참조를 붙잡아 두어, 전체 화면 요소가 먼저 지워져도 다시 본문으로 되돌릴 수 있게)
+const ROOTS = ['modalRoot', 'toastRoot'].map(id => document.getElementById(id));
 document.addEventListener('fullscreenchange', () => {
   const host = document.fullscreenElement || document.body;
-  ['modalRoot', 'toastRoot'].forEach(id => { const n = document.getElementById(id); if (n && n.parentElement !== host) host.appendChild(n); });
+  ROOTS.forEach(n => { if (n && n.parentElement !== host) host.appendChild(n); });
 });
 
 // ---- 뒤로 가기 보호: 열린 창부터 닫고, 첫 화면에서는 종료 확인 ----

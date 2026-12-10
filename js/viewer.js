@@ -216,6 +216,7 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
     try { wake && wake.release(); } catch {}
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     cache.forEach(p => p.then(r => URL.revokeObjectURL(r.url)).catch(() => {}));
+    ['modalRoot', 'toastRoot'].forEach(id => { const n = el.querySelector('#' + id); if (n) document.body.appendChild(n); });   // 창·알림 자리는 지우지 않고 되돌림
     el.remove(); document.body.classList.remove('no-scroll');
   }
   $('.v-close', el).onclick = close;
