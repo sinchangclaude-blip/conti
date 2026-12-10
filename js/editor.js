@@ -27,7 +27,7 @@ const CUE_ACTS = ['In', 'Out', 'Solo'];
 const CUE_ALL = ['All In', 'All Out', 'Band Only', 'Vocal Only', 'Break', 'Stop', 'Build up', 'Drop', 'Hit', 'Fill', 'Groove', 'Half time', 'Double time'];
 const TONES = ['Clean', 'Crunch', 'Drive', 'OD', 'Fuzz', 'Lead', 'Delay', 'Reverb', 'Ambient', 'Swell', 'Tremolo', 'Palm mute', 'Mute', 'Open', 'Piano', 'E.Piano', 'Rhodes', 'Organ', 'Pad', 'Strings', 'Brass', 'Bell', 'Arp', 'Sub', 'Hi-hat', 'Ride', 'Crash', 'Rim', 'Cross stick', 'Brush', 'Shaker', 'Tom fill'];
 const STAMP_KIND = new Map([...SECTION_BOX.map(t => [t, 'box']), ...CUE_ALL.map(t => [t, 'cue']), ...CUE_INST.flatMap(([e]) => CUE_ACTS.map(a => [`${e} ${a}`, 'cue'])), ...TONES.map(t => [t, 'tone'])]);
-const SF_PARTS = ['Intro', 'V', 'V1', 'V2', 'V3', 'Pre', 'C', 'C2', 'B', 'Interlude', 'Outro', 'Ending', '×2', '(마디추가)'];
+const SF_PARTS = ['Intro', 'V', 'V1', 'V2', 'V3', 'Pre', 'C', 'C2', 'B', 'Interlude', 'Outro', 'Ending', '×2', '(마디추가)', '전조'];
 const PEN_COLORS = ['#111111', '#e03131', '#1c64f2', '#2b8a3e', '#f08c00', '#7048e8'];
 const HL_COLORS = ['#ffd43b', '#8ce99a', '#faa2c1', '#74c0fc'];
 const TOOLS = [
