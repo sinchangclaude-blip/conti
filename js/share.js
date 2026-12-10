@@ -13,6 +13,20 @@ let showAnno = true;
 const fileCache = new Map();
 const annoCache = new Map();
 
+// ---- 이 기기에 다운받기(앱 없이 링크로 볼 때도 인터넷 없이 열리게) ----
+const ODB = 'sela-share-offline';
+function idb() {
+  return new Promise((ok, no) => { const r = indexedDB.open(ODB, 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+}
+async function kv(mode, fn) {
+  const d = await idb();
+  return new Promise((ok, no) => { const t = d.transaction('kv', mode); const req = fn(t.objectStore('kv')); t.oncomplete = () => ok(req && req.result); t.onerror = () => no(t.error); });
+}
+const kvGet = k => kv('readonly', st => st.get(k)).catch(() => undefined);
+const kvPut = (k, v) => kv('readwrite', st => st.put(v, k));
+const OKEY = `${CID}:${TOK}`;
+let offlineData = null;   // 다운받아 둔 콘티(인터넷 안 될 때 사용)
+
 async function call(action, extra = {}) {
   const res = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, c: CID, t: TOK, k: KIND, a: AID, ...extra }) });
   const data = JSON.parse(await res.text());
@@ -21,7 +35,9 @@ async function call(action, extra = {}) {
 }
 function getFile(id) {
   if (!fileCache.has(id)) {
-    const p = call('sharedFile', { id }).then(r => base64ToBlob(r.data, r.mime));
+    const net = () => call('sharedFile', { id }).then(r => base64ToBlob(r.data, r.mime));
+    // 다운받아 둔 파일이 있으면 그것부터(빠르고 인터넷 없어도 됨)
+    const p = kvGet(`${OKEY}:f:${id}`).then(b => b || net());
     p.catch(() => fileCache.delete(id));
     fileCache.set(id, p);
   }
@@ -40,8 +56,13 @@ function fail(msg) {
 
 async function start() {
   if (!API || !CID || !TOK) return fail('링크 주소가 잘못되었어요. 받은 링크 전체를 다시 눌러 주세요.');
-  let data;
-  try { data = await call('shared'); } catch (e) { return fail(e.message); }
+  let data, fromSaved = false;
+  const savedRec = await kvGet(`${OKEY}:data`);
+  try { data = await call('shared'); }
+  catch (e) {
+    if (!savedRec) return fail(navigator.onLine ? e.message : '인터넷에 연결되어 있지 않아요. 이 콘티는 아직 이 기기에 다운받지 않았어요.');
+    data = savedRec.data; fromSaved = true;
+  }
   const { conti, songs, annos } = data;
   const songsById = new Map(songs.map(s => [s.id, s]));
   const items = (conti.items || []).filter(it => songsById.has(it.songId));
@@ -62,8 +83,10 @@ async function start() {
       ${isSong && s0 ? `<div class="badges" style="margin-top:6px"><span class="badge key">${esc(keyName(s0.key, s0.mode))}</span>${s0.bpm ? `<span class="badge">${esc(s0.bpm)} BPM</span>` : ''}${s0.songForm ? `<span class="so-flow">${esc(s0.songForm)}</span>` : ''}</div>` : ''}
       ${conti.leader ? `<div class="sc-leader">인도 ${esc(conti.leader)}</div>` : ''}
       ${conti.memo ? `<p class="share-memo">${esc(conti.memo).replace(/\n/g, '<br>')}</p>` : ''}
+      ${fromSaved ? `<div class="offline-note"><i data-lucide="wifi-off"></i>인터넷 없이 <b>${esc(new Date(savedRec.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}</b>에 다운받아 둔 악보를 보여 주고 있어요</div>` : ''}
       <div class="present-row">
         <button class="btn primary present-big" id="btnPresent"><i data-lucide="monitor-play"></i>예배용 전자악보로 보기<small>전체 화면 · 화면 터치나 페달로 넘기기</small></button>
+        <button class="btn present-big dl-big ${savedRec ? 'saved' : ''}" id="btnSaveOffline"><i data-lucide="${savedRec ? 'circle-check' : 'download'}"></i><span class="dl-t">${savedRec ? '이 기기에 다운받음' : '이 기기에 다운받기'}</span><small class="dl-sub">${savedRec ? '눌러서 최신 주석으로 다시 받기' : '인터넷이 안 될 때도 주석 있는 악보 보기'}</small></button>
         ${isSong ? '' : `<button class="btn present-big live-big" id="btnFollow"><span class="lv-dot"></span>실시간 따라가기<small class="lf-sub">인도자가 넘기는 화면을 함께 봐요</small></button>`}
       </div>
     </section>
@@ -155,6 +178,28 @@ async function start() {
   $$('.ss-page').forEach(el => io.observe(el));
 
   $('#btnPresent').onclick = () => openPresenter(0);
+  // 이 기기에 다운받기: 콘티 정보 + 악보 사진 + 주석 파일을 브라우저 저장소에
+  $('#btnSaveOffline').onclick = async () => {
+    const b = $('#btnSaveOffline'), sub = $('.dl-sub', b);
+    if (!navigator.onLine || fromSaved) return toast(savedRec ? '이미 이 기기에 다운받아 두었어요. 인터넷이 될 때 다시 누르면 최신으로 받아요' : '인터넷에 연결된 뒤 눌러 주세요');
+    b.disabled = true;
+    const ids = [];
+    items.forEach(it => { const s = songsById.get(it.songId); s.pages.forEach(p => ids.push(p.id)); });
+    annos.forEach(a => ids.push('anno_' + a.id));
+    let n = 0, bad = 0;
+    for (const id of ids) {
+      try { const blob = await call('sharedFile', { id }).then(r => base64ToBlob(r.data, r.mime)); await kvPut(`${OKEY}:f:${id}`, blob); fileCache.set(id, Promise.resolve(blob)); }
+      catch { bad++; }
+      sub.textContent = `받는 중… ${++n} / ${ids.length}`;
+    }
+    annoCache.clear(); urls.clear();
+    if (bad) { sub.textContent = `${bad}개를 받지 못했어요 — 다시 눌러 주세요`; b.disabled = false; return; }
+    await kvPut(`${OKEY}:data`, { at: Date.now(), data });
+    try { navigator.storage && navigator.storage.persist && await navigator.storage.persist(); } catch {}
+    b.classList.add('saved'); b.innerHTML = '<i data-lucide="circle-check"></i><span class="dl-t">이 기기에 다운받음</span><small class="dl-sub">인터넷 없이 이 링크를 열어도 주석 있는 악보가 보여요</small>';
+    icons(); b.disabled = false;
+    toast('다운받기 완료! 인터넷이 안 될 때도 이 링크로 볼 수 있어요', 'ok');
+  };
   if ($('#btnFollow')) {
     $('#btnFollow').onclick = () => openPresenter(0, { follow: true });
     // 지금 진행 중인지 가끔 확인해서 알려 주기
@@ -326,4 +371,6 @@ async function start() {
     show();
   }
 }
+// 인터넷 없이 이 링크를 다시 열 수 있도록 페이지 파일도 저장
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 start();

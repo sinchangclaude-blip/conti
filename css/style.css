@@ -1332,3 +1332,19 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .pinpad .pp-keys button:active { background: var(--primary); color: #fff; }
 .pinpad.shake { animation: ppShake .35s; }
 @keyframes ppShake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
+
+/* 콘티 다운받기 */
+.dl-box { display: grid; gap: 10px; }
+.dl-bar { height: 10px; border-radius: 6px; background: var(--line, #e5e7eb); overflow: hidden; }
+.dl-bar span { display: block; height: 100%; background: linear-gradient(90deg, #6d5bd0, #22a06b); transition: width .2s; }
+.dl-ok { display: flex; align-items: center; gap: 8px; color: #15803d; font-size: 15px; }
+.dl-ok svg { width: 22px; height: 22px; }
+.warn-t { color: #c2410c; }
+.dl-btn.saved { color: #15803d; border-color: #86efac; background: #f0fdf4; }
+.dl-btn.saved.old { color: #b45309; border-color: #fcd34d; background: #fffbeb; }
+[data-theme="dark"] .dl-btn.saved { background: #0f2a1b; }
+[data-theme="dark"] .dl-btn.saved.old { background: #2a2210; }
+
+.dl-big.saved { background: #f0fdf4; color: #166534; border-color: #86efac; }
+.offline-note { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; padding: 8px 12px; border-radius: 10px; background: #fffbeb; color: #92400e; font-size: 14px; }
+.offline-note svg { width: 18px; height: 18px; flex: none; }

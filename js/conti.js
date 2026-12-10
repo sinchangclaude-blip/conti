@@ -4,6 +4,7 @@ import { listSongs, getSong, saveSong, listAnnos, listContis, getConti, saveCont
 import { newFilter, applyFilter, songCard, fillThumbs, allThemesOf, filterBarFor, viewToggle, gridClass, setLibView, listHead, setViewCtx } from './library.js';
 import { createRefPanel, openListen, itemVideo } from './media.js';
 import { shareDialog } from './shareui.js';
+import { downloadDialog, offlineState, isMarked } from './offline.js';
 
 let cur = null;          // 편집 중인 콘티
 let dirty = false;
@@ -38,6 +39,7 @@ export function initConti(d) {
   $('#btnContiLive').onclick = () => { if (!cur.items.length) return toast('곡을 먼저 추가해 주세요'); if (!cur.id) return toast('콘티를 먼저 저장해 주세요'); if (dirty) return toast('바뀐 내용을 먼저 저장해 주세요'); readMeta(); deps.live(cur); };
   $('#btnContiExport').onclick = () => { if (!cur.items.length) return toast('곡을 먼저 추가해 주세요'); readMeta(); deps.exportConti(cur); };
   $('#btnUnlock').onclick = unlock;
+  $('#btnContiDl').onclick = () => { if (!cur.id) return toast('콘티를 먼저 저장해 주세요'); if (dirty) return toast('바뀐 내용을 먼저 저장해 주세요'); downloadDialog(cur, { onExport: deps.exportConti }); };
   $('#btnContiShare').onclick = () => { if (!cur.id) return toast('콘티를 먼저 저장해 주세요'); if (dirty) return toast('바뀐 내용을 먼저 저장해 주세요'); shareDialog(cur); };
   $('#btnPinChange').onclick = changePin;
   refPanel = createRefPanel($('#contiRef'));
@@ -314,12 +316,18 @@ export async function renderSaved() {
       <button class="btn live-btn sm" data-a="live" title="인도자가 넘기는 악보를 모두가 동시에 보기"><span class="lv-dot"></span>실시간 예배</button>
       <button class="btn ghost sm" data-a="share"><i data-lucide="share-2"></i>공유</button>
       ${vids ? `<button class="btn ghost sm" data-a="listen"><i data-lucide="headphones"></i>듣기</button>` : ''}
+      <button class="btn ghost sm dl-btn ${isMarked(c.id) ? 'saved' : ''}" data-a="dl" title="인터넷이 안 될 때도 보도록 악보·주석을 이 기기에 저장"><i data-lucide="${isMarked(c.id) ? 'circle-check' : 'download'}"></i><span>${isMarked(c.id) ? '다운받음' : '다운받기'}</span></button>
       <button class="btn ghost sm" data-a="export"><i data-lucide="printer"></i>인쇄</button>
       <button class="btn ghost sm" data-a="copy" title="이 콘티를 바탕으로 새 콘티 만들기"><i data-lucide="copy"></i>복제</button>
       <button class="icon-btn danger" data-a="del" title="삭제"><i data-lucide="trash-2"></i></button>
     </div></div>`;
   }).join('') : '<div class="empty small"><p>검색 결과가 없어요</p></div>';
   icons();
+  // 다운받은 콘티: 주석이 바뀌어 다시 받아야 하면 표시
+  for (const b of $$('.dl-btn.saved', el)) {
+    const c = saved.find(x => x.id === b.closest('.saved-card').dataset.id);
+    if (c && (await offlineState(c)) === 'old') { b.classList.add('old'); b.querySelector('span').textContent = navigator.onLine ? '새 주석 받기' : '다운받음(예전 것)'; }
+  }
 }
 
 async function onSavedClick(e) {
@@ -332,6 +340,7 @@ async function onSavedClick(e) {
   else if (a === 'listen') openListen(c, songsById);
   else if (a === 'share') shareDialog(c);
   else if (a === 'export') deps.exportConti(c);
+  else if (a === 'dl') downloadDialog(c, { onExport: deps.exportConti, onDone: renderSaved });
   else if (a === 'del') {
     if (!canEdit(c) && !(await askUnlock(c))) return;
     if (!(await confirmDialog(`"${c.title}" 콘티를 삭제할까요?\n(악보는 지워지지 않아요)`, { ok: '삭제', danger: true }))) return;
