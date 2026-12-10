@@ -15,19 +15,19 @@ const TEXT_ICONS = { stamp: 'V1', chord: 'C7' };
 const TOOL_TIPS = { stamp: '송폼 기호: Intro·V1·C·×2·D.S. 등을 골라 바로 찍기', chord: '코드: 곡 키에 맞는 코드나 텐션·재즈 코드를 골라 바로 찍기', text: '텍스트: 눌러서 글자 쓰기', pen: '펜으로 그리기', hl: '형광펜', eraser: '지우개: 문지른 부분만 지우기', objEraser: '선 지우기: 누른 선을 통째로 지우기', hand: '화면 이동', select: '선택·이동: 주석을 골라 옮기기·크기 바꾸기' };
 const FONT_SIZES = [16, 22, 30, 40, 54, 72]; // 원본 사진 폭 1000 기준 글자 크기
 const STAMP_SETS = [
-  ['구간', ['Intro', 'V1', 'V2', 'V3', 'Pre', 'C', 'C2', 'B', 'Interlude', 'Outro', 'Tag', 'Ending']],
+  ['구간', ['Intro', 'V', 'V1', 'V2', 'V3', 'Pre', 'C', 'C2', 'B', 'Interlude', 'Outro', 'Tag', 'Ending']],
   ['반복·기호', ['×2', '×3', '×4', '|:', ':|', 'D.S.', 'D.C.', 'Coda', 'Fine', 'rit.', 'a tempo', 'fermata ⌒', '↗ 전조', '1키 ↑', '반키 ↑', 'Fade out']],
   ['말', ['반복', '한번 더', '다같이', '남', '여', '솔로', '악기만', '브레이크', '조용히', '점점 크게', '점점 작게', '천천히', '끝']]
 ];
 const SECTION_STAMPS = new Set(STAMP_SETS[0][1]);
 // 섹션(네모 표시) · 악기 In/Out(둥근 표시) · 톤·음색(기울인 글자)
-const SECTION_BOX = ['Intro', 'Verse 1', 'Verse 2', 'Verse 3', 'Pre-Chorus', 'Chorus', 'Chorus 2', 'Bridge', 'Interlude', 'Instrumental', 'Solo', 'Refrain', 'Tag', 'Outro', 'Ending'];
+const SECTION_BOX = ['Intro', 'Verse', 'Verse 1', 'Verse 2', 'Verse 3', 'Pre-Chorus', 'Chorus', 'Chorus 2', 'Bridge', 'Interlude', 'Instrumental', 'Solo', 'Refrain', 'Tag', 'Outro', 'Ending'];
 const CUE_INST = [['Drum', '드럼'], ['Bass', '베이스'], ['EG', '일렉'], ['AG', '통기타'], ['Key', '건반'], ['Synth', '신디'], ['PAD', '패드'], ['Str', '스트링'], ['Vocal', '보컬']];
 const CUE_ACTS = ['In', 'Out', 'Solo'];
 const CUE_ALL = ['All In', 'All Out', 'Band Only', 'Vocal Only', 'Break', 'Stop', 'Build up', 'Drop', 'Hit', 'Fill', 'Groove', 'Half time', 'Double time'];
 const TONES = ['Clean', 'Crunch', 'Drive', 'OD', 'Fuzz', 'Lead', 'Delay', 'Reverb', 'Ambient', 'Swell', 'Tremolo', 'Palm mute', 'Mute', 'Open', 'Piano', 'E.Piano', 'Rhodes', 'Organ', 'Pad', 'Strings', 'Brass', 'Bell', 'Arp', 'Sub', 'Hi-hat', 'Ride', 'Crash', 'Rim', 'Cross stick', 'Brush', 'Shaker', 'Tom fill'];
 const STAMP_KIND = new Map([...SECTION_BOX.map(t => [t, 'box']), ...CUE_ALL.map(t => [t, 'cue']), ...CUE_INST.flatMap(([e]) => CUE_ACTS.map(a => [`${e} ${a}`, 'cue'])), ...TONES.map(t => [t, 'tone'])]);
-const SF_PARTS = ['Intro', 'V1', 'V2', 'V3', 'Pre', 'C', 'C2', 'B', 'Interlude', 'Outro', 'Ending', '×2'];
+const SF_PARTS = ['Intro', 'V', 'V1', 'V2', 'V3', 'Pre', 'C', 'C2', 'B', 'Interlude', 'Outro', 'Ending', '×2'];
 const PEN_COLORS = ['#111111', '#e03131', '#1c64f2', '#2b8a3e', '#f08c00', '#7048e8'];
 const HL_COLORS = ['#ffd43b', '#8ce99a', '#faa2c1', '#74c0fc'];
 const TOOLS = [

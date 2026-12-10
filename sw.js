@@ -1,5 +1,5 @@
 // 오프라인용 서비스 워커: 앱 화면 파일을 기기에 저장 (구글 서버 요청은 저장하지 않음)
-const CACHE = 'sela-conti-v3.30.0';
+const CACHE = 'sela-conti-v3.31.0';
 const SHELL = ['./', 'index.html', 'css/style.css', 'manifest.json', 'icons/icon-192.png', 'icons/apple-touch-icon.png', 'fonts/jua-brand.woff2',
   'js/app.js', 'js/util.js', 'js/store.js', 'js/library.js', 'js/editor.js', 'js/conti.js', 'js/viewer.js', 'js/export.js', 'js/render.js', 'js/settings.js', 'js/media.js', 'js/compose.js', 'js/shareui.js', 'js/parts.js', 'js/chords.js', 'js/tooltip.js', 'js/autofill.js', 'js/afqueue.js', 'js/bulk.js', 'js/notes.js', 'js/sfbuilder.js', 'js/scorebuild.js', 'js/live.js', 'js/livedlg.js', 'js/importers.js', 'js/join.js', 'js/admin.js', 'js/share.js', 'share.html',
   'lib/lucide.min.js', 'lib/dexie.min.js', 'lib/fabric-5.3.0-erasing.min.js', 'lib/Sortable.min.js', 'lib/jspdf.umd.min.js', 'lib/jszip.min.js', 'lib/heic2any.min.js', 'apps-script/Code.gs'];
