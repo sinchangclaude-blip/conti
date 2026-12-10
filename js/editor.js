@@ -356,10 +356,19 @@ export function openEditor(song, { annoId } = {}) {
     }
     // 기본(대표) 주석에 원래 있던 것은 관리자만 지움. 방금 쓴 것은 누구나 지울 수 있음
     function lockBase() { return !!(anno && !anno.owner && !localStorage.getItem('adminPin')); }
-    let lockAsked = 0;
+    let lockAsked = 0, lockAsking = false;
+    // 지우개가 지나가는 자리에 잠긴 기본 주석이 있는지
+    function lockedHitAt(e) {
+      if (!lockBase()) return false;
+      const p = canvas.getPointer(e, true), pt = new fabric.Point(p.x, p.y);   // 화면 좌표(oCoords 기준)
+      return canvas.getObjects().some(o => o._old && o.visible !== false && o.containsPoint(pt));
+    }
     async function blockedErase() {
-      if (Date.now() - lockAsked < 1500) return false;
-      lockAsked = Date.now();
+      if (lockAsking || Date.now() - lockAsked < 1500) return false;
+      lockAsked = Date.now(); lockAsking = true;
+      try { return await blockedErase0(); } finally { lockAsking = false; lockAsked = Date.now(); }
+    }
+    async function blockedErase0() {
       const { requireAdmin } = await import('./admin.js');
       const ok = await requireAdmin('기본 주석 지우기');
       if (ok) { canvas.getObjects().forEach(applyToolToObj); canvas.requestRenderAll(); }
@@ -1549,6 +1558,7 @@ export function openEditor(song, { annoId } = {}) {
       if (!penErase || e.pointerId !== penErase.id) return;
       e.stopPropagation(); e.preventDefault();
       if (e.pointerType === 'pen' && e.buttons && !isEraseButton(e)) return stopPenErase(e, false);
+      if (lockedHitAt(e)) { stopPenErase(e, false); blockedErase(); return; }   // 원래 있던 기본 주석: 관리자 비밀번호 묻기
       canvas._resetTransformEventData && canvas._resetTransformEventData();
       canvas._onMouseMoveInDrawingMode(e);
     }, true);
@@ -1561,6 +1571,8 @@ export function openEditor(song, { annoId } = {}) {
     stage.addEventListener('pointerup', endPenErase, true);
     stage.addEventListener('pointercancel', endPenErase, true);
     stage.addEventListener('contextmenu', e => e.preventDefault());
+    // 지우개 도구로 문지를 때도 잠긴 기본 주석 위면 관리자 비밀번호 묻기(말없이 안 지워지는 일 없게)
+    canvas.on('mouse:move', opt => { if (tool === 'eraser' && opt.e.buttons && !penErase && lockedHitAt(opt.e)) blockedErase(); });
 
     // 폰: 악보를 만지면 메뉴를 접어 악보를 크게, 메뉴를 만지면 다시 펼침
     const phonePortrait = () => matchMedia('(max-width: 600px) and (orientation: portrait)').matches;

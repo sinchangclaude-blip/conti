@@ -87,6 +87,7 @@ export async function renderSettings() {
       <p class="muted">S펜(또는 지우개 끝이 있는 펜)의 <b>버튼을 누른 채</b> 아래 칸을 문질러 보세요. "지우기 인식됨"이 나오면 주석 편집기에서도 버튼으로 지워져요.</p>
       <div class="pen-test" id="penTest"><span>여기를 펜으로 문질러 보세요</span></div>
       <div class="muted small" id="penTestInfo">아직 신호 없음</div>
+      <p class="muted small" style="margin-top:6px">버튼을 누른 채 문질러도 <b>「✓ 지우기 인식됨」</b>이 안 나오면, 갤럭시 <b>설정 → 유용한 기능(고급 기능) → S펜 → Air command(에어 커맨드)</b>를 끄거나 <b>"S펜 버튼으로 열기"</b>를 꺼 주세요. 펜을 먼저 화면에 댄 뒤 버튼을 눌러도 돼요.</p>
       <div class="seg" id="inputSeg"><button data-v="pen">기본 그리기: ✍ 펜</button><button data-v="finger">☝ 손가락</button><button data-v="auto">자동(펜 감지)</button></div>
     </section>
 
@@ -207,6 +208,7 @@ export async function renderSettings() {
     if (e.buttons || e.type === 'pointerdown') { pt.classList.toggle('erase', erase); pt.querySelector('span').textContent = erase ? '✓ 지우기 인식됨' : (e.pointerType === 'pen' ? '✍ 펜으로 그리기' : e.pointerType === 'touch' ? '☝ 손가락' : '🖱 마우스'); }
   };
   ['pointerdown', 'pointermove'].forEach(t => pt.addEventListener(t, e => { e.preventDefault(); showPen(e); }));
+  pt.addEventListener('pointercancel', e => { if (e.pointerType === 'pen') pti.innerHTML += ' · <b style="color:#d61f33">신호가 끊겼어요 — 기기 설정(Air command 등)이 펜 버튼을 가로채고 있어요</b>'; });
   pt.addEventListener('contextmenu', e => e.preventDefault());
   const curIn = localStorage.getItem('drawInput2') || 'auto';
   $$('#inputSeg button').forEach(b => {
