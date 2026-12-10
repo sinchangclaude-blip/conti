@@ -730,6 +730,8 @@ async function songForm(song, { isNew, step, lockPages = false }) {
   return new Promise(res => {
     const actions = [];
     if (!isNew && !lockPages) actions.push({ label: '곡 삭제', cls: 'danger ghost left', icon: 'trash-2', onClick: async () => {
+      const { requireAdmin } = await import('./admin.js');
+      if (!(await requireAdmin('곡 삭제'))) return false;
       if (!(await confirmDialog(`"${song.title}" 악보를 삭제할까요?\n주석도 함께 지워지고 되돌릴 수 없어요.`, { ok: '삭제', danger: true }))) return false;
       await deleteSong(song); toast('삭제했어요'); res('deleted');
     } });

@@ -8,12 +8,12 @@ export const joinUrl = () => localStorage.getItem('pendingSetupUrl') || cfg.url 
 
 let open = false;
 export function openJoin({ onDone = () => {}, auto = false } = {}) {
-  if (open || cfg.connected) return;
+  if (open) return;
   open = true;
   const url = joinUrl();
   const body = h(`<div class="join">
     <div class="jn-hero">🎵</div>
-    <p class="jn-lead"><b>셀라찬양단 자료 연결</b><br>인도자에게 받은 <b>팀 비밀번호</b>만 넣으면<br>모든 악보·콘티를 바로 받아와요.</p>
+    <p class="jn-lead"><b>셀라찬양단 자료 연결</b><br>이 자료는 <b>팀 비밀번호</b>가 필요해요.<br>인도자에게 받은 비밀번호를 넣어 주세요.</p>
     <label class="jn-field">
       <span>팀 비밀번호</span>
       <div class="jn-pw"><input class="input jn-key" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" placeholder="비밀번호 입력"><button type="button" class="jn-eye" title="비밀번호 보기">👁</button></div>

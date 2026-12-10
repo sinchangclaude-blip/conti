@@ -9,6 +9,7 @@ import { openViewer } from './viewer.js';
 import { exportDialog } from './export.js';
 import { renderSettings, applyTheme } from './settings.js';
 import { startAfq } from './afqueue.js';
+import { DEFAULT_DATA_URL } from './join.js';
 
 applyTheme();
 applyUiScale();
@@ -59,6 +60,7 @@ ind.onclick = async () => {
 on('sync', s => { paintSync(s); if (s === 'error' && tab === 'settings') renderSettings(); });
 on('pending', () => paintSync());
 on('stale', d => toast(`다른 단원이 먼저 고친 내용이 있어서 그 내용으로 맞췄어요${d.rec && d.rec.title ? ': ' + d.rec.title : ''}`, 'error'));
+on('adminRejected', rec => toast(`"${rec.title || '주석'}" 삭제는 관리자 비밀번호가 필요해서 되돌렸어요`, 'error'));
 on('pinRejected', rec => toast(`"${rec.title}" 콘티는 수정 비밀번호가 맞지 않아 변경 내용을 되돌렸어요`, 'error'));
 on('changed', d => {
   if (!d.remote && !d.import) return;
@@ -134,15 +136,17 @@ if (setupM) {
   history.replaceState(null, '', location.pathname);
   goTab('library');
   if (cfg.connected && cfg.url === url) setTimeout(() => toast('이미 셀라찬양단 자료와 연결되어 있어요', 'ok'), 500);
-  else { localStorage.setItem('pendingSetupUrl', url); sessionStorage.removeItem('joinLater'); }
+  else { localStorage.setItem('pendingSetupUrl', url); sessionStorage.removeItem('joinLater'); if (!cfg.url) cfg.url = url; }
 } else goTab((location.hash || '#library').slice(1).replace(/[^a-z]/g, '') || 'library');
 // 아직 연결 안 된 앱: 팀 비밀번호만 넣으면 되는 연결 창(데이터 주소는 미리 들어 있음)
 const askJoin = () => import('./join.js').then(({ openJoin }) => openJoin({ onDone: () => { library.render(); paintSync(); setTimeout(startAfq, 4000); } }));
 window.__askJoin = askJoin;
-if (!cfg.connected && (setupM || !sessionStorage.getItem('joinLater'))) setTimeout(askJoin, 700);
+// 비밀번호 없이 바로 연결: 처음 여는 앱은 셀라찬양단 데이터 주소로 자동 연결
+if (!cfg.url) { cfg.url = localStorage.getItem('pendingSetupUrl') || DEFAULT_DATA_URL; localStorage.removeItem('pendingSetupUrl'); }
+const needsKey = e => /팀 비밀번호/.test(e && e.message || '');
 if (fromShareTarget) setTimeout(takeSharedInbox, 600);
 paintSync();
-if (cfg.connected) sync().catch(e => toast('동기화 오류: ' + e.message, 'error')).finally(() => setTimeout(startAfq, 4000));
+if (cfg.connected) sync().catch(e => { if (needsKey(e) && !sessionStorage.getItem('joinLater')) askJoin(); else toast('동기화 오류: ' + e.message, 'error'); }).finally(() => setTimeout(startAfq, 4000));
 
 if (navigator.storage?.persist) navigator.storage.persisted().then(p => { if (!p) navigator.storage.persist().catch(() => {}); });
 

@@ -28,7 +28,7 @@ export async function renderSettings() {
         ${pend ? `<br><small>올릴 변경 ${pend}건 대기 중</small>` : ''}
       </div>
       <label class="field full"><span>웹 앱 주소 (…/exec)</span><input id="gsUrl" value="${esc(cfg.url || localStorage.getItem('pendingSetupUrl') || DEFAULT_DATA_URL)}" placeholder="https://script.google.com/macros/s/……/exec" autocomplete="off"></label>
-      <label class="field full"><span>팀 비밀번호</span><input id="gsKey" type="password" value="${esc(cfg.key)}" autocomplete="off"></label>
+      <label class="field full"><span>팀 비밀번호 <small class="muted">(필요할 때만 — 지금은 비워 둬도 돼요)</small></span><input id="gsKey" type="password" value="${esc(cfg.key)}" autocomplete="off"></label>
       <div class="btn-row">
         <button class="btn primary" id="gsSave"><i data-lucide="plug"></i>연결 테스트 후 저장</button>
         <button class="btn ghost" id="gsSync" ${cfg.connected ? '' : 'disabled'}><i data-lucide="refresh-cw"></i>지금 동기화</button>
@@ -37,6 +37,15 @@ export async function renderSettings() {
       </div>
     </section>
 
+    <section class="card set-card admin-card">
+      <h2><i data-lucide="shield-check"></i>관리자</h2>
+      <p class="muted small">악보·콘티 <b>보기·올리기·고치기는 누구나</b> 할 수 있어요. <b>곡 삭제, 기본 주석 지우기, AI 키 같은 시스템 설정</b>은 관리자 비밀번호(숫자 4자리)가 있어야 해요.</p>
+      <div class="conn-state ${localStorage.getItem('adminPin') ? 'ok' : 'off'}">${localStorage.getItem('adminPin') ? '● 이 기기는 관리자 모드예요' : '○ 일반 모드'}</div>
+      <div class="btn-row">
+        ${localStorage.getItem('adminPin') ? '<button class="btn ghost" id="admLock"><i data-lucide="lock"></i>관리자 모드 잠그기</button>' : '<button class="btn primary" id="admUnlock"><i data-lucide="unlock"></i>관리자 모드 켜기</button>'}
+        <button class="btn ghost" id="admSet"><i data-lucide="key-round"></i>관리자 비밀번호 만들기·바꾸기</button>
+      </div>
+    </section>
     <section class="card set-card">
       <h2><i data-lucide="wifi-off"></i>오프라인 준비</h2>
       <p class="muted">예배당 인터넷이 불안할 때를 대비해, 모든 악보와 주석을 이 기기에 미리 받아 둬요. 한 번 본 악보는 자동으로 저장돼요.</p>
@@ -137,7 +146,6 @@ export async function renderSettings() {
   $('#gsSave').onclick = async () => {
     const url = $('#gsUrl').value.trim(), key = $('#gsKey').value;
     if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)) return toast('주소는 https://script.google.com/…/exec 형태여야 해요', 'error');
-    if (!key) return toast('팀 비밀번호를 입력해 주세요', 'error');
     const b = $('#gsSave'); b.disabled = true; b.innerHTML = '<span class="spinner"></span>확인 중…';
     try {
       const r = await api('ping', {}, { url, key, timeout: 30000 });
@@ -148,6 +156,9 @@ export async function renderSettings() {
     } catch (e) { toast('연결 실패: ' + e.message, 'error'); }
     renderSettings();
   };
+  $('#admSet') && ($('#admSet').onclick = async () => { const { setAdminPin } = await import('./admin.js'); await setAdminPin(); renderSettings(); });
+  $('#admLock') && ($('#admLock').onclick = async () => { const { lockAdmin } = await import('./admin.js'); lockAdmin(); renderSettings(); });
+  $('#admUnlock') && ($('#admUnlock').onclick = async () => { const { requireAdmin } = await import('./admin.js'); await requireAdmin('관리자 모드'); renderSettings(); });
   $('#gsSync').onclick = async () => { try { await sync(); toast('동기화 완료', 'ok'); } catch (e) { toast('동기화 오류: ' + e.message, 'error'); } renderSettings(); };
   $('#gsGuide').onclick = showGuide;
   const afState = async () => {
@@ -162,6 +173,7 @@ export async function renderSettings() {
   $('#afCheck').onclick = afState;
   $('#aiKeySave').onclick = async () => {
     if (!cfg.connected) return toast('먼저 구글 시트에 연결해 주세요');
+    { const { requireAdmin } = await import('./admin.js'); if (!(await requireAdmin('AI 키 설정'))) return; }
     const v = $('#aiKeyIn').value.trim();
     if (v && !/^AIza[\w-]{20,}$/.test(v)) return toast('키 모양이 달라요. AIza로 시작하는 키를 붙여넣어 주세요');
     try { const r = await api('aiKey', { value: v }); $('#aiKeyIn').value = ''; toast(r.ai ? 'AI 인식을 켰어요' : 'AI 키를 지웠어요'); afState(); }

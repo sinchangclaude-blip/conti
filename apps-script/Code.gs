@@ -5,7 +5,8 @@
  * [설치 방법]
  * 1. 구글 드라이브에서 새 구글 시트를 만든다. (이름 예: 셀라찬양단 콘티 DB)
  * 2. 메뉴 [확장 프로그램] → [Apps Script]를 열고, 이 코드 전체를 붙여넣는다.
- * 3. 아래 TEAM_KEY 값을 팀에서 쓸 비밀번호로 바꾼다. (앱 설정에 같은 값을 입력)
+ * 3. (선택) OPEN_ACCESS 가 true 면 비밀번호 없이 누구나 읽고 써요. false 로 바꾸면 TEAM_KEY 비밀번호가 있어야 해요.
+ *    곡 삭제·기본 주석 삭제·AI 키 설정은 앱 설정의 「관리자 비밀번호(숫자 4자리)」로 지켜요.
  * 4. 위쪽 함수 선택에서 setup 을 고르고 [실행] → 권한 허용(고급 → 이동 → 허용).
  * 5. [배포] → [새 배포] → 유형: 웹 앱
  *      - 다음 사용자 인증 정보로 실행: 나
@@ -26,6 +27,9 @@
  */
 
 const TEAM_KEY = '여기에-팀-비밀번호';   // ← 꼭 바꾸세요
+// 누구나(비밀번호 없이) 악보·콘티를 읽고 쓰게 할지. true 면 TEAM_KEY 없이도 사용 가능.
+// 곡·악보 파일 삭제, 기본 주석 버전 삭제, AI 키 같은 시스템 설정은 '관리자 비밀번호(숫자 4자리)'가 있어야 해요.
+const OPEN_ACCESS = true;
 const FOLDER_NAME = '셀라찬양단_콘티메이커_데이터';
 
 // 탭별로 사람이 보기 쉬운 열(앞쪽) + 전체 데이터(json 열)
@@ -91,9 +95,15 @@ function doPost(e) {
   if (req.action === 'liveGet') {
     try { return json_(liveGet_(req.c, req.v)); } catch (err) { return json_({ ok: false, error: String(err && err.message || err) }); }
   }
-  if (String(req.key || '') !== TEAM_KEY) return json_({ ok: false, error: '팀 비밀번호가 맞지 않습니다.' });
+  if (!OPEN_ACCESS && String(req.key || '') !== TEAM_KEY) return json_({ ok: false, error: '팀 비밀번호가 맞지 않습니다.' });
   try {
+    // 관리자 비밀번호가 필요한 일
+    const needAdmin = (req.action === 'trashFiles' && (req.ids || []).some(id => String(id).indexOf('anno_') !== 0)) || req.action === 'aiKey' ||
+      (req.action === 'put' && req.record && req.record.deleted && (req.table === 'songs' || (req.table === 'annos' && !req.record.owner)));
+    if (needAdmin) { const a = adminOk_(req.admin); if (!a.ok) return json_(a); }
     switch (req.action) {
+      case 'adminCheck': return json_(adminCheck_(req.admin));
+      case 'adminSet':   return json_(adminSet_(req.admin, req.newAdmin));
       case 'ping':     return json_({ ok: true, name: getSs_().getName(), now: Date.now(), features: features_() });
       case 'pull':     return json_(pull_(Number(req.since) || 0));
       case 'put':      return withLock_(() => put_(req.table, req.record, req.pin, req.newPin));
@@ -218,6 +228,29 @@ function checkPin_(id, pin) {
 }
 
 // 비밀번호 틀린 횟수 제한: 콘티마다 10분에 5번
+/* ---------- 관리자 비밀번호(숫자 4자리, 스크립트 속성 ADMIN_PIN) ---------- */
+function adminPin_() { return String(PropertiesService.getScriptProperties().getProperty('ADMIN_PIN') || ''); }
+function adminOk_(pin) {
+  const saved = adminPin_();
+  if (!saved) return { ok: true, none: true };                 // 아직 정하지 않았으면 통과(앱에서 만들도록 안내)
+  if (tooMany_('__admin')) return { ok: false, code: 'ADMIN', error: '관리자 비밀번호를 여러 번 틀려서 10분 동안 막혔어요.' };
+  if (pinStr_(pin) !== saved) { failed_('__admin'); return { ok: false, code: 'ADMIN', error: '관리자 비밀번호가 필요해요(또는 맞지 않아요).' }; }
+  return { ok: true };
+}
+function adminCheck_(pin) {
+  const saved = adminPin_();
+  if (!saved) return { ok: true, valid: false, none: true };
+  const r = adminOk_(pin);
+  if (!r.ok && /막혔/.test(r.error)) return r;
+  return { ok: true, valid: r.ok };
+}
+function adminSet_(cur, next) {
+  if (!/^[0-9]{4}$/.test(String(next || ''))) throw new Error('관리자 비밀번호는 숫자 4자리여야 해요');
+  const saved = adminPin_();
+  if (saved) { const r = adminOk_(cur); if (!r.ok) return r; }
+  PropertiesService.getScriptProperties().setProperty('ADMIN_PIN', String(next));
+  return { ok: true };
+}
 function tooMany_(id) { return Number(CacheService.getScriptCache().get('pinfail_' + id) || 0) >= 5; }
 function failed_(id) {
   const c = CacheService.getScriptCache();

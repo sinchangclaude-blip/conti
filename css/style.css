@@ -1320,3 +1320,15 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .join .jn-more summary { cursor: pointer; }
 .join .jn-more .input { width: 100%; margin-top: 6px; font-size: 12px; }
 .sync-ind.join { cursor: pointer; background: color-mix(in srgb, var(--primary) 14%, var(--surface)); color: var(--primary); font-weight: 800; }
+/* 관리자 비밀번호 입력(숫자 4자리) */
+.pinpad { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.pinpad .pp-desc { margin: 0; line-height: 1.6; }
+.pinpad .pp-dots { display: flex; gap: 14px; margin: 4px 0; }
+.pinpad .pp-dots i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--primary); }
+.pinpad .pp-dots i.on { background: var(--primary); }
+.pinpad .pp-err { margin: 0; color: #d61f33; font-weight: 700; font-size: 13.5px; }
+.pinpad .pp-keys { display: grid; grid-template-columns: repeat(3, 72px); gap: 10px; }
+.pinpad .pp-keys button { height: 56px; border-radius: 16px; border: 1px solid var(--line2); background: var(--surface); color: var(--text); font-size: 22px; font-weight: 800; cursor: pointer; }
+.pinpad .pp-keys button:active { background: var(--primary); color: #fff; }
+.pinpad.shake { animation: ppShake .35s; }
+@keyframes ppShake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }

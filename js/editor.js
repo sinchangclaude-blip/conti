@@ -352,7 +352,18 @@ export function openEditor(song, { annoId } = {}) {
       const sel = tool === 'select' || (tool === 'text' && (o.type === 'i-text' || o.type === 'textbox'));
       o.selectable = sel && visible;
       o.evented = (sel || tool === 'objEraser') && visible;
-      if (isText(o)) o.erasable = false; // 지우개(부분)는 펜·형광펜·도형만 지움
+      o.erasable = !isText(o) && !(o._old && lockBase()); // 지우개(부분)는 펜·형광펜·도형만, 잠긴 기본 주석은 못 지움
+    }
+    // 기본(대표) 주석에 원래 있던 것은 관리자만 지움. 방금 쓴 것은 누구나 지울 수 있음
+    function lockBase() { return !!(anno && !anno.owner && !localStorage.getItem('adminPin')); }
+    let lockAsked = 0;
+    async function blockedErase() {
+      if (Date.now() - lockAsked < 1500) return false;
+      lockAsked = Date.now();
+      const { requireAdmin } = await import('./admin.js');
+      const ok = await requireAdmin('기본 주석 지우기');
+      if (ok) { canvas.getObjects().forEach(applyToolToObj); canvas.requestRenderAll(); }
+      return ok;
     }
 
     // ---- 페이지 불러오기 ----
@@ -378,7 +389,8 @@ export function openEditor(song, { annoId } = {}) {
           refs.forEach(o => { o._ref = true; o.opacity = (o.opacity ?? 1) * 0.55; o.visible = visible; applyToolToObj(o); canvas.add(o); });
         }
         const objs = await new Promise(r => fabric.util.enlivenObjects(pageAnno(content, p), r));
-        objs.forEach(o => { prepObj(o); canvas.add(o); });
+        const baseLayer = anno && !anno.owner;
+        objs.forEach(o => { if (baseLayer) o._old = true; prepObj(o); canvas.add(o); });   // 저장돼 있던 기본 주석 표시
         restoring = false;
         if (viewMode === 'free') viewMode = 'width';
         canvas.setViewportTransform(modeVpt()); paintView();
@@ -508,14 +520,17 @@ export function openEditor(song, { annoId } = {}) {
         if (anno.id) await saveAnnoMeta(anno);
         drawVersions();
       } else if (a === 'clearPage') {
+        if (lockBase() && canvas.getObjects().some(o => o._old) && !(await blockedErase())) return;
         if (!(await confirmDialog('이 페이지의 주석을 모두 지울까요?\n(저장 전에는 실행 취소로 되돌릴 수 있어요)', { ok: '지우기', danger: true }))) return;
         canvas.getObjects().filter(o => !o._ref).forEach(o => canvas.remove(o)); canvas.requestRenderAll(); pushHist();
       } else if (a === 'clearAll') {
+        if (lockBase() && !(await blockedErase())) return;
         if (!(await confirmDialog('이 버전의 모든 페이지 주석을 지울까요?\n저장하면 되돌릴 수 없어요.', { ok: '모두 지우기', danger: true }))) return;
         content = { pages: {} };
         canvas.getObjects().filter(o => !o._ref).forEach(o => canvas.remove(o)); canvas.requestRenderAll(); pushHist();
         await save(true); toast('주석을 모두 지웠어요. 새로 메모해 보세요');
       } else if (a === 'delete') {
+        if (anno.id && !anno.owner) { const { requireAdmin } = await import('./admin.js'); if (!(await requireAdmin('기본 주석 버전 삭제'))) return; }
         if (!anno.id) { canvas.getObjects().filter(o => !o._ref).forEach(o => canvas.remove(o)); content = { pages: {} }; dirty = false; return; }
         if (!(await confirmDialog(`"${anno.name}" 주석 버전을 삭제할까요?\n되돌릴 수 없어요.`, { ok: '삭제', danger: true }))) return;
         await deleteAnno(anno);
@@ -571,6 +586,10 @@ export function openEditor(song, { annoId } = {}) {
     function setTool(t) {
       try { endGhost(false); } catch {}
       try { tabEnd(false); } catch {}
+      if ((t === 'eraser' || t === 'objEraser') && lockBase() && canvas.getObjects().some(o => o._old) && !sessionStorage.getItem('eraseHint')) {
+        sessionStorage.setItem('eraseHint', '1');
+        toast('기본 주석 중 원래 있던 것은 관리자만 지울 수 있어요. 방금 쓴 것은 자유롭게 지워요');
+      }
       if (!visible && t !== 'hand' && t !== 'select') { toast('주석이 숨겨져 있어요. 눈 버튼을 눌러 다시 보이게 하세요'); return; }
       tool = t;
       if (t !== 'stamp' && armed) { armed = ''; el.classList.remove('stamp-armed'); drawStamps(); }
@@ -1465,6 +1484,7 @@ export function openEditor(song, { annoId } = {}) {
     });
     function eraseAt(opt) {
       const t = canvas.findTarget(opt.e, true);
+      if (t && t._old && lockBase()) { erasing = false; blockedErase(); return; }
       if (t && !t._temp) { canvas.remove(t); canvas.requestRenderAll(); }
     }
 
@@ -1754,7 +1774,7 @@ export function openEditor(song, { annoId } = {}) {
         } else { fix(cloned); canvas.add(cloned); }
         canvas.setActiveObject(cloned);
         canvas.requestRenderAll();
-      }, ['hl', 'fillMode', 'note', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'tabNum', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy']);
+      }, ['hl', 'fillMode', 'note', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'tabNum', '_old', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy']);
     }
     const duplicate = () => {
       const a = canvas.getActiveObject();
@@ -1764,7 +1784,11 @@ export function openEditor(song, { annoId } = {}) {
       toast('복사했어요. 끌어서 원하는 곳에 놓으세요');
     };
     $('.dup-sel', el).onclick = duplicate;
-    $('.del-sel', el).onclick = () => { const s = canvas.getActiveObjects(); if (!s.length) return; canvas.discardActiveObject(); s.forEach(o => canvas.remove(o)); canvas.requestRenderAll(); };
+    $('.del-sel', el).onclick = async () => {
+      const s = canvas.getActiveObjects(); if (!s.length) return;
+      if (s.some(o => o._old) && lockBase() && !(await blockedErase())) return;
+      canvas.discardActiveObject(); s.forEach(o => canvas.remove(o)); canvas.requestRenderAll();
+    };
     $('.toggle-vis', el).onclick = () => {
       visible = !visible;
       canvas.discardActiveObject();
@@ -1829,7 +1853,7 @@ export function openEditor(song, { annoId } = {}) {
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); $('.redo', el).click(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); $('.save', el).click(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicate(); }
-      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && canvas.getActiveObject()) { canvas.getActiveObject().clone(c => { clip = c; }, ['hl', 'fillMode', 'note', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'tabNum', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy']); toast('복사했어요. Ctrl+V로 붙여넣기'); }
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && canvas.getActiveObject()) { canvas.getActiveObject().clone(c => { clip = c; }, ['hl', 'fillMode', 'note', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'tabNum', '_old', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy']); toast('복사했어요. Ctrl+V로 붙여넣기'); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v' && clip) { e.preventDefault(); if (tool !== 'select') setTool('select'); cloneInto(clip, unit() * 20); clip.set({ left: clip.left + unit() * 20, top: clip.top + unit() * 20 }); }
       else if ((e.key === 'Delete' || e.key === 'Backspace') && canvas.getActiveObject()) { e.preventDefault(); $('.del-sel', el).click(); }
       else if (e.key === 'Escape') setTool('select');

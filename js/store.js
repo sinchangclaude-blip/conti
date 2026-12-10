@@ -21,7 +21,7 @@ export const cfg = {
   set url(v) { localStorage.setItem('gs_url', v.trim()); },
   get key() { return localStorage.getItem('gs_key') || ''; },
   set key(v) { localStorage.setItem('gs_key', v); },
-  get connected() { return !!(this.url && this.key); }
+  get connected() { return !!this.url; }            // 비밀번호 없이도 연결(서버가 열린 방식일 때)
 };
 
 /* ---------- 서버 호출 ---------- */
@@ -33,13 +33,13 @@ export async function api(action, payload = {}, { url = cfg.url, key = cfg.key, 
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action, key, ...payload }),
+      body: JSON.stringify({ action, key, admin: localStorage.getItem('adminPin') || undefined, ...payload }),
       signal: ctrl.signal, redirect: 'follow'
     });
     const text = await res.text();
     let data;
     try { data = JSON.parse(text); } catch { throw new Error('연결 주소를 확인해 주세요(웹 앱 URL이 아니거나 권한 설정이 "모든 사용자"가 아니에요)'); }
-    if (!data.ok) { const err = new Error(data.error || '서버 오류'); err.code = data.code; throw err; }
+    if (!data.ok) { const err = new Error(data.error || '서버 오류'); err.code = data.code; if (data.code === 'ADMIN') localStorage.removeItem('adminPin'); throw err; }
     return data;
   } catch (e) {
     if (e.code) throw e;
@@ -213,6 +213,14 @@ async function push() {
             emit('stale', { table: it.table, rec });
           }
         } catch (e) {
+          if (e.code === 'ADMIN') {
+            // 관리자 비밀번호 없이 지우려 함: 서버에서는 지우지 않고 다시 받아 원래대로
+            await db.outbox.delete(it.seq);
+            await db[it.table].update(it.id, { updatedAt: 0, deleted: false });
+            await db.meta.delete('pullSince');
+            emit('adminRejected', rec);
+            continue;
+          }
           if (e.code !== 'PIN') throw e;
           // 비밀번호가 맞지 않음: 이 기기의 변경을 버리고 서버 내용으로 되돌림
           await db.outbox.delete(it.seq);
@@ -225,7 +233,8 @@ async function push() {
         }
       }
     } else if (it.kind === 'trash') {
-      await api('trashFiles', { ids: it.ids });
+      try { await api('trashFiles', { ids: it.ids }); }
+      catch (e) { if (e.code !== 'ADMIN') throw e; }   // 관리자 아님: 서버 파일은 그대로 두고 넘어감
     }
     await db.outbox.delete(it.seq);
     emit('pending', await db.outbox.count());
