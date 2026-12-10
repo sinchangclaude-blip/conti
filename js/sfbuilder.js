@@ -1,7 +1,7 @@
 // 송폼 만들기: 구간을 칩으로 보여 주고, 끌어서 순서 바꾸기 · 고른 구간 뒤에 끼워 넣기 · 빼기
 import { $, h, esc } from './util.js';
 
-export const SF_PARTS = ['Intro', 'V', 'V1', 'V2', 'V3', 'Pre', 'C', 'C2', 'B', 'Interlude', 'Tag', 'Outro', 'Ending'];
+export const SF_PARTS = ['Intro', 'V', 'V1', 'V2', 'V3', 'Pre', 'C', 'C2', 'B', 'Interlude', 'Tag', 'Outro', 'Ending', '(마디추가)'];
 export const parseSF = t => String(t || '').split(/\s+-\s+|\s*→\s*|\s*,\s*|\s+–\s+/).map(s => s.trim()).filter(Boolean);
 
 // input: 송폼 글자가 들어 있는 input/textarea. 칩을 고치면 글자도 함께 바뀌고, 글자를 고치면 칩도 바뀜

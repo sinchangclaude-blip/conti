@@ -16,7 +16,7 @@ const TOOL_TIPS = { stamp: '송폼 기호: Intro·V1·C·×2·D.S. 등을 골라
 const FONT_SIZES = [16, 22, 30, 40, 54, 72]; // 원본 사진 폭 1000 기준 글자 크기
 const STAMP_SETS = [
   ['구간', ['Intro', 'V', 'V1', 'V2', 'V3', 'Pre', 'C', 'C2', 'B', 'Interlude', 'Outro', 'Tag', 'Ending']],
-  ['반복·기호', ['×2', '×3', '×4', '|:', ':|', 'D.S.', 'D.C.', 'Coda', 'Fine', 'rit.', 'a tempo', 'fermata ⌒', '↗ 전조', '1키 ↑', '반키 ↑', 'Fade out']],
+  ['반복·기호', ['×2', '×3', '×4', '(마디추가)', '|:', ':|', 'D.S.', 'D.C.', 'Coda', 'Fine', 'rit.', 'a tempo', 'fermata ⌒', '↗ 전조', '1키 ↑', '반키 ↑', 'Fade out']],
   ['말', ['반복', '한번 더', '다같이', '남', '여', '솔로', '악기만', '브레이크', '조용히', '점점 크게', '점점 작게', '천천히', '끝']]
 ];
 const SECTION_STAMPS = new Set(STAMP_SETS[0][1]);
@@ -27,7 +27,7 @@ const CUE_ACTS = ['In', 'Out', 'Solo'];
 const CUE_ALL = ['All In', 'All Out', 'Band Only', 'Vocal Only', 'Break', 'Stop', 'Build up', 'Drop', 'Hit', 'Fill', 'Groove', 'Half time', 'Double time'];
 const TONES = ['Clean', 'Crunch', 'Drive', 'OD', 'Fuzz', 'Lead', 'Delay', 'Reverb', 'Ambient', 'Swell', 'Tremolo', 'Palm mute', 'Mute', 'Open', 'Piano', 'E.Piano', 'Rhodes', 'Organ', 'Pad', 'Strings', 'Brass', 'Bell', 'Arp', 'Sub', 'Hi-hat', 'Ride', 'Crash', 'Rim', 'Cross stick', 'Brush', 'Shaker', 'Tom fill'];
 const STAMP_KIND = new Map([...SECTION_BOX.map(t => [t, 'box']), ...CUE_ALL.map(t => [t, 'cue']), ...CUE_INST.flatMap(([e]) => CUE_ACTS.map(a => [`${e} ${a}`, 'cue'])), ...TONES.map(t => [t, 'tone'])]);
-const SF_PARTS = ['Intro', 'V', 'V1', 'V2', 'V3', 'Pre', 'C', 'C2', 'B', 'Interlude', 'Outro', 'Ending', '×2'];
+const SF_PARTS = ['Intro', 'V', 'V1', 'V2', 'V3', 'Pre', 'C', 'C2', 'B', 'Interlude', 'Outro', 'Ending', '×2', '(마디추가)'];
 const PEN_COLORS = ['#111111', '#e03131', '#1c64f2', '#2b8a3e', '#f08c00', '#7048e8'];
 const HL_COLORS = ['#ffd43b', '#8ce99a', '#faa2c1', '#74c0fc'];
 const TOOLS = [
