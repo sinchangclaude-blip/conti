@@ -117,7 +117,7 @@ ${appBase}
       if (!window.Kakao) await loadScript('https://t1.kakaocdn.net/kakao_js_sdk/2.8.2/kakao.min.js');
       if (!window.Kakao.isInitialized()) window.Kakao.init(kkey);
       const head = isSong ? `🎵 ${c.title || '악보'}` : `🎵 ${c.date ? fmtDate(c.date) + ' ' : ''}${c.service || ''} 찬양 콘티`.replace(/\s+/g, ' ').trim();
-      const sub = isSong ? '셀라찬양단 악보' : [c.title ? `「${c.title}」` : '', c.leader ? `인도 ${c.leader}` : ''].filter(Boolean).join(' · ');
+      const sub = isSong ? '셀라찬양단 악보' : [c.title ? `「${c.title}」` : '', c.leader ? `찬양 인도 ${c.leader}` : ''].filter(Boolean).join(' · ');
       // 카드 그림: 셀라 머리 + 오늘 곡 전체(번호·제목·키, 잘리지 않게)를 그려서 카카오 이미지 서버에 올림
       const list = [];
       if (!isSong) for (const [n, it] of (c.items || []).entries()) {
