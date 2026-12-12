@@ -6,6 +6,9 @@ import { DRUMS, DRUM_RHYTHMS, DRUM_MARKS, NOTE_TYPES, NOTE_GROUPS, buildNote, no
 import { $, $$, h, esc, icons, toast, modal, confirmDialog, promptDialog, keyName, isEraseButton } from './util.js';
 import { listAnnos, saveAnnoMeta, saveAnnoContent, getAnnoContent, deleteAnno, saveSong, getSong, pageAnno } from './store.js';
 import { loadPageImage } from './render.js';
+import { api } from './store.js';
+import { pageJpeg, aiReady, AI_HINT } from './autofill.js';
+import { blobToBase64 } from './util.js';
 import { shareDialog } from './shareui.js';
 import { pretty, diatonic, openChordBuilder } from './chords.js';
 import { findBase, findOwn, partIcon, underLayers, layerPicker, getLayers, viewLabel, chooseSaveTarget, partColor, colorDot } from './parts.js';
@@ -274,7 +277,7 @@ export function openEditor(song, { annoId } = {}) {
     // ---- 저장 ----
     const setState = t => $('.save-state', el).textContent = t;
     const markDirty = () => { dirty = true; setState('저장 안 됨'); };
-    const snapshot = () => canvas.getObjects().filter(o => !o._temp && !o._ref).map(o => o.toObject(['hl', 'sf', 'sfPos', 'fillMode', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'note', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy']));
+    const snapshot = () => canvas.getObjects().filter(o => !o._temp && !o._ref).map(o => o.toObject(['hl', 'sf', 'sfPos', 'sfMark', 'fillMode', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'note', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy']));
     async function save(silent) {
       if (viewOnlyFor(anno)) { dirty = false; return; }
       if (loadFailed) { if (!silent) toast('주석을 불러오지 못한 상태라 저장하지 않았어요. 인터넷 연결 후 다시 열어 주세요', 'error'); dirty = false; return; }
@@ -763,16 +766,44 @@ export function openEditor(song, { annoId } = {}) {
     drawChords();
       if (armed) toast(`"${t}" — 악보에서 넣을 곳을 누르세요 (여러 번 가능)`);
     }
+    function makeBoxStamp(text, kind, p, col, origin = 'center', size = 0) {
+      const ff = 'Pretendard Variable, Pretendard, sans-serif';
+      const fs = size || fontSize() * (kind === 'box' ? 1.05 : 0.88);
+      const txt = new fabric.Text(text, { fontSize: fs, fill: col, fontFamily: ff, fontWeight: kind === 'box' ? '850' : '750', originX: 'center', originY: 'center', left: 0, top: 0 });
+      const padX = fs * 0.42, padY = fs * 0.2, r = kind === 'cue' ? fs * 0.62 : fs * 0.1;
+      const rect = new fabric.Rect({ width: txt.width + padX * 2, height: txt.height + padY * 2, originX: 'center', originY: 'center', left: 0, top: 0, rx: r, ry: r,
+        fill: 'rgba(255,255,255,0.92)', stroke: col, strokeWidth: fs * (kind === 'box' ? 0.11 : 0.08) });
+      return new fabric.Group([rect, txt], { left: p.x, top: p.y, originX: origin === 'center' ? 'center' : 'left', originY: origin === 'center' ? 'center' : 'bottom' });
+    }
+    // AI가 악보를 보고 각 섹션 시작 자리에 섹션 네모(Intro·Verse 1·Chorus…)를 주석으로 넣기(지금 보는 쪽)
+    async function aiSectionMarks(songForm, col = '#1c64f2') {
+      if ((await aiReady()) === false) { toast(AI_HINT, 'error'); return false; }
+      const t = h('<div class="toast show sticky"><span class="spinner"></span> AI가 악보에서 섹션 자리를 찾는 중… (10~30초)</div>');
+      $('#toastRoot').appendChild(t);
+      try {
+        const { blob } = await loadPageImage(song.pages[page]);
+        const r = await api('sfmarks', { data: await blobToBase64(await pageJpeg(blob)), mime: 'image/jpeg', songForm, page, pages: song.pages.length }, { timeout: 120000 });
+        t && t.remove && t.remove();
+        if (!r.marks || !r.marks.length) { toast('이 쪽에서 섹션 자리를 찾지 못했어요. 섹션 표시는 기호 → 섹션에서 직접 넣을 수 있어요'); return false; }
+        canvas.getObjects().filter(o => o.sfMark && !o._old).forEach(o => canvas.remove(o));   // 전에 AI로 넣은 표시는 바꿈
+        // 크기: 악보의 가사 글자보다 조금 크게(오선 한 단 높이의 절반쯤) — 모르면 악보 폭에 맞춰
+        const lyricPx = r.lyric ? r.lyric / 1000 * imgH : 0, staffPx = r.staff ? r.staff / 1000 * imgH : 0;
+        let fs = lyricPx ? lyricPx * 1.15 : staffPx ? staffPx * 0.55 : imgW * 0.022;
+        fs = Math.min(imgW * 0.032, Math.max(imgW * 0.014, fs));
+        for (const m of r.marks) {
+          const g = makeBoxStamp(m.label, 'box', { x: Math.max(0, m.x / 1000 * imgW), y: Math.max(fs * 1.5, m.y / 1000 * imgH - fs * 0.15) }, col, 'left', fs);
+          g.sfMark = true; prepObj(g); canvas.add(g);
+        }
+        canvas.requestRenderAll(); pushHist && pushHist();
+        toast(`섹션 표시 ${r.marks.length}개를 넣었어요. 자리가 어긋나면 선택·이동으로 옮기고, 저장을 눌러 주세요` + (song.pages.length > 1 && page < song.pages.length - 1 ? ' · 다음 쪽에서도 한 번 더 눌러 주세요' : ''), 'ok', 6000);
+        return true;
+      } catch (e) { t && t.remove && t.remove(); toast('섹션 표시 실패: ' + e.message, 'error'); return false; }
+    }
     function placeStamp(p) {
       const kind = STAMP_KIND.get(armed);
       const ff = 'Pretendard Variable, Pretendard, sans-serif';
       if (kind === 'box' || kind === 'cue') {              // 네모(섹션) · 둥근(악기 In/Out) 표시
-        const fs = fontSize() * (kind === 'box' ? 1.05 : 0.88);
-        const txt = new fabric.Text(armed, { fontSize: fs, fill: color, fontFamily: ff, fontWeight: kind === 'box' ? '850' : '750', originX: 'center', originY: 'center', left: 0, top: 0 });
-        const padX = fs * 0.42, padY = fs * 0.2, r = kind === 'cue' ? fs * 0.62 : fs * 0.1;
-        const rect = new fabric.Rect({ width: txt.width + padX * 2, height: txt.height + padY * 2, originX: 'center', originY: 'center', left: 0, top: 0, rx: r, ry: r,
-          fill: 'rgba(255,255,255,0.92)', stroke: color, strokeWidth: fs * (kind === 'box' ? 0.11 : 0.08) });
-        const g = new fabric.Group([rect, txt], { left: p.x, top: p.y, originX: 'center', originY: 'center' });
+        const g = makeBoxStamp(armed, kind, p, color);
         prepObj(g); canvas.add(g); canvas.requestRenderAll();
         pushRecent(armed); drawStamps(); return;
       }
@@ -884,6 +915,11 @@ export function openEditor(song, { annoId } = {}) {
         <div class="field" style="margin-top:10px"><span>글자 색</span><div class="chips sf-color">${['#1d1b4f', '#e03131', '#1c64f2', '#2b8a3e'].map(c => `<button type="button" class="swatch" data-c="${c}" style="--c:${c}"></button>`).join('')}</div></div>
         <div class="field" style="margin-top:10px"><span>글자 크기</span><select class="input sf-size">${FONT_SIZES.map((v, i) => `<option value="${i}">${['아주 작게', '작게', '보통', '크게', '아주 크게', '제목'][i]}</option>`).join('')}</select></div>
         <label class="mini" style="margin-top:10px"><input type="checkbox" class="sf-save" checked> 이 곡의 기본 송폼으로도 저장(콘티 '진행' 칸에 자동 표시)</label>
+        <div class="sf-ai-box">
+          <label class="mini"><input type="checkbox" class="sf-ai" ${localStorage.getItem('sfAi') === '0' ? '' : 'checked'}> <b>✨ 악보에도 섹션 표시 넣기 (AI)</b></label>
+          <p class="muted small">AI가 악보를 보고 Intro · Verse 1 · Chorus · Bridge 가 시작하는 자리에 <b>섹션 네모</b>를 주석으로 넣어요(지금 보는 쪽). 넣은 뒤 옮기거나 지울 수 있어요.</p>
+          <button type="button" class="btn ghost sm sf-ai-only"><i data-lucide="sparkles"></i>섹션 표시만 넣기</button>
+        </div>
       </div>`);
       const ta = $('.sf-text', body);
       $('.sf-builder-slot', body).append(sfBuilder(ta));
@@ -922,9 +958,13 @@ export function openEditor(song, { annoId } = {}) {
           const s2 = await getSong(song.id);
           if (s2 && (s2.songForm !== text || s2.songFormPos !== pos)) { s2.songForm = text; s2.songFormPos = pos; await saveSong(s2); song.songForm = text; song.songFormPos = pos; }
         }
-        toast('송폼을 넣었어요. 저장을 눌러 주세요', 'ok');
+        localStorage.setItem('sfAi', $('.sf-ai', body).checked ? '1' : '0');
+        if ($('.sf-ai', body).checked) aiSectionMarks(text, sfColor === '#1d1b4f' ? '#1c64f2' : sfColor);
+        else toast('송폼을 넣었어요. 저장을 눌러 주세요', 'ok');
       } });
-      modal({ title: '송폼 넣기', body, actions });
+      const dlg = modal({ title: '송폼 넣기', body, actions });
+      icons();
+      $('.sf-ai-only', body).onclick = () => { dlg.close(); aiSectionMarks(ta.value.trim(), sfColor === '#1d1b4f' ? '#1c64f2' : sfColor); };
       setTimeout(() => ta.focus(), 50);
     };
     $(`[data-w="${wLevel}"]`, el).classList.add('on');

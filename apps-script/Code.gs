@@ -115,6 +115,7 @@ function doPost(e) {
       case 'aiKey':    return json_(setAiKey_(req.value));
       case 'ytsearch': return json_(ytsearch_(req.q));
       case 'aiTest':   return json_(aiPing_());
+      case 'sfmarks':  return json_(sfMarks_(req.data, req.mime, req.songForm, req.page, req.pages));
       case 'lyrics':   return json_(lyricsScan_(req.images));
       case 'lyricfix': return json_(lyricFix_(req.text, req.title));
       case 'ytform':   return json_(ytform_(req.video, req.title, req.lyrics, req.hint));
@@ -269,7 +270,7 @@ function pinStr_(v) {
 
 // 어떤 인식 기능이 켜져 있는지(설정 화면에 표시)
 function features_() {
-  return { live: true, drive: typeof Drive !== 'undefined', youtube: typeof YouTube !== 'undefined', ai: !!PropertiesService.getScriptProperties().getProperty('GEMINI_KEY'), ytform: true, lyrics: true };
+  return { live: true, drive: typeof Drive !== 'undefined', youtube: typeof YouTube !== 'undefined', ai: !!PropertiesService.getScriptProperties().getProperty('GEMINI_KEY'), ytform: true, lyrics: true, sfmarks: true };
 }
 // Gemini API 키 저장(선택). 빈 값이면 지움. 키는 서버(스크립트 속성)에만 저장되고 앱에는 돌려주지 않음
 function setAiKey_(v) {
@@ -321,6 +322,25 @@ const LYRIC_RULES = '가사 규칙:\n' +
   '3) 인식이 잘못된 글자는 문맥(찬양 가사에 자주 쓰는 말: 주님, 예수, 은혜, 영광, 찬양, 십자가, 보혈, 성령, 할렐루야, 아멘 등)을 보고 맞는 말로 고치세요. 뜻이 통하는 문장이 되게 하되, 악보에 없는 가사를 새로 지어내지는 마세요.\n' +
   '4) 한 소절(프레이즈)마다 줄을 바꾸고, 절·후렴이 바뀌면 빈 줄로 나누세요. 1절과 2절이 음표 밑에 위아래로 겹쳐 있으면 1절을 먼저 모두 쓰고 빈 줄 뒤에 2절을 쓰세요. 같은 후렴이 반복 표시로만 있으면 한 번만 쓰세요.\n' +
   '5) 가사 자체가 영어(Hallelujah, Hosanna, Amen, 영어 가사 곡)인 경우만 영어를 남기세요.';
+
+// 악보 한 쪽에서 각 섹션(Intro·Verse·Chorus…)이 시작하는 자리 찾기 → 앱이 그 자리에 섹션 네모를 주석으로 넣음
+function sfMarks_(b64, mime, songForm, page, pages) {
+  const key = PropertiesService.getScriptProperties().getProperty('GEMINI_KEY');
+  if (!key) return { ok: false, code: 'NO_AI', error: 'AI 키가 없어요(설정 → 악보 자동 채우기 → AI 인식 켜기)' };
+  const prompt = '이 이미지는 한국 교회 찬양 악보의 ' + ((Number(page) || 0) + 1) + '쪽' + (pages > 1 ? '(전체 ' + pages + '쪽)' : '') + '입니다.\n' +
+    (songForm ? '이 곡의 송폼(연주 순서): ' + String(songForm).slice(0, 160) + '\n' : '') +
+    '악보에서 각 섹션이 시작되는 자리를 찾으세요. 섹션: Intro(전주), Verse 1/2/3(1절·2절, 가사가 처음 나오는 부분), Pre-Chorus, Chorus(후렴, 보통 가장 많이 반복되고 제목 가사가 들어감), Bridge, Interlude(간주), Tag, Outro/Ending(후주).\n' +
+    '규칙: 악보에 실제로 적힌 순서대로, 같은 자리는 한 번만. 악보에 이미 섹션 이름이 적혀 있으면 그것을 따르고, 없으면 가사 내용과 반복 구조로 판단하세요. 한 줄(단) 안에서 섹션이 바뀌면 바뀌는 마디의 위치를 쓰세요. 이 쪽에 없는 섹션은 넣지 마세요.\n' +
+    '위치는 그 섹션 첫 마디의 오선(가장 위 줄) 바로 위 왼쪽 끝 지점을, 이미지 왼쪽 위를 0, 오른쪽 아래를 1000으로 한 좌표로 쓰세요.\n' +
+    '또 이 악보 오선 한 단(5줄의 맨 위 줄부터 맨 아래 줄까지)의 높이와 가사 글자 높이를 같은 좌표 단위(세로 0~1000)로 쓰세요.\n' +
+    'JSON으로만 답하세요: {"marks":[{"label":"Verse 1","x":0~1000,"y":0~1000}],"staff":오선 한 단 높이,"lyric":가사 글자 높이}';
+  const o = geminiJson_(key, [{ text: prompt }, { inline_data: { mime_type: mime || 'image/jpeg', data: b64 } }]);
+  const OK = ['Intro', 'Verse', 'Verse 1', 'Verse 2', 'Verse 3', 'Pre-Chorus', 'Chorus', 'Chorus 2', 'Bridge', 'Interlude', 'Instrumental', 'Tag', 'Outro', 'Ending'];
+  const marks = (o.marks || []).map(m => ({ label: String(m.label || '').trim(), x: Number(m.x), y: Number(m.y) }))
+    .filter(m => OK.indexOf(m.label) >= 0 && m.x >= 0 && m.x <= 1000 && m.y >= 0 && m.y <= 1000).slice(0, 16);
+  const staff = Number(o.staff), lyric = Number(o.lyric);
+  return { ok: true, marks: marks, staff: staff > 0 && staff < 200 ? staff : 0, lyric: lyric > 0 && lyric < 100 ? lyric : 0 };
+}
 
 // 악보 사진 여러 장에서 가사만 읽기
 function lyricsScan_(images) {
