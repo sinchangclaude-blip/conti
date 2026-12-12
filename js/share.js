@@ -334,7 +334,8 @@ async function start() {
       $('.lv-back', lv).onclick = e => { e.stopPropagation(); paused = false; if (lastLive) followTo(lastLive); paintLive(); };
       paintLive();
     }
-    if (pv.requestFullscreen && !document.fullscreenElement) pv.requestFullscreen().catch(() => {});
+    const standalone = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone;
+    if (!standalone && pv.requestFullscreen && !document.fullscreenElement) pv.requestFullscreen().catch(() => {});
     show(); showBars(4500);
     setTimeout(() => $('.pr-hint', pv)?.remove(), 4500);
   }

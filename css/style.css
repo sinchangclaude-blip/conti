@@ -1424,3 +1424,8 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .qm-done { background: #6d5bd0 !important; padding: 0 14px; white-space: nowrap; }
 .qm-on .v-next, .qm-on .v-dots, .qm-on .v-live { opacity: 0; pointer-events: none; }
 @media (max-width: 420px) { .qm-bar button { min-width: 36px; height: 38px; } .qm-done { padding: 0 10px; } }
+
+/* LIVE 표시: 아래 쪽수·다음 곡과 겹치지 않게 화면 위쪽 가운데로(메뉴가 나오면 메뉴 아래로 숨음) */
+.present .v-live, .presenter .v-live { top: max(10px, env(safe-area-inset-top)); bottom: auto; z-index: 2; }
+.present:not(.ui-hidden) .v-live { opacity: 0; }
+.presenter.bars .v-live { opacity: 0; }

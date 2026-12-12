@@ -267,7 +267,9 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
 
   paintBtns();
   // 시작하면 바로 전체 화면(지원하는 기기)
-  if (el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen().catch(() => {});
+  // 설치한 앱에선 이미 화면이 꽉 차서, 자동 전체 화면을 하지 않음(안드로이드가 띄우는 '전체 화면 종료' 안내 창이 안 뜨게)
+  const standalone = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone;
+  if (!standalone && el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen().catch(() => {});
   show(i);
   // 처음엔 악보만 크게: 메뉴·곡 정보는 숨기고, 가운데를 누르면 나타남(몇 번만 안내)
   el.classList.add('ui-hidden');
