@@ -89,8 +89,19 @@ ${appBase}
       catch { const i = $('.share-link input', body); i.select(); toast('링크가 선택됐어요. 복사하세요'); }
     } else if (b.dataset.s === 'copymsg') {
       const t = $('.sm-text', body).value;
-      try { await navigator.clipboard.writeText(t); toast('메시지를 복사했어요. 단톡방에 붙여넣으세요', 'ok'); }
-      catch { $('.sm-text', body).select(); toast('메시지가 선택됐어요. 복사하세요'); }
+      // 하이퍼텍스트로도 복사: 주소 대신 「콘티·악보 보기」·「앱 열기」 글자를 누르면 열림(메일·노트·밴드 글쓰기 등 서식을 받는 곳)
+      // 카카오톡·문자는 서식을 못 받아서 자동으로 짧은 주소가 붙음
+      const html = esc(t).split('\n').map(line => line.replace(/https?:\/\/\S+/g, u => {
+        const label = u === esc(url) ? (isSong ? '👉 악보 보기' : '👉 콘티·악보 보기') : '👉 셀라콘티 앱 열기';
+        return `<a href="${u}">${label}</a>`;
+      })).join('<br>');
+      try {
+        if (window.ClipboardItem) await navigator.clipboard.write([new ClipboardItem({ 'text/plain': new Blob([t], { type: 'text/plain' }), 'text/html': new Blob([html], { type: 'text/html' }) })]);
+        else await navigator.clipboard.writeText(t);
+        toast('메시지를 복사했어요. 단톡방에 붙여넣으세요', 'ok');
+      } catch {
+        try { await navigator.clipboard.writeText(t); toast('메시지를 복사했어요', 'ok'); } catch { $('.sm-text', body).select(); toast('메시지가 선택됐어요. 복사하세요'); }
+      }
     } else if (b.dataset.s === 'sendmsg') {
       navigator.share({ text: $('.sm-text', body).value }).catch(() => {});
     } else if (b.dataset.s === 'send') {

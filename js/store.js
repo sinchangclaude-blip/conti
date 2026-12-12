@@ -365,5 +365,7 @@ export async function makeShareLink(target, renew = false, kind = 'conti', annoI
   if (await db.outbox.count()) await sync(); // 방금 고친 곡·주석·콘티를 먼저 올림
   const r = await api('makeShare', { id: target.id, renew, k: kind === 'song' ? 'song' : '' });
   const base = location.href.split('#')[0].split('?')[0].replace(/[^/]*$/, '');
-  return `${base}share.html#s=${m[1]}&c=${encodeURIComponent(target.id)}&t=${r.token}` + (kind === 'song' ? `&k=song${annoId ? '&a=' + encodeURIComponent(annoId) : ''}` : '');
+  // 우리 팀 기본 서버면 서버 주소(s=)는 빼서 링크를 짧게
+  const sPart = m[1] === 'AKfycbwHOLKGkWo_qeHH8pbK66S5bIkETsMD5_46DlpMZIKf9pD-9MO1ZjtZKrTpaxzfk8L3Lw' ? '' : `s=${m[1]}&`;
+  return `${base}share.html#${sPart}c=${encodeURIComponent(target.id)}&t=${r.token}` + (kind === 'song' ? `&k=song${annoId ? '&a=' + encodeURIComponent(annoId) : ''}` : '');
 }
