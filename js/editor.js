@@ -800,7 +800,11 @@ export function openEditor(song, { annoId } = {}) {
         canvas.requestRenderAll(); pushHist && pushHist();
         toast(`섹션 표시 ${r.marks.length}개를 넣었어요. 자리가 어긋나면 선택·이동으로 옮기고, 저장을 눌러 주세요` + (song.pages.length > 1 && page < song.pages.length - 1 ? ' · 다음 쪽에서도 한 번 더 눌러 주세요' : ''), 'ok', 6000);
         return true;
-      } catch (e) { t && t.remove && t.remove(); toast('섹션 표시 실패: ' + e.message, 'error'); return false; }
+      } catch (e) {
+        t && t.remove && t.remove();
+        toast(/알 수 없는 요청|unknown/i.test(e.message) ? '서버(Apps Script)가 예전 코드예요. GitHub의 Code.gs를 붙여 넣고 「배포 관리 → 수정 → 새 버전」으로 배포해 주세요' : '섹션 표시 실패: ' + e.message, 'error');
+        return false;
+      }
     }
     function placeStamp(p) {
       const kind = STAMP_KIND.get(armed);
