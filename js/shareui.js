@@ -1,6 +1,6 @@
 // 공유 링크 만들기 대화상자 (콘티·곡 공용)
-import { $, h, esc, icons, toast, modal, confirmDialog, fmtDate } from './util.js';
-import { makeShareLink, cfg } from './store.js';
+import { $, h, esc, icons, toast, modal, confirmDialog, fmtDate, keyName } from './util.js';
+import { makeShareLink, cfg, getSong } from './store.js';
 
 /* ---------- 공유 링크 ---------- */
 export async function shareDialog(c, { kind = 'conti', annoId = '' } = {}) {
@@ -15,7 +15,7 @@ export async function shareDialog(c, { kind = 'conti', annoId = '' } = {}) {
       <a class="btn ghost" data-s="open" target="_blank" rel="noopener"><i data-lucide="external-link"></i>열어 보기</a>
     </div>
     <div class="share-msg" hidden>
-      <div class="sm-head"><b>단톡방에 보낼 메시지</b><label class="sm-opt"><input type="checkbox" class="sm-guide" checked> 단원용 앱 설치·연결 안내 넣기</label></div>
+      <div class="sm-head"><b>단톡방에 보낼 메시지</b><label class="sm-opt"><input type="checkbox" class="sm-guide" checked> 앱 설치 안내도 넣기</label></div>
       <textarea class="input sm-text" rows="12"></textarea>
       <div class="btn-row">
         <button class="btn primary" data-s="copymsg"><i data-lucide="clipboard-copy"></i>메시지 복사</button>
@@ -29,37 +29,44 @@ export async function shareDialog(c, { kind = 'conti', annoId = '' } = {}) {
   let url = '';
   const dep = (cfg.url.match(/\/macros\/s\/([^/]+)\/exec/) || [])[1] || '';
   const appBase = location.href.split('#')[0].split('?')[0].replace(/[^/]*$/, '');
-  const setupLink = dep ? `${appBase}#setup=${dep}` : appBase;
+  // 오늘 찬양 순서(제목·키)
+  let order = '';
+  if (!isSong) {
+    const lines = [];
+    for (const [n, it] of (c.items || []).entries()) {
+      const sg = await getSong(it.songId).catch(() => null);
+      const title = (sg && sg.title) || it.title || '';
+      if (!title) continue;
+      const k = sg ? keyName(it.key || sg.key, sg.mode) : (it.key || '');
+      lines.push(`${n + 1}. ${title}${k ? ` (${k})` : ''}`);
+    }
+    order = lines.join('\n');
+  }
   const fillMsg = () => {
     const head = isSong
       ? `[셀라찬양단] 🎵 악보 · ${c.title || ''}`
       : `[셀라찬양단] 🎵 ${c.date ? fmtDate(c.date) + ' ' : ''}${c.service || ''} 찬양 콘티`.replace(/\s+/g, ' ').trim() + (c.title ? `\n「${c.title}」` : '') + (c.leader ? `\n인도: ${c.leader}` : '');
-    let t = `${head}
+    let t = `${head}${order ? `
+
+🎶 오늘 찬양
+${order}` : ''}
 
 📖 ${isSong ? '악보' : '콘티·악보'} 보기 (앱 설치·로그인 없이 바로)
-${url}
+${url}${isSong ? `
 
-🎹 예배 때 전자악보로 보기
-링크를 열고 「예배용 전자악보로 보기」를 누르세요.
-· 처음엔 악보만 크게 보여요
-· 화면 오른쪽 터치 = 다음 쪽, 왼쪽 = 이전 쪽 (블루투스 페달도 돼요)
-· 가운데 터치 = 곡 목록 · 주석 켜기/끄기 메뉴
-· 예배 중에는 화면이 꺼지지 않아요${isSong ? '' : `
+🎹 「예배용 전자악보로 보기」를 누르면 악보만 크게 보여요 (오른쪽·왼쪽 터치로 넘기기)` : `
 
-🔴 실시간 예배 (인도자가 시작하면)
-「실시간 따라가기」를 누르면 인도자가 넘기는 화면이 그대로 따라와요.
-· 「실시간 메모」로 표시하면 인도자·단원 모두의 화면에 함께 보여요 (저장되지 않아요)
-· 직접 넘겨 봐도 「인도자 화면으로」를 누르면 다시 따라가요`}
+🔴 예배 시간엔 「실시간 따라가기」를 눌러 주세요
+· 인도자가 넘기면 내 화면도 자동으로 넘어가요
+· 「실시간 메모」로 표시하면 인도자·단원 모두의 화면에 바로 보여요
+· 화면이 꺼지지 않고, 터치나 블루투스 페달로도 넘겨요`}
 
-📥 인터넷이 안 되는 곳에서도 보려면
-링크에서 「이 기기에 다운받기」를 미리 한 번 눌러 두세요. 주석 있는 악보가 저장돼요.`;
+📥 인터넷이 약한 곳이면 링크에서 「이 기기에 다운받기」를 미리 눌러 두세요.`;
     if ($('.sm-guide', body).checked) t += `
 
-📲 찬양단원 앱 설치 (처음 한 번만, 선택)
-① 아래 링크를 열면 앱이 열려요. 팀 자료는 자동으로 연결돼요 (비밀번호 필요 없어요)
-${setupLink}
-② 앱 설치: 안드로이드는 크롬 메뉴 ⋮ → 「앱 설치」(또는 「홈 화면에 추가」), 아이폰은 사파리 공유 버튼 → 「홈 화면에 추가」
-③ 앱에서는 악보 보기·주석·개인메모·콘티 만들기·레퍼런스 듣기를 모두 쓸 수 있어요`;
+📲 앱으로 쓰려면 (선택 · 비밀번호 필요 없어요)
+${appBase}
+안드로이드: 크롬 ⋮ → 「앱 설치」 / 아이폰: 사파리 공유 → 「홈 화면에 추가」`;
     $('.sm-text', body).value = t;
   };
   body.addEventListener('change', e => { if (e.target.closest('.sm-guide')) fillMsg(); });
