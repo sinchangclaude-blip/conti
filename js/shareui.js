@@ -14,7 +14,7 @@ async function cardImage(head, sub, list) {
   const g = x.createLinearGradient(0, 0, 0, HEAD); g.addColorStop(0, '#2a2463'); g.addColorStop(1, '#4b3a9c');
   x.fillStyle = g; x.fillRect(0, 0, W, list.length ? HEAD : cv.height);
   try { const ic = await loadImg('icons/icon-512.png'); x.drawImage(ic, 36, (HEAD - 140) / 2, 140, 140); } catch {}
-  x.fillStyle = '#ffd43b'; x.font = F(800, 26); x.fillText('셀라찬양단 찬양 콘티', 200, 62);
+  x.fillStyle = '#ffd43b'; x.font = F(900, 28); x.fillText('창녕중앙교회 셀라찬양단', 200, 62);
   const fit = (t, max, size, weight) => { let s = size; x.font = F(weight, s); while (x.measureText(t).width > max && s > 18) { s -= 1; x.font = F(weight, s); } return s; };
   x.fillStyle = '#fff'; fit(head.replace(/^🎵\s*/, ''), W - 230, 38, 900); x.fillText(head.replace(/^🎵\s*/, ''), 200, 112);
   if (sub) { x.fillStyle = '#d9d4ff'; fit(sub, W - 230, 28, 600); x.fillText(sub, 200, 158); }
