@@ -9,8 +9,10 @@ const save = m => localStorage.setItem(KEY, JSON.stringify(m));
 // 이 콘티에 필요한 파일 목록: [파일 id, 버전]
 async function filesOf(conti) {
   const out = [];
-  for (const it of conti.items || []) {
-    const s = await getSong(it.songId);
+  const ids = [];
+  for (const it of conti.items || []) { ids.push(it.songId); (it.mix || []).forEach(m => ids.push(m.songId)); }   // 곡 믹스로 이어 붙인 곡도
+  for (const sid of [...new Set(ids)]) {
+    const s = await getSong(sid);
     if (!s || s.deleted) continue;
     (s.pages || []).forEach(p => out.push([p.id, 0]));
     if (s.thumbId) out.push([s.thumbId, 0]);

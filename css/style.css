@@ -1476,3 +1476,23 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .presenter.qm-on .pr-bar.bottom { opacity: 0 !important; }
 @media (max-width: 420px) { .presenter .pr-count, .presenter .pr-next:not(:empty) { font-size: 12px; padding: 5px 9px; } }
 .presenter .pr-next b { color: #fff; } .presenter .pr-next .pk { color: #a9a3f5; font-weight: 800; }
+
+/* 곡 믹스 */
+.item .num.has-mix { font-size: 13px; letter-spacing: -.02em; }
+.mix-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 7px 10px; border-radius: 10px; background: #f3f0ff; border-left: 4px solid #6d5bd0; }
+[data-theme="dark"] .mix-row { background: #221d3d; }
+.mix-no { flex: none; min-width: 34px; height: 26px; padding: 0 6px; border-radius: 13px; background: #6d5bd0; color: #fff; font-weight: 800; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; }
+.mix-body { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.mix-part { background: #e03131; color: #fff; }
+.mix-add { margin-top: 8px; }
+.mix-crop .mc-stage { position: relative; margin: 8px 0 12px; touch-action: none; user-select: none; background: #f4f4f6; border-radius: 8px; overflow: hidden; cursor: crosshair; }
+.mix-crop .mc-stage img { display: block; width: 100%; height: auto; pointer-events: none; }
+.mc-rect { position: absolute; border: 3px solid #e03131; background: rgba(224,49,49,.12); box-shadow: 0 0 0 9999px rgba(20,16,40,.35); cursor: move; }
+.mc-h { position: absolute; right: -10px; bottom: -10px; width: 22px; height: 22px; border-radius: 50%; background: #e03131; border: 3px solid #fff; cursor: nwse-resize; }
+.mc-load { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.mix-modal .modal { max-width: 760px; }
+.mix-crop .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.v-songlist .is-mix { padding-left: 22px; } .v-songlist .is-mix .v-num { background: #6d5bd0; }
+
+.so-mix { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; margin-top: 6px; padding: 5px 8px; border-radius: 8px; background: #f3f0ff; border-left: 3px solid #6d5bd0; font-size: 14px; }
+.ss-mix { margin-top: 18px; } .ss-song .num.mix, .ss-mix .num { background: #6d5bd0; }

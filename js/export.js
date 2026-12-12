@@ -3,7 +3,8 @@
 // - PDF: 원본 악보 사진을 다시 압축하지 않고 넣고, 주석은 300dpi로 새로 그려 위에 겹침
 import { $, $$, h, esc, toast, modal, keyName, fmtDate, canvasToBlob, download, safeName } from './util.js';
 import { pageObjects, loadPageImage, renderAnnoLayer, renderComposite } from './render.js';
-import { resolveItems } from './viewer.js';
+import { resolveItems, flatPages, pageNo } from './viewer.js';
+import { cropCanvas } from './mix.js';
 import { getLayers, viewLabel } from './parts.js';
 
 const PAPERS = { B4: [257, 364], A4: [210, 297], A3: [297, 420] };
@@ -16,7 +17,8 @@ const DEFAULT = { layered: true, fmt: 'pdf', paper: 'B4', orient: 'auto', margin
 /* ---------- 배치 계산 ---------- */
 function tilesOf(items) {
   const tiles = [];
-  items.forEach((it, idx) => it.song.pages.forEach((p, pi) => tiles.push({ it, idx, p, pi, w: p.w || 1000, h: p.h || 1400 })));
+  // 곡 믹스로 잘라 낸 부분은 그 부분 크기로
+  flatPages(items).forEach(pg => tiles.push({ ...pg, w: (pg.p.w || 1000) * (pg.crop ? pg.crop.w : 1), h: (pg.p.h || 1400) * (pg.crop ? pg.crop.h : 1) }));
   return tiles;
 }
 const capHeight = (n, opt) => (!opt.number && !opt.header) ? 0 : n <= 1 ? 9 : n <= 2 ? 8 : n <= 4 ? 7 : 6;
@@ -132,7 +134,7 @@ function preview(sheets, opt, el) {
     <div class="lp-sheets">${show.map((sh, i) => {
       const sc = 96 / Math.max(sh.pw, sh.ph);
       return `<div class="lp-sheet" style="width:${sh.pw * sc}px;height:${sh.ph * sc}px">${sh.cells.map(c =>
-        `<div class="lp-cell" style="left:${c.ix / sh.pw * 100}%;top:${c.iy / sh.ph * 100}%;width:${c.dw / sh.pw * 100}%;height:${c.dh / sh.ph * 100}%"><span>${c.idx + 1}${c.pi ? `<small>-${c.pi + 1}</small>` : ''}</span></div>`).join('')}<i>${i + 1 + (opt.cover ? 1 : 0)}</i></div>`;
+        `<div class="lp-cell" style="left:${c.ix / sh.pw * 100}%;top:${c.iy / sh.ph * 100}%;width:${c.dw / sh.pw * 100}%;height:${c.dh / sh.ph * 100}%"><span>${pageNo(c)}${!c.mx && c.pi ? `<small>·${c.pi + 1}쪽</small>` : ''}</span></div>`).join('')}<i>${i + 1 + (opt.cover ? 1 : 0)}</i></div>`;
     }).join('')}${sheets.length > show.length ? `<div class="lp-more">+${sheets.length - show.length}</div>` : ''}</div>`;
 }
 
@@ -162,12 +164,13 @@ function captionCanvas(c, opt) {
     ctx.fillStyle = '#4b45a6';
     ctx.beginPath(); ctx.arc(r, mid, r, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.font = `800 ${r * (c.idx + 1 >= 10 ? 1.0 : 1.25)}px ${FONT}`;
-    ctx.fillText(String(c.idx + 1), r, mid + r * 0.06);
+    const no = pageNo(c);
+    ctx.font = `800 ${r * (no.length >= 4 ? 0.72 : no.length >= 2 ? 1.0 : 1.25)}px ${FONT}`;
+    ctx.fillText(no, r, mid + r * 0.06);
     x = r * 2 + H * 0.22;
   }
   ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-  const title = s.title + (s.pages.length > 1 ? ` (${c.pi + 1}/${s.pages.length})` : '');
+  const title = c.mx ? `${s.title}${c.it.part ? ' · ' + c.it.part : ''}` : s.title + (s.pages.length > 1 ? ` (${c.pi + 1}/${s.pages.length})` : '');
   const avail = W - x;
   let size = H * 0.5;
   ctx.font = `800 ${size}px ${FONT}`;
@@ -252,9 +255,18 @@ async function runExport(conti, items, opt) {
         for (const c of sh.cells) {
           const { blob, img } = await loadPageImage(c.p);
           const w = c.p.w || img.naturalWidth, hh = c.p.h || img.naturalHeight;
+          const objs0 = opt.anno ? await pageObjects(c.it.song, c.it.annoId, c.pi, { layers: opt.layered ? getLayers() : null }) : [];
+          if (c.crop || objs0.some(o => o.sf)) {
+            // 송폼 띠·곡 믹스(잘라 낸 부분)는 합쳐서 한 장 그림으로
+            const scale = Math.min(mm2px(c.dw) / (c.crop ? w * c.crop.w : w), Math.sqrt(16e6 / (w * hh)));
+            let comp = await renderComposite(img, objs0, w, hh, scale);
+            if (c.crop) comp = cropCanvas(comp, c.crop);
+            doc.addImage(comp.toDataURL('image/jpeg', 0.92), 'JPEG', c.ix, c.iy, c.dw, c.dh, undefined, 'FAST');
+          } else {
           const bytes = new Uint8Array(await blob.arrayBuffer());
           doc.addImage(bytes, blob.type === 'image/png' ? 'PNG' : 'JPEG', c.ix, c.iy, c.dw, c.dh, 'img_' + c.p.id, 'NONE');
-          if (opt.anno) {
+          }
+          if (opt.anno && !(c.crop || objs0.some(o => o.sf))) {
             const objs = await pageObjects(c.it.song, c.it.annoId, c.pi, { layers: opt.layered ? getLayers() : null });
             if (objs.length) {
               const scale = Math.min(mm2px(c.dw) / w, Math.sqrt(16e6 / (w * hh)));
@@ -285,7 +297,8 @@ async function runExport(conti, items, opt) {
           const { img } = await loadPageImage(c.p);
           const w = c.p.w || img.naturalWidth, hh = c.p.h || img.naturalHeight;
           const objs = opt.anno ? await pageObjects(c.it.song, c.it.annoId, c.pi, { layers: opt.layered ? getLayers() : null }) : [];
-          const comp = await renderComposite(img, objs, w, hh, mm2px(c.dw) / w);
+          let comp = await renderComposite(img, objs, w, hh, mm2px(c.dw) / (c.crop ? w * c.crop.w : w));
+          if (c.crop) comp = cropCanvas(comp, c.crop);
           ctx.drawImage(comp, mm2px(c.ix), mm2px(c.iy), mm2px(c.dw), mm2px(c.dh));
           if (c.cap) ctx.drawImage(captionCanvas(c, opt), mm2px(c.x), mm2px(c.y));
           prog(++n);

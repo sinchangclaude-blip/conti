@@ -24,13 +24,15 @@ async function cardImage(head, sub, list) {
   list.forEach((s, i) => {
     const y = HEAD + PAD + i * ROW + ROW / 2;
     if (i) { x.strokeStyle = '#eeedf6'; x.lineWidth = 2; x.beginPath(); x.moveTo(PAD, y - ROW / 2); x.lineTo(W - PAD, y - ROW / 2); x.stroke(); }
-    x.fillStyle = '#5b4bc4'; x.beginPath(); x.arc(PAD + 22, y, 21, 0, Math.PI * 2); x.fill();
-    x.fillStyle = '#fff'; x.font = F(800, 22); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(s.n), PAD + 22, y + 1);
+    const nt = String(s.n), nw = nt.length > 1 ? 50 : 42;
+    x.fillStyle = s.mix ? '#8b7be0' : '#5b4bc4'; x.beginPath(); x.roundRect ? x.roundRect(PAD + (s.mix ? 10 : 0), y - 21, nw, 42, 21) : x.arc(PAD + 22, y, 21, 0, Math.PI * 2); x.fill();
+    x.fillStyle = '#fff'; x.font = F(800, nt.length > 1 ? 19 : 22); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(nt, PAD + (s.mix ? 10 : 0) + nw / 2, y + 1);
     // 키 배지(오른쪽)
     x.font = F(800, 26); const kw = s.k ? Math.max(54, x.measureText(s.k).width + 26) : 0;
     if (s.k) { x.fillStyle = '#ece9ff'; const bx = W - PAD - kw; x.beginPath(); x.roundRect ? x.roundRect(bx, y - 20, kw, 40, 10) : x.rect(bx, y - 20, kw, 40); x.fill(); x.fillStyle = '#3b3790'; x.fillText(s.k, bx + kw / 2, y + 1); }
     x.textAlign = 'left'; x.fillStyle = '#1d1b2e';
-    fit(s.t, W - PAD * 2 - 60 - kw - 16, 30, 800); x.fillText(s.t, PAD + 58, y + 1);
+    const tx = PAD + (s.mix ? 10 : 0) + nw + 14;
+    fit(s.t, W - tx - PAD - kw - 16, 30, 800); x.fillText(s.t, tx, y + 1);
     x.textBaseline = 'alphabetic';
   });
   return cv;
@@ -77,7 +79,9 @@ export async function shareDialog(c, { kind = 'conti', annoId = '' } = {}) {
       const title = (sg && sg.title) || it.title || '';
       if (!title) continue;
       const k = sg ? keyName(it.key || sg.key, sg.mode) : (it.key || '');
-      lines.push(`${n + 1}. ${title}${k ? ` (${k})` : ''}`);
+      const hasMix = (it.mix || []).length;
+      lines.push(`${hasMix ? `${n + 1}-1` : n + 1}. ${title}${k ? ` (${k})` : ''}`);
+      for (const [mi, m] of (it.mix || []).entries()) { const ms = await getSong(m.songId).catch(() => null); if (ms) lines.push(`   ${n + 1}-${mi + 2}. ${ms.title}${m.part ? ' · ' + m.part : ''} (${keyName(m.key || ms.key, ms.mode)})`); }
     }
     order = lines.join('\n');
   }
@@ -123,7 +127,8 @@ ${appBase}
       if (!isSong) for (const [n, it] of (c.items || []).entries()) {
         const sg = await getSong(it.songId).catch(() => null);
         const t = (sg && sg.title) || it.title || '';
-        if (t) list.push({ n: n + 1, t, k: sg ? keyName(it.key || sg.key, sg.mode) : (it.key || '') });
+        if (t) list.push({ n: (it.mix || []).length ? `${n + 1}-1` : n + 1, t, k: sg ? keyName(it.key || sg.key, sg.mode) : (it.key || '') });
+        for (const [mi, m] of (it.mix || []).entries()) { const ms = await getSong(m.songId).catch(() => null); if (ms) list.push({ n: `${n + 1}-${mi + 2}`, t: ms.title + (m.part ? ' · ' + m.part : ''), k: keyName(m.key || ms.key, ms.mode), mix: true }); }
       }
       toast('카카오톡 카드를 만드는 중…');
       let imageUrl = new URL('icons/kakao-banner.png', appBase).href, imageWidth = 800, imageHeight = 400;

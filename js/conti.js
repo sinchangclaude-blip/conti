@@ -5,6 +5,7 @@ import { newFilter, applyFilter, songCard, fillThumbs, allThemesOf, filterBarFor
 import { createRefPanel, openListen, itemVideo } from './media.js';
 import { shareDialog } from './shareui.js';
 import { DEFAULT_SF } from './sfbuilder.js';
+import { pickSong, cropDialog, newMix, itemNo, mixNo } from './mix.js';
 import { downloadDialog, offlineState, isMarked } from './offline.js';
 
 let cur = null;          // 편집 중인 콘티
@@ -56,6 +57,29 @@ export function initConti(d) {
     if (e.target.closest('.play')) { const v = itemVideo(it, songsById.get(it.songId)); if (v) { refPanel.play(v, it.title); $('#contiRef').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } return; }
     if (e.target.closest('.anno')) { const s = await getSong(it.songId); if (s && !s.deleted) { await deps.openEditor(s, { annoId: it.annoId }); await refreshSongs(); renderItems(); } return; }
     if (readOnly()) return;
+    // ---- 곡 믹스 ----
+    if (e.target.closest('.mix-add')) {
+      const lib = await import('./library.js');
+      const songs = await listSongs();
+      const sg = await pickSong({ songs, songCard: lib.songCard, fillThumbs: lib.fillThumbs, filterBarFor: lib.filterBarFor, newFilter: lib.newFilter, applyFilter: lib.applyFilter, allThemes: await lib.allThemesOf(songs), gridClass: lib.gridClass, listHead: lib.listHead, setViewCtx: lib.setViewCtx });
+      if (!sg) return;
+      const r = await cropDialog(sg);
+      if (!r) return;
+      (it.mix = it.mix || []).push(newMix(sg, r)); touch(); await refreshSongs(); renderItems();
+      toast(`${mixNo(i, it.mix.length - 1)} ${sg.title}${r.part ? ' · ' + r.part : ''} 을(를) 이어 붙였어요`, 'ok');
+      return;
+    }
+    const mr = e.target.closest('.mix-row');
+    if (mr) {
+      const k = +mr.dataset.k, m = (it.mix || [])[k]; if (!m) return;
+      if (e.target.closest('.mix-rm')) { it.mix.splice(k, 1); if (!it.mix.length) delete it.mix; touch(); renderItems(); return; }
+      if (e.target.closest('.mix-edit')) {
+        const ms = await getSong(m.songId); if (!ms) return toast('라이브러리에서 삭제된 곡이에요');
+        const r = await cropDialog(ms, m); if (!r) return;
+        Object.assign(m, { crop: r.crop, part: r.part, key: r.key }); touch(); renderItems();
+      }
+      return;
+    }
     if (e.target.closest('[data-flowdef]')) { const s = songsById.get(it.songId); const inp = $('[name=flow]', li); it.flow = inp.value = (s && s.songForm) || DEFAULT_SF; touch(); inp.focus(); return; }
     if (e.target.closest('.rm')) { cur.items.splice(i, 1); touch(); renderItems(); }
     else if (e.target.closest('.up') && i > 0) { [cur.items[i - 1], cur.items[i]] = [cur.items[i], cur.items[i - 1]]; touch(); renderItems(); }
@@ -146,7 +170,7 @@ async function renderItems() {
     const v = itemVideo(it, s);
     return `<li data-i="${i}" class="item">
       <span class="drag" title="끌어서 순서 바꾸기"><i data-lucide="grip-vertical"></i></span>
-      <div class="num">${i + 1}</div>
+      <div class="num ${(it.mix || []).length ? 'has-mix' : ''}">${itemNo(i, it)}</div>
       <img class="mini-thumb" data-thumb="${esc(s.id)}" alt="">
       <div class="body">
         <div class="row1"><b class="t">${esc(s.title)}</b>
@@ -164,6 +188,12 @@ async function renderItems() {
           ${v ? `<button class="btn ghost sm play" title="레퍼런스 재생"><i data-lucide="play"></i>듣기</button>` : ''}
         </div>
         <input class="memo" name="memo" ${dis} value="${esc(it.memo || '')}" placeholder="곡 사이 멘트 / 전환 메모">
+        ${(it.mix || []).map((m, k) => { const ms = songsById.get(m.songId); return `<div class="mix-row" data-k="${k}">
+          <span class="mix-no">${mixNo(i, k)}</span>
+          <div class="mix-body"><b>${esc((ms && ms.title) || m.title || '삭제된 곡')}</b> ${m.part ? `<span class="badge mix-part">${esc(m.part)}</span>` : ''}<span class="badge key">${esc(ms ? keyName(m.key || ms.key, ms.mode) : (m.key || ''))}</span>${m.crop && m.crop.w < 0.999 ? '<small class="muted"> · 일부 잘라 씀</small>' : ''}</div>
+          ${ro ? '' : `<button type="button" class="btn ghost sm mix-edit" title="부를 부분·키 다시 고르기"><i data-lucide="crop"></i>자르기</button><button type="button" class="icon-btn mix-rm" title="믹스에서 빼기"><i data-lucide="x"></i></button>`}
+        </div>`; }).join('')}
+        ${ro ? '' : `<button type="button" class="btn ghost sm mix-add" title="이 곡에 다른 곡의 후렴·벌스 등을 이어 붙이기"><i data-lucide="git-merge"></i>곡 믹스</button>`}
       </div>
       <div class="item-btns">
         <button class="icon-btn anno" title="주석 보기·편집"><i data-lucide="pen-line"></i></button>

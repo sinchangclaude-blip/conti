@@ -5,6 +5,7 @@ import { createRefPanel, itemVideo, playVideo, closeVideo } from './media.js';
 import './tooltip.js';
 import { startFollower, liveActive, memoSender } from './live.js';
 import { quickMemo } from './quickmemo.js';
+import { cropCanvas } from './mix.js';
 
 const params = new URLSearchParams(location.hash.slice(1) || location.search.slice(1));
 // 카카오톡 안의 브라우저로 열렸으면 휴대폰의 기본 브라우저(새 창)로 다시 열기
@@ -109,6 +110,7 @@ async function start() {
               <div class="badges"><span class="badge key">${esc(it.key ? keyName(it.key, s.mode) : keyName(s.key, s.mode))}</span>${s.bpm ? `<span class="badge">${esc(s.bpm)} BPM</span>` : ''}${s.tempo ? `<span class="badge tempo-${esc(s.tempo)}">${tempoLabel(s.tempo)}</span>` : ''}</div>
               ${flow ? `<div class="so-flow">${esc(flow)}</div>` : ''}
               ${it.memo ? `<div class="so-memo">💬 ${esc(it.memo)}</div>` : ''}
+              ${(it.mix || []).map((m, mi) => { const ms = songsById.get(m.songId); return ms ? `<div class="so-mix"><span class="mix-no">${i + 1}-${mi + 2}</span><b>${esc(ms.title)}</b>${m.part ? ` <span class="badge mix-part">${esc(m.part)}</span>` : ''} <span class="badge key">${esc(keyName(m.key || ms.key, ms.mode))}</span></div>` : ''; }).join('')}
             </div>
             ${itemVideo(it, s) ? `<button class="btn ghost sm so-play" data-i="${i}"><i data-lucide="play"></i>듣기</button>` : ''}
           </li>`;
@@ -121,14 +123,17 @@ async function start() {
       ${items.map((it, i) => {
         const s = songsById.get(it.songId);
         return `<article class="ss-song" id="song-${i + 1}">
-          <h3><span class="num">${i + 1}</span>${esc(s.title)} <span class="badge key">${esc(it.key ? keyName(it.key, s.mode) : keyName(s.key, s.mode))}</span></h3>
+          <h3><span class="num">${(it.mix || []).length ? `${i + 1}-1` : i + 1}</span>${esc(s.title)} <span class="badge key">${esc(it.key ? keyName(it.key, s.mode) : keyName(s.key, s.mode))}</span></h3>
           ${s.pages.map((p, pi) => `<div class="ss-page" data-i="${i}" data-pi="${pi}"><div class="ss-ph" style="aspect-ratio:${p.w || 1000}/${p.h || 1400}"><span class="spinner"></span></div></div>`).join('')}
+          ${(it.mix || []).map((m, mi) => { const ms = songsById.get(m.songId); if (!ms) return ''; const mpi = (m.crop && m.crop.pi) || 0, mp = ms.pages[mpi]; if (!mp) return ''; const cr = m.crop && m.crop.w < 0.999 ? m.crop : { w: 1, h: 1 };
+            return `<h3 class="ss-mix"><span class="num mix">${i + 1}-${mi + 2}</span>${esc(ms.title)}${m.part ? ` <span class="badge mix-part">${esc(m.part)}</span>` : ''} <span class="badge key">${esc(keyName(m.key || ms.key, ms.mode))}</span></h3>
+              <div class="ss-page" data-i="${i}" data-pi="${mpi}" data-m="${mi}"><div class="ss-ph" style="aspect-ratio:${(mp.w || 1000) * cr.w}/${(mp.h || 1400) * cr.h}"><span class="spinner"></span></div></div>`; }).join('')}
         </article>`;
       }).join('')}
     </section>
     <section class="card join-guide">
       ${isSong ? '' : `<h2><i data-lucide="list-ordered"></i>오늘 찬양 한눈에</h2>
-      <ol class="jg-order">${items.map((it, i) => { const s = songsById.get(it.songId); return `<li><b>${esc(s.title)}</b> <span class="badge key">${esc(it.key ? keyName(it.key, s.mode) : keyName(s.key, s.mode))}</span></li>`; }).join('')}</ol>
+      <ol class="jg-order">${items.map((it, i) => { const s = songsById.get(it.songId); return `<li><b>${esc(s.title)}</b> <span class="badge key">${esc(it.key ? keyName(it.key, s.mode) : keyName(s.key, s.mode))}</span>${(it.mix || []).map((m, mi) => { const ms = songsById.get(m.songId); return ms ? `<div class="so-mix"><span class="mix-no">${i + 1}-${mi + 2}</span>${esc(ms.title)}${m.part ? ` · ${esc(m.part)}` : ''} <span class="badge key">${esc(keyName(m.key || ms.key, ms.mode))}</span></div>` : ''; }).join('')}</li>`; }).join('')}</ol>
       <h2 class="jg-live-h"><span class="lv-dot"></span>실시간 예배로 함께 보기</h2>
       <p class="muted">예배가 시작되면 위의 <b>「실시간 따라가기」</b>만 누르세요. 앱 설치나 로그인 없이 이 링크로 바로 돼요.</p>
       <ul class="jg-merits">
@@ -154,16 +159,25 @@ async function start() {
     const b = e.target.closest('.so-play');
     if (b) { const it = items[+b.dataset.i]; ref.play(itemVideo(it, songsById.get(it.songId)), it.title); $('#shareRef').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     const pg = e.target.closest('.ss-page img');
-    if (pg) openLightbox(+pg.closest('.ss-page').dataset.i, +pg.closest('.ss-page').dataset.pi);
+    if (pg) { const d = pg.closest('.ss-page').dataset; openLightbox(+d.i, +d.pi, d.m != null ? +d.m : undefined); }
   });
 
   const all = [];
-  items.forEach((it, i) => songsById.get(it.songId).pages.forEach((p, pi) => all.push([i, pi])));
+  items.forEach((it, i) => {
+    songsById.get(it.songId).pages.forEach((p, pi) => all.push([i, pi]));
+    (it.mix || []).forEach((m, mi) => { const ms = songsById.get(m.songId); if (ms && ms.pages[(m.crop && m.crop.pi) || 0]) all.push([i, (m.crop && m.crop.pi) || 0, mi]); });   // 곡 믹스
+  });
+  // 번호: 믹스가 있는 곡은 1-1, 믹스된 곡은 1-2 …
+  const noOf = (a, mi) => mi != null ? `${a + 1}-${mi + 2}` : ((items[a].mix || []).length ? `${a + 1}-1` : `${a + 1}`);
+  const songAt = (a, mi) => songsById.get(mi != null ? items[a].mix[mi].songId : items[a].songId);
+  const keyAt = (a, mi) => { const it = mi != null ? items[a].mix[mi] : items[a], sg = songAt(a, mi); return keyName(it.key || sg.key, sg.mode); };
   // 악보 그리기(화면에 보일 때 차례대로)
   const urls = new Map();
   async function draw(el) {
-    const i = +el.dataset.i, pi = +el.dataset.pi, it = items[i], s = songsById.get(it.songId), p = s.pages[pi];
-    const key = `${i}:${pi}:${showAnno}`;
+    const i = +el.dataset.i, pi = +el.dataset.pi, mi = el.dataset.m != null ? +el.dataset.m : null;
+    const it = mi != null ? items[i].mix[mi] : items[i], s = songsById.get(it.songId), p = s.pages[pi];
+    const crop = mi != null && it.crop && it.crop.w < 0.999 ? it.crop : null;
+    const key = `${i}:${pi}:${showAnno}${mi != null ? ':m' + mi : ''}`;
     try {
       if (!urls.has(key)) {
         const blob = await getFile(p.id);
@@ -171,7 +185,8 @@ async function start() {
         const w = p.w || img.naturalWidth, hh = p.h || img.naturalHeight;
         const objs = showAnno ? (((await annoContent(annoFor(it))).pages || {})[p.id] || []) : [];
         const target = Math.min(2400, Math.max(1200, innerWidth * (devicePixelRatio || 1)));
-        const c = await renderComposite(img, objs, w, hh, Math.min(1, target / w));
+        let c = await renderComposite(img, objs, w, hh, Math.min(crop ? 1.6 : 1, target / (crop ? w * crop.w : w)));
+        if (crop) c = cropCanvas(c, crop);
         urls.set(key, URL.createObjectURL(await canvasToBlob(c, 'image/jpeg', 0.9)));
       }
       el.innerHTML = `<img src="${urls.get(key)}" alt="${esc(s.title)} 악보 ${pi + 1}쪽">`;
@@ -194,7 +209,7 @@ async function start() {
     if (!navigator.onLine || fromSaved) return toast(savedRec ? '이미 이 기기에 다운받아 두었어요. 인터넷이 될 때 다시 누르면 최신으로 받아요' : '인터넷에 연결된 뒤 눌러 주세요');
     b.disabled = true;
     const ids = [];
-    items.forEach(it => { const s = songsById.get(it.songId); s.pages.forEach(p => ids.push(p.id)); });
+    items.forEach(it => { [it.songId, ...(it.mix || []).map(m => m.songId)].forEach(sid => { const s = songsById.get(sid); if (s) s.pages.forEach(p => ids.push(p.id)); }); });
     annos.forEach(a => ids.push('anno_' + a.id));
     let n = 0, bad = 0;
     for (const id of ids) {
@@ -231,18 +246,21 @@ async function start() {
   const PREV_KEYS = ['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace', 'MediaTrackPrevious', 'p', 'P'];
   // 전자악보(프리젠테이션)용: 앱과 똑같이 송폼은 악보 그림에서 빼고 위쪽 띠에 굵은 파란 글씨로
   const presCache = new Map();
-  function presPage(a, b) {
-    const key = `P${a}:${b}:${showAnno}`;
+  function presPage(a, b, mi) {
+    const key = `P${a}:${b}:${mi}:${showAnno}`;
     if (!presCache.has(key)) presCache.set(key, (async () => {
-      const it = items[a], s = songsById.get(it.songId), p = s.pages[b];
+      const mx = mi != null ? items[a].mix[mi] : null;
+      const it = mx ? { ...mx, flow: mx.part ? `${mx.part} · ${songsById.get(mx.songId).title}` : songsById.get(mx.songId).title } : items[a], s = songsById.get(it.songId), p = s.pages[b];
+      const crop = mx && mx.crop && mx.crop.w < 0.999 ? mx.crop : null;
       const img = await blobToImage(await getFile(p.id));
       const w = p.w || img.naturalWidth, hh = p.h || img.naturalHeight;
       const all0 = ((await annoContent(annoFor(it))).pages || {})[p.id] || [];
       const sfo = all0.find(o => o.sf);
       const objs = showAnno ? all0.filter(o => !o.sf) : [];
       const target = Math.min(2600, Math.max(1200, Math.max(innerWidth, innerHeight) * (devicePixelRatio || 1)));
-      const c = await renderComposite(img, objs, w, hh, Math.min(1, target / Math.max(w, hh)));
-      return { url: URL.createObjectURL(await canvasToBlob(c, 'image/jpeg', 0.9)), sf: it.flow || (sfo && sfo.text) || s.songForm || '', pos: (sfo && sfo.sfPos) || s.songFormPos || 'top', color: sfColorOf(sfo) };
+      let c = await renderComposite(img, objs, w, hh, Math.min(crop ? 1.6 : 1, target / Math.max(crop ? w * crop.w : w, crop ? hh * crop.h : hh)));
+      if (crop) c = cropCanvas(c, crop);
+      return { url: URL.createObjectURL(await canvasToBlob(c, 'image/jpeg', 0.9)), sf: mx ? it.flow : it.flow || (sfo && sfo.text) || s.songForm || '', pos: (sfo && sfo.sfPos) || s.songFormPos || 'top', color: sfColorOf(sfo) };
     })());
     const pr = presCache.get(key); pr.catch(() => presCache.delete(key)); return pr;
   }
@@ -285,14 +303,14 @@ async function start() {
     const showBars = (ms = 3200) => { pv.classList.add('bars'); clearTimeout(barT); barT = setTimeout(() => { if (!$('.pr-drawer', pv).hidden) return; pv.classList.remove('bars'); }, ms); };
     const show = async () => {
       const step = twoNow() ? 2 : 1;
-      const [a] = all[k], it = items[a], s = songsById.get(it.songId);
-      const flow = it.flow || s.songForm;
-      $('.pr-info', pv).innerHTML = `<b>${a + 1}. ${esc(s.title)}</b><span class="badge key">${esc(it.key ? keyName(it.key, s.mode) : keyName(s.key, s.mode))}</span>${flow ? `<span class="flow">${esc(flow)}</span>` : ''}`;
+      const [a, , mi] = all[k], it = mi != null ? items[a].mix[mi] : items[a], s = songAt(a, mi);
+      const flow = mi != null ? (it.part || '') : (it.flow || s.songForm);
+      $('.pr-info', pv).innerHTML = `<b>${noOf(a, mi)}. ${esc(s.title)}</b><span class="badge key">${esc(keyAt(a, mi))}</span>${flow ? `<span class="flow">${esc(flow)}</span>` : ''}`;
       const ks = [k]; if (step === 2 && all[k + 1]) ks.push(k + 1);
       $('.pr-count', pv).textContent = `${ks.map(x => x + 1).join('–')} / ${all.length}`;
       const nx = all[ks[ks.length - 1] + 1];
-      { const ns = nx && nx[0] !== a ? songsById.get(items[nx[0]].songId) : null, ni = ns ? items[nx[0]] : null;
-        $('.pr-next', pv).innerHTML = ns ? `다음 <b>${nx[0] + 1}. ${esc(ns.title)}</b> <span class="pk">${esc(ni.key ? keyName(ni.key, ns.mode) : keyName(ns.key, ns.mode))}</span>` : (nx ? '' : '마지막 쪽이에요'); }
+      { const isNew = nx && (nx[0] !== a || nx[2] !== mi);   // 다음 곡 또는 이어 부를 믹스 부분
+        $('.pr-next', pv).innerHTML = isNew ? `다음 <b>${noOf(nx[0], nx[2])}. ${esc(songAt(nx[0], nx[2]).title)}</b> <span class="pk">${esc(keyAt(nx[0], nx[2]))}</span>` : (nx ? '' : '마지막 쪽이에요'); }
       $('.pr-anno span', pv).textContent = showAnno ? '주석 끄기' : '주석 켜기';
       $('.pr-two', pv).classList.toggle('on', two);
       $$('.pr-drawer [data-song]', pv).forEach(b => b.classList.toggle('on', +b.dataset.song === a));
@@ -300,7 +318,7 @@ async function start() {
       box.classList.toggle('two', ks.length === 2);
       const rs = await Promise.all(ks.map(x => presPage(...all[x])));
       box.innerHTML = rs.map(r => `<div class="pr-page ${r.pos === 'bottom' ? 'sf-bottom' : ''}">${r.sf ? `<div class="v-sf" style="color:${esc(r.color)}">${esc(r.sf)}</div>` : ''}<img src="${r.url}" alt=""></div>`).join('');
-      qm.attach($$('img', box).map((img, n) => { const [ia, ib] = all[ks[n]], sg = songsById.get(items[ia].songId); return { img, key: sg.id + ':' + ((sg.pages[ib] || {}).id || ib) }; }));
+      qm.attach($$('img', box).map((img, n) => { const [ia, ib, im] = all[ks[n]], sg = songAt(ia, im); return { img, key: sg.id + ':' + ((sg.pages[ib] || {}).id || ib) + (im != null ? ':m' + (im + 2) : '') }; }));
       // 다음 쪽 미리 그려 두기
       [ks[ks.length - 1] + 1, ks[ks.length - 1] + 2].forEach(x => { if (all[x]) presPage(...all[x]).catch(() => {}); });
     };
@@ -334,7 +352,7 @@ async function start() {
     $('.pr-stage', pv).onclick = () => { if (pv.classList.contains('bars')) pv.classList.remove('bars'); else showBars(); };
     $('.pr-close', pv).onclick = () => close();
     const lb = $('.pr-listen', pv);
-    if (lb) lb.onclick = e => { e.stopPropagation(); const [a] = all[k], it = items[a], s = songsById.get(it.songId), v = itemVideo(it, s); if (v) playVideo(v, `${a + 1}. ${s.title}`); else toast('이 곡에는 레퍼런스 영상이 없어요'); };
+    if (lb) lb.onclick = e => { e.stopPropagation(); const [a, , mi] = all[k], it = mi != null ? items[a].mix[mi] : items[a], s = songAt(a, mi), v = itemVideo(it, s); if (v) playVideo(v, `${noOf(a, mi)}. ${s.title}`); else toast('이 곡에는 레퍼런스 영상이 없어요'); };
     $('.pr-list', pv).onclick = () => { const d = $('.pr-drawer', pv); d.hidden = !d.hidden; showBars(); };
     $('.pr-drawer', pv).onclick = e => { const b = e.target.closest('[data-song]'); if (!b) return; userNav(); k = all.findIndex(([a]) => a === +b.dataset.song); $('.pr-drawer', pv).hidden = true; show(); showBars(1500); };
     $('.pr-anno', pv).onclick = () => { showAnno = !showAnno; $('#toggleAnno span').textContent = showAnno ? '주석 끄기' : '주석 켜기'; show(); showBars(); };
@@ -356,8 +374,8 @@ async function start() {
     }
     function userNav() { if (follow && !paused && lastLive && !lastLive.end) { paused = true; paintLive(); } }
     const followTo = l => {
-      let t = all.findIndex(([a, b]) => songsById.get(items[a].songId).id === l.sid && b === l.p);
-      if (t < 0) t = all.findIndex(([a, b]) => a === l.i && b === l.p);
+      let t = l.p < 0 ? all.findIndex(([a, b, mi]) => a === l.i && mi === -l.p - 2) : all.findIndex(([a, b, mi]) => mi == null && songsById.get(items[a].songId).id === l.sid && b === l.p);
+      if (t < 0) t = all.findIndex(([a, b, mi]) => mi == null && a === l.i && b === l.p);
       if (t >= 0 && t !== k) { k = t; show(); }
     };
     if (follow) {
@@ -382,21 +400,22 @@ async function start() {
   };
 
   // 크게 보기(좌우로 넘기기)
-  function openLightbox(i, pi) {
-    let k = all.findIndex(([a, b]) => a === i && b === pi);
+  function openLightbox(i, pi, m) {
+    let k = all.findIndex(([a, b, mi]) => a === i && b === pi && mi === m);
     const lb = h(`<div class="viewer"><div class="v-top"><button class="icon-btn v-close"><i data-lucide="x"></i></button><div class="v-info"></div></div>
       <div class="v-stage"><img alt=""></div>
       <button class="v-nav prev"><i data-lucide="chevron-left"></i></button><button class="v-nav next"><i data-lucide="chevron-right"></i></button><div class="v-dots"></div></div>`);
     document.body.appendChild(lb); document.body.classList.add('no-scroll'); icons();
     const show = async () => {
-      const [a, b] = all[k], it = items[a], s = songsById.get(it.songId);
-      $('.v-info', lb).innerHTML = `<b>${a + 1}. ${esc(s.title)}</b><span class="badge key">${esc(it.key ? keyName(it.key, s.mode) : keyName(s.key, s.mode))}</span>${(it.flow || s.songForm) ? `<span class="flow">${esc(it.flow || s.songForm)}</span>` : ''}`;
+      const [a, b, mi] = all[k], it = mi != null ? items[a].mix[mi] : items[a], s = songAt(a, mi);
+      $('.v-info', lb).innerHTML = `<b>${noOf(a, mi)}. ${esc(s.title)}</b><span class="badge key">${esc(it.key ? keyName(it.key, s.mode) : keyName(s.key, s.mode))}</span>${(it.flow || s.songForm) ? `<span class="flow">${esc(it.flow || s.songForm)}</span>` : ''}`;
       $('.v-dots', lb).textContent = `${k + 1} / ${all.length}`;
       $('.prev', lb).style.visibility = k > 0 ? 'visible' : 'hidden';
       $('.next', lb).style.visibility = k < all.length - 1 ? 'visible' : 'hidden';
-      const el = $(`.ss-page[data-i="${a}"][data-pi="${b}"]`);
-      if (!urls.has(`${a}:${b}:${showAnno}`)) await draw(el);
-      $('.v-stage img', lb).src = urls.get(`${a}:${b}:${showAnno}`) || '';
+      const mk = mi != null ? ':m' + mi : '';
+      const el = $(`.ss-page[data-i="${a}"][data-pi="${b}"]${mi != null ? `[data-m="${mi}"]` : ':not([data-m])'}`);
+      if (!urls.has(`${a}:${b}:${showAnno}${mk}`)) await draw(el);
+      $('.v-stage img', lb).src = urls.get(`${a}:${b}:${showAnno}${mk}`) || '';
     };
     const go = d => { k = Math.max(0, Math.min(all.length - 1, k + d)); show(); };
     const close = (fromPop) => { lb.remove(); document.body.classList.remove('no-scroll'); document.removeEventListener('keydown', onKey); window.removeEventListener('popstate', onPop); if (fromPop !== true) history.back(); };

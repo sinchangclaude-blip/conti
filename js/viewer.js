@@ -9,15 +9,35 @@ import { listAnnos, api } from './store.js';
 import { startLeader, startFollower, memoSender } from './live.js';
 import { quickMemo } from './quickmemo.js';
 import { sfColorOf } from './compose.js';
+import { cropCanvas } from './mix.js';
 
 export async function resolveItems(conti) {
   const out = [];
   for (const it of conti.items || []) {
     const s = await getSong(it.songId);
-    if (s && !s.deleted) out.push({ ...it, song: s });
+    if (!s || s.deleted) continue;
+    const mix = [];
+    for (const m of it.mix || []) { const ms = await getSong(m.songId); if (ms && !ms.deleted) mix.push({ ...m, song: ms }); }
+    out.push({ ...it, song: s, mix });
   }
   return out;
 }
+// 보여 줄 쪽 순서: 곡의 쪽들 → 그 곡에 믹스된 부분(잘라 낸 쪽)들 → 다음 곡
+// 믹스 쪽: { it: 믹스 곡(자기 송폼 띠는 부분 이름), idx: 원래 곡 번호, p, pi, mx: 2·3…, crop }
+export function flatPages(items) {
+  const pages = [];
+  items.forEach((it, idx) => {
+    it.song.pages.forEach((p, pi) => pages.push({ it, idx, p, pi }));
+    (it.mix || []).forEach((m, k) => {
+      const pi = (m.crop && m.crop.pi) || 0, p = m.song.pages[pi];
+      if (!p) return;
+      const mit = { ...m, song: m.song, flow: m.part ? `${m.part} · ${m.song.title}` : m.song.title, memo: '', youtube: m.youtube || '' };
+      pages.push({ it: mit, idx, p, pi, mx: k + 2, crop: m.crop && m.crop.w < 0.999 ? m.crop : null, parent: it });
+    });
+  });
+  return pages;
+}
+export const pageNo = pg => pg.mx ? `${pg.idx + 1}-${pg.mx}` : (pg.it.mix && pg.it.mix.length ? `${pg.idx + 1}-1` : `${pg.idx + 1}`);
 
 // 페이지 터너·키보드 키 → 동작
 export const NEXT_KEYS = ['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter', 'MediaTrackNext', 'MediaPlayPause', 'n', 'N'];
@@ -29,8 +49,7 @@ const loadPrefs = () => ({ sfBand: true, fit: 'page', twoUp: false, anno: true, 
 export async function openViewer(conti, { onExport, start = 0, live = '' } = {}) {
   const items = await resolveItems(conti);
   if (!items.length) return toast('보여줄 곡이 없어요');
-  const pages = [];
-  items.forEach((it, idx) => it.song.pages.forEach((p, pi) => pages.push({ it, idx, p, pi })));
+  const pages = flatPages(items);
   const prefs = loadPrefs();
   const save = () => localStorage.setItem(PREF_KEY, JSON.stringify(prefs));
   let i = Math.min(start, pages.length - 1);
@@ -85,13 +104,16 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
       const { img: im } = await loadPageImage(pg.p);
       const w = pg.p.w || im.naturalWidth, hh = pg.p.h || im.naturalHeight;
       const target = Math.min(3000, Math.max(innerWidth, innerHeight) * (devicePixelRatio || 1) * (prefs.fit === 'width' ? 1.3 : 1));
-      const scale = Math.min(1, target / Math.max(w, hh));
+      // 잘라 낸 부분(곡 믹스)은 그 부분이 화면에 크게 오도록
+      const cw = pg.crop ? w * pg.crop.w : w, ch = pg.crop ? hh * pg.crop.h : hh;
+      const scale = Math.min(pg.crop ? 1.6 : 1, target / Math.max(cw, ch));
       const objs = prefs.anno ? await pageObjects(pg.it.song, pg.it.annoId, pg.pi, { layers: getLayers() }) : [];
       // 송폼 넣기로 들어간 글자는 악보 그림에서 빼고, 화면 위/아래 띠로 크게 따로 보여줌
       const all = await pageObjects(pg.it.song, pg.it.annoId, pg.pi, { layers: { mode: 'all', base: true, parts: [] } });
       const sfo = all.find(o => o.sf);
-      const sf = { text: pg.it.flow || (sfo && sfo.text) || pg.it.song.songForm || '', pos: (sfo && sfo.sfPos) || pg.it.song.songFormPos || 'top', color: sfColorOf(sfo) };
-      const c = await renderComposite(im, objs.filter(o => !o.sf), w, hh, scale);
+      const sf = { text: pg.mx ? pg.it.flow : pg.it.flow || (sfo && sfo.text) || pg.it.song.songForm || '', pos: (sfo && sfo.sfPos) || pg.it.song.songFormPos || 'top', color: sfColorOf(sfo) };
+      let c = await renderComposite(im, objs.filter(o => !o.sf), w, hh, scale);
+      if (pg.crop) c = cropCanvas(c, pg.crop);
       return { url: URL.createObjectURL(await canvasToBlob(c, 'image/jpeg', 0.9)), sf };
     })();
     cache.set(key, pr);
@@ -102,17 +124,17 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
   async function show(k, { fromEnd = false } = {}) {
     i = Math.max(0, Math.min(pages.length - 1, k));
     const pg = pages[i], it = pg.it, s = it.song;
-    lastPos = { i: pg.idx, p: pg.pi, sid: s.id };
+    lastPos = { i: pg.idx, p: pg.mx ? -pg.mx : pg.pi, sid: s.id };   // 믹스 쪽은 p 를 -2, -3 … 으로
     if (leader) leader.update({ ...lastPos });
     const pk = keyName(it.key || s.key, s.mode);
     const flow = it.flow || s.songForm;
-    $('.v-info', el).innerHTML = `<b><span class="v-num">${pg.idx + 1}</span>${esc(s.title)}</b><span class="badge key">${esc(pk)}</span>${it.key && it.key !== s.key ? `<small>원키 ${esc(keyName(s.key, s.mode))}</small>` : ''}${flow ? `<span class="flow">${esc(flow)}</span>` : ''}${s.pages.length > 1 ? `<small>${pg.pi + 1}/${s.pages.length}쪽</small>` : ''}${it.memo ? `<span class="v-memo">💬 ${esc(it.memo)}</span>` : ''}`;
+    $('.v-info', el).innerHTML = `<b><span class="v-num">${pageNo(pg)}</span>${esc(s.title)}</b><span class="badge key">${esc(pk)}</span>${it.key && it.key !== s.key ? `<small>원키 ${esc(keyName(s.key, s.mode))}</small>` : ''}${flow ? `<span class="flow">${esc(flow)}</span>` : ''}${!pg.mx && s.pages.length > 1 ? `<small>${pg.pi + 1}/${s.pages.length}쪽</small>` : ''}${it.memo ? `<span class="v-memo">💬 ${esc(it.memo)}</span>` : ''}`;
     const show2 = twoUp() && i + 1 < pages.length;
     $('.v-dots', el).textContent = `${i + 1}${show2 ? '–' + (i + 2) : ''} / ${pages.length}`;
     // 다음 곡 안내
-    const nextIdx = pages.findIndex((x, n) => n > (show2 ? i + 1 : i) && x.idx !== pg.idx && x.pi === 0);
+    const nextIdx = pages.findIndex((x, n) => n > (show2 ? i + 1 : i) && (x.mx ? true : x.pi === 0) && (x.idx !== pg.idx || x.mx !== pg.mx));   // 다음 곡(또는 이어 부를 믹스 부분)
     const nx = nextIdx >= 0 ? pages[nextIdx].it : null;
-    $('.v-next', el).innerHTML = nx ? `다음 <b>${pages[nextIdx].idx + 1}. ${esc(nx.song.title)}</b> <span>${esc(keyName(nx.key || nx.song.key, nx.song.mode))}</span>` : '마지막 곡이에요';
+    $('.v-next', el).innerHTML = nx ? `다음 <b>${pageNo(pages[nextIdx])}. ${esc(nx.song.title)}</b> <span>${esc(keyName(nx.key || nx.song.key, nx.song.mode))}</span>` : '마지막 곡이에요';
     el.classList.toggle('fit-width', prefs.fit === 'width');
     el.classList.toggle('two-up', show2);
     $('.v-loading', el).style.display = 'flex';
@@ -125,7 +147,7 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
       }).join('');
       $('.v-loading', el).style.display = 'none';
       const shown = [pg, show2 ? pages[i + 1] : null].filter(Boolean);
-      qm.attach($$('.v-page img', pagesEl).map((img, n) => ({ img, key: shown[n].it.song.id + ':' + shown[n].p.id })));
+      qm.attach($$('.v-page img', pagesEl).map((img, n) => ({ img, key: shown[n].it.song.id + ':' + shown[n].p.id + (shown[n].mx ? ':m' + shown[n].mx : '') })));
       stage.scrollTop = fromEnd && prefs.fit === 'width' ? stage.scrollHeight : 0;
     } catch (e) { toast(e.message, 'error'); $('.v-loading', el).style.display = 'none'; }
     for (const n of [i + 1, i + 2, i - 1]) if (n >= 0 && n < pages.length) render(n).catch(() => {});
@@ -199,11 +221,12 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
     layerPicker(anchor, { owners: [...owners], dark: true, onChange: () => { paintBtns(); show(i); } });
   };
   $('.v-list', el).onclick = () => {
-    const box = h(`<div class="v-songlist">${items.map((it, n) => `<button data-n="${n}" class="${pages[i].idx === n ? 'on' : ''}"><span class="v-num">${n + 1}</span><b>${esc(it.song.title)}</b><small>${esc(keyName(it.key || it.song.key, it.song.mode))}</small></button>`).join('')}</div>`);
+    const units = pages.map((x, k) => ({ x, k })).filter(({ x }) => x.mx || x.pi === 0);
+    const box = h(`<div class="v-songlist">${units.map(({ x, k }) => `<button data-k="${k}" class="${(pages[i].idx === x.idx && pages[i].mx === x.mx) ? 'on' : ''} ${x.mx ? 'is-mix' : ''}"><span class="v-num">${pageNo(x)}</span><b>${esc(x.it.song.title)}${x.mx && x.it.part ? ` · ${esc(x.it.part)}` : ''}</b><small>${esc(keyName(x.it.key || x.it.song.key, x.it.song.mode))}</small></button>`).join('')}</div>`);
     el.appendChild(box);
     const off = ev => { if (!box.contains(ev.target)) { box.remove(); document.removeEventListener('pointerdown', off, true); } };
     setTimeout(() => document.addEventListener('pointerdown', off, true));
-    box.onclick = ev => { const b = ev.target.closest('[data-n]'); if (!b) return; box.remove(); document.removeEventListener('pointerdown', off, true); userNav(); show(pages.findIndex(x => x.idx === +b.dataset.n)); };
+    box.onclick = ev => { const b = ev.target.closest('[data-k]'); if (!b) return; box.remove(); document.removeEventListener('pointerdown', off, true); userNav(); show(+b.dataset.k); };
   };
   if (onExport) $('.v-export', el).onclick = () => onExport();
   const songsById = new Map(items.map(it => [it.song.id, it.song]));
@@ -211,7 +234,7 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
   // 듣기: 지금 곡의 레퍼런스 영상을 떠 있는 플레이어(크게·작게·소리만)로 — 악보를 보면서 들을 수 있게
   else $('.v-listen', el).onclick = () => {
     const it = pages[i].it, v = itemVideo(it, it.song);
-    if (v) playVideo(v, `${pages[i].idx + 1}. ${it.song.title}`);
+    if (v) playVideo(v, `${pageNo(pages[i])}. ${it.song.title}`);
     else if (conti.playlist) openListen(conti, songsById);
     else toast('이 곡에는 레퍼런스 영상이 없어요');
   };
@@ -262,8 +285,8 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
     $('.lv-back', lv).hidden = !(live === 'follow' && paused && lastLive && !lastLive.end);
   };
   const followTo = l => {
-    const t = pages.findIndex(x => x.it.song.id === l.sid && x.pi === l.p);
-    const k = t >= 0 ? t : pages.findIndex(x => x.idx === l.i && x.pi === l.p);
+    const t = l.p < 0 ? pages.findIndex(x => x.idx === l.i && x.mx === -l.p) : pages.findIndex(x => !x.mx && x.it.song.id === l.sid && x.pi === l.p);
+    const k = t >= 0 ? t : pages.findIndex(x => !x.mx && x.idx === l.i && x.pi === l.p);
     if (k >= 0 && k !== i) { flash(k > i ? 'right' : 'left'); show(k); }
   };
   function userNav() { if (live === 'follow' && !paused && lastLive && !lastLive.end) { paused = true; paintLive(); } }

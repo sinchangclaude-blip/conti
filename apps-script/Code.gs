@@ -309,7 +309,7 @@ function pinStr_(v) {
 /* ---------- 악보 자동 채우기: 글자 읽기(OCR)·유튜브 찾기 ---------- */
 
 // 어떤 인식 기능이 켜져 있는지(설정 화면에 표시)
-const SERVER_VER = '2026-12-12d';   // 서버 코드 버전(배포 확인용)
+const SERVER_VER = '2026-12-13e';   // 서버 코드 버전(배포 확인용)
 function features_() {
   return { live: true, drive: typeof Drive !== 'undefined', youtube: typeof YouTube !== 'undefined', ai: !!PropertiesService.getScriptProperties().getProperty('GEMINI_KEY'), ytform: true, lyrics: true, sfmarks: true, liveMemo: true, ver: SERVER_VER, models: (function () { try { const k = PropertiesService.getScriptProperties().getProperty('GEMINI_KEY'); return k ? models_(k) : []; } catch (e) { return []; } })() };
 }
@@ -582,7 +582,8 @@ function sharedCheck_(c, t, k, a) {
 }
 
 function sharedData_(conti) {
-  const ids = (conti.items || []).map(it => it.songId);
+  const ids = [];   // 콘티 곡 + 곡 믹스로 이어 붙인 곡
+  (conti.items || []).forEach(it => { ids.push(it.songId); (it.mix || []).forEach(m => ids.push(m.songId)); });
   const all = pull_(0);
   const list = all.songs.filter(s => ids.indexOf(s.id) >= 0 && !s.deleted);
   const annos = all.annos.filter(a => ids.indexOf(a.songId) >= 0 && !a.deleted);
