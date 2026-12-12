@@ -260,17 +260,24 @@ export function openEditor(song, { annoId } = {}) {
     const chosenInput = localStorage.getItem('drawInput2');
     let visible = true, penOnly = chosenInput ? chosenInput === 'pen' : localStorage.getItem('hasPen') === '1';
     let dirty = false, restoring = false, hist = [], histPos = -1;
+    // 화면에 맞출 범위: 악보 + 위·아래 송폼 칸
+    const contentY = () => {
+      let t = 0, b = imgH;
+      canvas.getObjects().forEach(o => { if (o.sf && o.visible !== false) { const hh = o.height * (o.scaleY || 1); t = Math.min(t, o.top); b = Math.max(b, o.top + hh); } });
+      return [t, b];
+    };
     const fitVpt = () => {
-      const W = canvas.getWidth(), H = canvas.getHeight();
-      const z = Math.min(W / imgW, H / imgH) * 0.97;
-      return [z, 0, 0, z, (W - imgW * z) / 2, (H - imgH * z) / 2];
+      const W = canvas.getWidth(), H = canvas.getHeight(), [t, b] = contentY(), ch = b - t;
+      const z = Math.min(W / imgW, H / ch) * 0.97;
+      return [z, 0, 0, z, (W - imgW * z) / 2, (H - ch * z) / 2 - t * z];
     };
     // 너비 맞춤: 악보를 화면 너비에 꽉 차게(가장 크게), 위쪽부터
     const widthVpt = () => {
       const W = canvas.getWidth(), H = canvas.getHeight();
       const z = (W / imgW) * 0.98;
-      if (imgH * z <= H) return fitVpt();
-      return [z, 0, 0, z, (W - imgW * z) / 2, 8];
+      const [t, b] = contentY();
+      if ((b - t) * z <= H) return fitVpt();
+      return [z, 0, 0, z, (W - imgW * z) / 2, 8 - t * z];
     };
     let viewMode = 'width';                              // width(크게 보기) · page(한 장 보기) · free(직접 확대)
     const modeVpt = () => viewMode === 'page' ? fitVpt() : widthVpt();
@@ -279,7 +286,7 @@ export function openEditor(song, { annoId } = {}) {
     // ---- 저장 ----
     const setState = t => $('.save-state', el).textContent = t;
     const markDirty = () => { dirty = true; setState('저장 안 됨'); };
-    const snapshot = () => canvas.getObjects().filter(o => !o._temp && !o._ref).map(o => o.toObject(['hl', 'sf', 'sfPos', 'sfMark', 'fillMode', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'note', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy']));
+    const snapshot = () => canvas.getObjects().filter(o => !o._temp && !o._ref).map(o => o.toObject(['hl', 'sf', 'sfPos', 'sfColorSet', 'sfMark', 'fillMode', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'note', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy']));
     async function save(silent) {
       if (viewOnlyFor(anno)) { dirty = false; return; }
       if (loadFailed) { if (!silent) toast('주석을 불러오지 못한 상태라 저장하지 않았어요. 인터넷 연결 후 다시 열어 주세요', 'error'); dirty = false; return; }
@@ -405,6 +412,8 @@ export function openEditor(song, { annoId } = {}) {
         const objs = await new Promise(r => fabric.util.enlivenObjects(pageAnno(content, p), r));
         const baseLayer = anno && !anno.owner;
         objs.forEach(o => { if (baseLayer) o._old = true; prepObj(o); canvas.add(o); });   // 저장돼 있던 기본 주석 표시
+        // 예전 송폼(악보 그림 위에 겹쳐 있던 것)은 위·아래 여백 칸으로 옮기고, 색을 고른 적 없으면 파란 굵은 글씨로
+        canvas.getObjects().forEach(o => { if (!o.sf) return; if (!o.sfColorSet) o.set({ fill: '#3b3790', fontWeight: '900' }); placeSongForm(o, o.sfPos || (o.top > imgH / 2 ? 'bottom' : 'top')); });
         restoring = false;
         if (viewMode === 'free') viewMode = 'width';
         canvas.setViewportTransform(modeVpt()); paintView();
@@ -899,11 +908,12 @@ export function openEditor(song, { annoId } = {}) {
     drawChords();
 
     // ---- 송폼 ----
+    // 송폼은 악보 그림 위(또는 아래)에 따로 둔 여백 칸에 — 악보 제목을 가리지 않게
     function placeSongForm(o, pos) {
       o.set({ width: imgW * 0.92, left: imgW * 0.04 });
       o.initDimensions && o.initDimensions();
-      const margin = imgH * 0.008;
-      o.set('top', pos === 'bottom' ? imgH - o.height * (o.scaleY || 1) - margin : margin);
+      const margin = imgH * 0.01;
+      o.set('top', pos === 'bottom' ? imgH + margin : -(o.height * (o.scaleY || 1) + margin));
       o.sfPos = pos;
       o.setCoords();
     }
@@ -917,13 +927,13 @@ export function openEditor(song, { annoId } = {}) {
       const fresh = await getSong(song.id);
       const cur = existing ? existing.text : (fresh && fresh.songForm) || '';
       let pos = existing ? (existing.sfPos || (existing.top > imgH / 2 ? 'bottom' : 'top')) : (localStorage.getItem('sfPos') || 'top');
-      let sfColor = existing ? existing.fill : (localStorage.getItem('sfColor') || '#e03131');
+      let sfColor = existing ? (existing.sfColorSet ? existing.fill : '#3b3790') : (localStorage.getItem('sfColor2') || '#3b3790');
       const body = h(`<div class="sf-dialog">
         <p class="muted small" style="margin:0 0 8px">곡의 진행 순서를 적으면 악보 위나 아래에 글자로 들어가요. 넣은 뒤에도 <b>선택·이동</b> 도구로 옮기거나 크기를 바꿀 수 있어요.</p>
         <textarea class="input sf-text" rows="2" placeholder="예) Intro - V1 - C - V2 - C - B - C ×2 - Outro">${esc(cur)}</textarea>
         <div class="sf-builder-slot" style="margin:8px 0 12px"></div>
         <div class="field"><span>위치</span><div class="seg sf-pos"><button type="button" data-v="top">악보 위(상단)</button><button type="button" data-v="bottom">악보 아래(하단)</button></div></div>
-        <div class="field" style="margin-top:10px"><span>글자 색</span><div class="chips sf-color">${['#e03131', '#1d1b4f', '#1c64f2', '#2b8a3e'].map(c => `<button type="button" class="swatch" data-c="${c}" style="--c:${c}"></button>`).join('')}</div></div>
+        <div class="field" style="margin-top:10px"><span>글자 색</span><div class="chips sf-color">${['#3b3790', '#e03131', '#1c64f2', '#2b8a3e', '#1d1b4f'].map(c => `<button type="button" class="swatch" data-c="${c}" style="--c:${c}"></button>`).join('')}</div></div>
         <div class="field" style="margin-top:10px"><span>글자 크기</span><select class="input sf-size">${FONT_SIZES.map((v, i) => `<option value="${i}">${['아주 작게', '작게', '보통', '크게', '아주 크게', '제목'][i]}</option>`).join('')}</select></div>
         <label class="mini" style="margin-top:10px"><input type="checkbox" class="sf-save" checked> 이 곡의 기본 송폼으로도 저장(콘티 '진행' 칸에 자동 표시)</label>
         <div class="sf-ai-box">
@@ -958,10 +968,10 @@ export function openEditor(song, { annoId } = {}) {
         const fs = unit() * FONT_SIZES[+$('.sf-size', body).value];
         let o = existing;
         if (!o) {
-          o = new fabric.Textbox(text, { fontFamily: 'Pretendard Variable, Pretendard, sans-serif', fontWeight: '700', textAlign: 'center', backgroundColor: 'rgba(255,255,255,0.9)', erasable: false });
+          o = new fabric.Textbox(text, { fontFamily: 'Pretendard Variable, Pretendard, sans-serif', fontWeight: '900', textAlign: 'center', backgroundColor: 'rgba(255,255,255,0.9)', erasable: false });
           o.sf = true;
         }
-        o.set({ text, fontSize: fs, fill: sfColor, scaleX: 1, scaleY: 1 });
+        o.set({ text, fontSize: fs, fill: sfColor, fontWeight: '900', scaleX: 1, scaleY: 1 }); o.sfColorSet = sfColor !== '#3b3790';
         placeSongForm(o, pos);
         if (!existing) { prepObj(o); canvas.add(o); } else { canvas.requestRenderAll(); pushHist(); }
         canvas.requestRenderAll();
@@ -969,7 +979,7 @@ export function openEditor(song, { annoId } = {}) {
           const s2 = await getSong(song.id);
           if (s2 && (s2.songForm !== text || s2.songFormPos !== pos)) { s2.songForm = text; s2.songFormPos = pos; await saveSong(s2); song.songForm = text; song.songFormPos = pos; }
         }
-        localStorage.setItem('sfAi', $('.sf-ai', body).checked ? '1' : '0'); localStorage.setItem('sfColor', sfColor);
+        localStorage.setItem('sfAi', $('.sf-ai', body).checked ? '1' : '0'); localStorage.setItem('sfColor2', sfColor);
         if ($('.sf-ai', body).checked) aiSectionMarks(text, sfColor);
         else toast('송폼을 넣었어요. 저장을 눌러 주세요', 'ok');
       } });
@@ -1453,7 +1463,8 @@ export function openEditor(song, { annoId } = {}) {
     canvas.on('after:render', () => {
       if (!imgW || !imgH) return;
       const ctx = canvas.getContext(), v = canvas.viewportTransform;
-      const x = v[4], y = v[5], w = imgW * v[0], hh = imgH * v[3];
+      const [t0, b0] = contentY();               // 종이 = 악보 + 위·아래 송폼 칸
+      const x = v[4], y = v[5] + t0 * v[3], w = imgW * v[0], hh = (b0 - t0) * v[3];
       const W = canvas.getWidth(), H = canvas.getHeight();
       const dark = document.documentElement.dataset.theme === 'dark';
       const bg = edBg();

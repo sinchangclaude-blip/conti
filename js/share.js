@@ -1,6 +1,6 @@
 // 공유 링크 보기 페이지: 앱 설치·비밀번호 없이 콘티 하나를 보기 전용으로 보여 줌
 import { $, $$, h, esc, icons, toast, keyName, tempoLabel, fmtDate, base64ToBlob, blobToImage, canvasToBlob } from './util.js';
-import { renderComposite } from './compose.js';
+import { renderComposite, sfColorOf } from './compose.js';
 import { createRefPanel, itemVideo, playVideo, closeVideo } from './media.js';
 import './tooltip.js';
 import { startFollower, liveActive, memoSender } from './live.js';
@@ -242,7 +242,7 @@ async function start() {
       const objs = showAnno ? all0.filter(o => !o.sf) : [];
       const target = Math.min(2600, Math.max(1200, Math.max(innerWidth, innerHeight) * (devicePixelRatio || 1)));
       const c = await renderComposite(img, objs, w, hh, Math.min(1, target / Math.max(w, hh)));
-      return { url: URL.createObjectURL(await canvasToBlob(c, 'image/jpeg', 0.9)), sf: it.flow || (sfo && sfo.text) || s.songForm || '', pos: (sfo && sfo.sfPos) || s.songFormPos || 'top' };
+      return { url: URL.createObjectURL(await canvasToBlob(c, 'image/jpeg', 0.9)), sf: it.flow || (sfo && sfo.text) || s.songForm || '', pos: (sfo && sfo.sfPos) || s.songFormPos || 'top', color: sfColorOf(sfo) };
     })());
     const pr = presCache.get(key); pr.catch(() => presCache.delete(key)); return pr;
   }
@@ -298,7 +298,7 @@ async function start() {
       const box = $('.pr-pages', pv);
       box.classList.toggle('two', ks.length === 2);
       const rs = await Promise.all(ks.map(x => presPage(...all[x])));
-      box.innerHTML = rs.map(r => `<div class="pr-page ${r.pos === 'bottom' ? 'sf-bottom' : ''}">${r.sf ? `<div class="v-sf">${esc(r.sf)}</div>` : ''}<img src="${r.url}" alt=""></div>`).join('');
+      box.innerHTML = rs.map(r => `<div class="pr-page ${r.pos === 'bottom' ? 'sf-bottom' : ''}">${r.sf ? `<div class="v-sf" style="color:${esc(r.color)}">${esc(r.sf)}</div>` : ''}<img src="${r.url}" alt=""></div>`).join('');
       qm.attach($$('img', box).map((img, n) => { const [ia, ib] = all[ks[n]], sg = songsById.get(items[ia].songId); return { img, key: sg.id + ':' + ((sg.pages[ib] || {}).id || ib) }; }));
       // 다음 쪽 미리 그려 두기
       [ks[ks.length - 1] + 1, ks[ks.length - 1] + 2].forEach(x => { if (all[x]) presPage(...all[x]).catch(() => {}); });

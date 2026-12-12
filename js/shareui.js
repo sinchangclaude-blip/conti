@@ -138,7 +138,8 @@ ${appBase}
       window.Kakao.Share.sendDefault({
         objectType: 'feed',
         // 그림을 누르면 셀라콘티 앱이 열림
-        content: { title: head.slice(0, 100), description: sub || '셀라찬양단', imageUrl, imageWidth, imageHeight, link: L(appBase) },
+        // 날짜·제목·인도자는 그림 위쪽에 이미 있으니 글은 빼고 그림 + 버튼만 (그림을 못 올렸을 때만 글을 붙임)
+        content: imageUrl.includes('kakao-banner') ? { title: head.slice(0, 100), description: [sub, order].filter(Boolean).join('\n').slice(0, 300) || '셀라찬양단', imageUrl, imageWidth, imageHeight, link: L(appBase) } : { imageUrl, imageWidth, imageHeight, link: L(appBase) },
         buttons: isSong ? [{ title: '악보 보기', link: L(url) }] : [{ title: '콘티·악보 보기', link: L(url) }, { title: '실시간 따라가기', link: L(liveUrl) }]
       });
     } catch (e) { toast('카카오톡 공유 실패: ' + e.message + ' (카카오 디벨로퍼스에 사이트 도메인이 등록됐는지 확인)', 'error'); }

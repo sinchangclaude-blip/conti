@@ -8,6 +8,7 @@ import { getLayers, layerPicker, viewLabel } from './parts.js';
 import { listAnnos, api } from './store.js';
 import { startLeader, startFollower, memoSender } from './live.js';
 import { quickMemo } from './quickmemo.js';
+import { sfColorOf } from './compose.js';
 
 export async function resolveItems(conti) {
   const out = [];
@@ -89,7 +90,7 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
       // 송폼 넣기로 들어간 글자는 악보 그림에서 빼고, 화면 위/아래 띠로 크게 따로 보여줌
       const all = await pageObjects(pg.it.song, pg.it.annoId, pg.pi, { layers: { mode: 'all', base: true, parts: [] } });
       const sfo = all.find(o => o.sf);
-      const sf = { text: pg.it.flow || (sfo && sfo.text) || pg.it.song.songForm || '', pos: (sfo && sfo.sfPos) || pg.it.song.songFormPos || 'top' };
+      const sf = { text: pg.it.flow || (sfo && sfo.text) || pg.it.song.songForm || '', pos: (sfo && sfo.sfPos) || pg.it.song.songFormPos || 'top', color: sfColorOf(sfo) };
       const c = await renderComposite(im, objs.filter(o => !o.sf), w, hh, scale);
       return { url: URL.createObjectURL(await canvasToBlob(c, 'image/jpeg', 0.9)), sf };
     })();
@@ -119,7 +120,7 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
       const urls = await Promise.all([render(i), show2 ? render(i + 1) : null]);
       if (pages[i] !== pg) return;
       pagesEl.innerHTML = urls.filter(Boolean).map(r => {
-        const band = prefs.sfBand && r.sf.text ? `<div class="v-sf">${esc(r.sf.text)}</div>` : '';
+        const band = prefs.sfBand && r.sf.text ? `<div class="v-sf" style="color:${esc(r.sf.color)}">${esc(r.sf.text)}</div>` : '';
         return `<div class="v-page ${r.sf.pos === 'bottom' ? 'sf-bottom' : ''}">${band}<img src="${r.url}" alt="" draggable="false"></div>`;
       }).join('');
       $('.v-loading', el).style.display = 'none';
