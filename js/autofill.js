@@ -1,6 +1,7 @@
 // 악보 자동 채우기: 악보 사진의 글자를 읽어 제목·아티스트·키·빠르기·가사·송폼·주제를 짐작하고, 유튜브 영상을 찾음
 import { loadScript, blobToBase64, blobToImage, canvasToBlob, KEYS, tempoFromBpm } from './util.js';
 import { api, cfg } from './store.js';
+import { tidyLyrics, polishLyrics } from './lyrics.js';
 
 const hangul = s => (String(s).match(/[가-힣]/g) || []).length;
 const CHORD_RE = /^[A-G](?:#|b|♯|♭)?(?:m(?!aj)|maj|M|dim|aug|sus|add|°|ø)?[0-9]*(?:\([^)]*\))?(?:sus[24]?|add[0-9]+|[#b♯♭][0-9]+)*(?:\/[A-G](?:#|b|♯|♭)?)?$/;
@@ -169,6 +170,8 @@ export async function analyzeScore(blob, onStep = () => {}, { serverOnly = false
       if (res.ai) return fromAi(res.ai);
       if (res.text != null) {
         const r = parseScoreText(res.text);
+        onStep('가사 다듬는 중…');
+        r.lyrics = (await polishLyrics(res.text, { title: titleCandidates(res.top || res.text)[0] || r.title })).lyrics || r.lyrics;
         const titleCands = titleCandidates(res.top || res.text);
         if (res.top && (!r.key || r.keyGuessed)) { const t = parseScoreText(res.top); if (t.key && !t.keyGuessed) { r.key = t.key; r.mode = t.mode; r.keyGuessed = false; } if (!r.bpm && t.bpm) { r.bpm = t.bpm; r.tempo = t.tempo; } }
         if (titleCands[0]) r.title = titleCands[0];
@@ -201,6 +204,8 @@ export async function analyzeScore(blob, onStep = () => {}, { serverOnly = false
   const chordText = (await tEng.recognize(fullC)).data.text;
   const r = parseScoreText(data.text);
   if (titleCands[0]) r.title = titleCands[0];
+  onStep('가사 다듬는 중…');
+  r.lyrics = (await polishLyrics(data.text, { title: r.title })).lyrics || r.lyrics;
   const kf = fixKey(r, data.text + '\n' + chordText);
   return { r, via: 'device', titleCands, keyFrom: kf, note };
 }
@@ -213,7 +218,7 @@ function fixKey(r, text) {
   return r.key ? 'first' : '';
 }
 function fromAi(a) {
-  const r = { title: a.title || '', artist: a.artist || '', key: '', mode: 'major', bpm: null, tempo: '', lyrics: a.lyrics || '', songForm: a.songForm || '', themes: [] };
+  const r = { title: a.title || '', artist: a.artist || '', key: '', mode: 'major', bpm: null, tempo: '', lyrics: tidyLyrics(a.lyrics || '', { title: a.title || '' }) || a.lyrics || '', songForm: a.songForm || '', themes: [] };
   if (a.key) { const m = String(a.key).match(/^([A-G])([#b♯♭]?)(m(?!aj))?/); if (m) setKey(r, m[1] + (m[2] || ''), !!m[3] || a.mode === 'minor'); }
   if (!r.key && Array.isArray(a.chords)) { const e = estimateKey(chordTokens(a.chords.join(' '))); if (e) { r.key = e.key; r.mode = e.mode; } }
   const b = parseInt(a.bpm, 10); if (b >= 40 && b <= 220) { r.bpm = b; r.tempo = tempoFromBpm(b); }
@@ -243,3 +248,6 @@ export async function videoSongForm(youtube, { title = '', lyrics = '', hint = '
     return r.songForm;
   } catch { return null; }
 }
+
+// 가사 읽기용 악보 사진(AI에 보낼 크기의 JPEG)
+export async function pageJpeg(blob) { return jpeg(await toCanvas(blob, { max: 2200 })); }

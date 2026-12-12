@@ -114,6 +114,8 @@ function doPost(e) {
       case 'scan':     return json_(scan_(req.data, req.mime, req.top));
       case 'aiKey':    return json_(setAiKey_(req.value));
       case 'ytsearch': return json_(ytsearch_(req.q));
+      case 'lyrics':   return json_(lyricsScan_(req.images));
+      case 'lyricfix': return json_(lyricFix_(req.text, req.title));
       case 'ytform':   return json_(ytform_(req.video, req.title, req.lyrics, req.hint));
       case 'liveSet':  return json_(liveSet_(req.c, req.pos));
       case 'makeShare': return withLock_(() => json_(makeShare_(req.id, !!req.renew, req.k)));
@@ -266,7 +268,7 @@ function pinStr_(v) {
 
 // 어떤 인식 기능이 켜져 있는지(설정 화면에 표시)
 function features_() {
-  return { live: true, drive: typeof Drive !== 'undefined', youtube: typeof YouTube !== 'undefined', ai: !!PropertiesService.getScriptProperties().getProperty('GEMINI_KEY'), ytform: true };
+  return { live: true, drive: typeof Drive !== 'undefined', youtube: typeof YouTube !== 'undefined', ai: !!PropertiesService.getScriptProperties().getProperty('GEMINI_KEY'), ytform: true, lyrics: true };
 }
 // Gemini API 키 저장(선택). 빈 값이면 지움. 키는 서버(스크립트 속성)에만 저장되고 앱에는 돌려주지 않음
 function setAiKey_(v) {
@@ -299,10 +301,56 @@ function driveOcr_(b64, mime) {
   try { return DocumentApp.openById(id).getBody().getText(); }
   finally { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) {} }
 }
+// 가사 정리 규칙(악보 사진 읽기·가사 다듬기 공통)
+const LYRIC_RULES = '가사 규칙:\n' +
+  '1) 노래로 부르는 가사만 남기세요. 코드(G, Am7, D/F#), 악상기호·지시어(rit., a tempo, D.S., D.C., Fine, Coda, mp, mf, cresc., ×2, repeat 등), 섹션 표시(Intro, Verse, V1, Chorus, C, Bridge, 후렴, 간주 등), 작사·작곡·저작권 줄, 제목, 쪽 번호, 마디 번호는 모두 빼세요.\n' +
+  '2) 음표 밑에 한 글자씩 띄어 쓰였거나 하이픈(-)으로 끊긴 글자는 붙여서, 한국어 맞춤법에 맞는 자연스러운 띄어쓰기로 쓰세요. (예: "주 - 의 사 랑 이" → "주의 사랑이")\n' +
+  '3) 인식이 잘못된 글자는 문맥(찬양 가사에 자주 쓰는 말: 주님, 예수, 은혜, 영광, 찬양, 십자가, 보혈, 성령, 할렐루야, 아멘 등)을 보고 맞는 말로 고치세요. 뜻이 통하는 문장이 되게 하되, 악보에 없는 가사를 새로 지어내지는 마세요.\n' +
+  '4) 한 소절(프레이즈)마다 줄을 바꾸고, 절·후렴이 바뀌면 빈 줄로 나누세요. 1절과 2절이 음표 밑에 위아래로 겹쳐 있으면 1절을 먼저 모두 쓰고 빈 줄 뒤에 2절을 쓰세요. 같은 후렴이 반복 표시로만 있으면 한 번만 쓰세요.\n' +
+  '5) 가사 자체가 영어(Hallelujah, Hosanna, Amen, 영어 가사 곡)인 경우만 영어를 남기세요.';
+
+// 악보 사진 여러 장에서 가사만 읽기
+function lyricsScan_(images) {
+  const key = PropertiesService.getScriptProperties().getProperty('GEMINI_KEY');
+  if (!key) return { ok: false, code: 'NO_AI', error: 'AI 키가 없어요' };
+  const parts = [{ text: '다음은 한국 교회 찬양 악보 사진입니다(여러 장이면 순서대로 이어지는 한 곡). 악보에서 가사만 읽어 정리하세요.\n' + LYRIC_RULES + '\nJSON으로만 답하세요: {"lyrics":"정리된 가사(줄바꿈 \\n)"}' }];
+  (images || []).slice(0, 8).forEach(im => parts.push({ inline_data: { mime_type: im.mime || 'image/jpeg', data: im.data } }));
+  const o = geminiJson_(key, parts);
+  return { ok: true, lyrics: String(o.lyrics || '').trim() };
+}
+// 글자 인식(OCR) 결과를 문맥에 맞는 가사로 다듬기
+function lyricFix_(text, title) {
+  const key = PropertiesService.getScriptProperties().getProperty('GEMINI_KEY');
+  if (!key) return { ok: false, code: 'NO_AI', error: 'AI 키가 없어요' };
+  text = String(text || '').slice(0, 6000);
+  if (!text.trim()) return { ok: true, lyrics: '' };
+  const o = geminiJson_(key, [{ text: '다음은 찬양 악보' + (title ? ' "' + String(title).slice(0, 60) + '"' : '') + '를 글자 인식(OCR)한 결과라 코드·악상기호·영어·깨진 글자가 섞여 있어요. 이 안에서 가사만 골라 정리하세요.\n' + LYRIC_RULES + '\n\n--- 인식 결과 ---\n' + text + '\n--- 끝 ---\nJSON으로만 답하세요: {"lyrics":"정리된 가사(줄바꿈 \\n)"}' }]);
+  return { ok: true, lyrics: String(o.lyrics || '').trim() };
+}
+function geminiJson_(key, parts) {
+  const body = { contents: [{ parts: parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0.1 } };
+  let last = '';
+  for (const model of ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.0-flash']) {
+    const r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + encodeURIComponent(key),
+      { method: 'post', contentType: 'application/json', payload: JSON.stringify(body), muteHttpExceptions: true });
+    const code = r.getResponseCode(), txt = r.getContentText();
+    if (code === 200) {
+      try {
+        const j = JSON.parse(txt);
+        const raw = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map(x => x.text || '').join('').replace(/^```(?:json)?|```$/g, '').trim();
+        return JSON.parse(raw);
+      } catch (e) { last = 'parse ' + e.message; continue; }
+    }
+    last = code + ' ' + txt.slice(0, 150);
+    if (code === 400 || code === 401 || code === 403) break;
+  }
+  throw new Error(last);
+}
+
 function gemini_(key, b64, mime) {
   const prompt = '이 이미지는 한국 교회 찬양 악보입니다. 악보에서 보이는 정보만 읽어서 JSON으로 답하세요. 모르면 빈 문자열.\n' +
     '{"title":"곡 제목(악보 맨 위 가장 큰 글씨)","artist":"작사·작곡·편곡자 또는 출처(©)","key":"조성 영문(예: G, Bb, F#). 조표와 코드로 판단","mode":"major 또는 minor",' +
-    '"bpm":숫자 또는 null,"songForm":"섹션 순서(예: Intro - V1 - C - V2 - C - B - C - Outro)","lyrics":"한글 가사 전체(줄바꿈 유지, 코드 제외)","chords":["악보에 나오는 코드를 순서대로"]}';
+    '"bpm":숫자 또는 null,"songForm":"섹션 순서(예: Intro - V1 - C - V2 - C - B - C - Outro)","lyrics":"가사 전체(아래 가사 규칙대로 정리)","chords":["악보에 나오는 코드를 순서대로"]}\n' + LYRIC_RULES;
   const body = { contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mime || 'image/jpeg', data: b64 } }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.1 } };
   let last = '';
   for (const model of ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.0-flash']) {

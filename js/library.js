@@ -4,7 +4,8 @@ import { listSongs, saveSong, deleteSong, getFile, addFile, trashFiles, getSong,
 import { shareDialog } from './shareui.js';
 import { ytButton } from './media.js';
 import { sfBuilder } from './sfbuilder.js';
-import { analyzeScore, findYouTube, ytSearchUrl, cleanVideoTitle, videoSongForm } from './autofill.js';
+import { analyzeScore, findYouTube, ytSearchUrl, cleanVideoTitle, videoSongForm, pageJpeg } from './autofill.js';
+import { polishLyrics, aiLyricsFromImages } from './lyrics.js';
 
 /* ---------- 썸네일 ---------- */
 const thumbUrls = new Map();
@@ -801,6 +802,17 @@ async function runOcr(song, body, btn) {
   btn.disabled = true;
   const set = t => btn.innerHTML = `<span class="spinner"></span>${t}`;
   try {
+    const blobs = [];
+    for (const p of song.pages) blobs.push(p._blob || await getFile(p.id));
+    // ① AI가 악보를 직접 보고 가사만 읽기(가장 정확)
+    set('AI가 가사 읽는 중…');
+    const ai = await aiLyricsFromImages(blobs.filter(Boolean), pageJpeg);
+    if (ai) {
+      ta.value = (ta.value.trim() ? ta.value.trim() + '\n\n' : '') + ai;
+      ta.closest('.field')?.classList.add('auto');
+      toast('AI가 가사를 정리했어요. 한 번 훑어보고 틀린 곳만 고쳐 주세요', 'ok'); return;
+    }
+    // ② 기기에서 글자 인식 → 정리
     set('인식 도구 불러오는 중…');
     await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
     if (!ocrWorker) {
@@ -814,9 +826,10 @@ async function runOcr(song, body, btn) {
       const blob = song.pages[i]._blob || await getFile(song.pages[i].id);
       const img = await blobToImage(blob);
       const { data } = await ocrWorker.recognize(img);
-      texts.push(cleanLyrics(data.text));
+      texts.push(data.text);
     }
-    const result = texts.filter(Boolean).join('\n\n');
+    set('가사 다듬는 중…');
+    const result = (await polishLyrics(texts.join('\n\n'), { title: $('[name=title]', body)?.value || song.title })).lyrics;
     if (!result) { toast('가사를 찾지 못했어요. 직접 입력해 주세요', 'error'); return; }
     ta.value = (ta.value.trim() ? ta.value.trim() + '\n\n' : '') + result;
     toast('가사를 인식했어요. 틀린 글자는 고쳐 주세요', 'ok');
