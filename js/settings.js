@@ -78,7 +78,7 @@ export async function renderSettings() {
 
     <section class="card set-card">
       <h2><i data-lucide="message-circle"></i>공유 · 카카오톡</h2>
-      <p class="muted">카카오 키를 넣으면 콘티를 공유할 때 링크 주소 대신 <b>「콘티·악보 보기」·「실시간 따라가기」 버튼이 달린 카드</b>로 카톡에 보낼 수 있어요. 키는 이 기기에만 저장돼요(공유하는 사람 기기에서 한 번).</p>
+      <p class="muted">카카오 키를 넣으면 콘티를 공유할 때 링크 주소 대신 <b>「콘티·악보 보기」·「실시간 따라가기」 버튼이 달린 카드</b>로 카톡에 보낼 수 있어요. 셀라찬양단 키가 이미 들어 있어서 따로 넣지 않아도 돼요. 다른 키를 쓸 때만 아래에 넣으세요.</p>
       <details><summary><b>카카오 키 만드는 법 (무료 · 5분)</b></summary>
         <ol class="small">
           <li><a href="https://developers.kakao.com" target="_blank" rel="noopener">developers.kakao.com</a> 에 카카오 계정으로 로그인 → <b>앱 만들기</b> (이름: 셀라콘티)</li>
@@ -87,7 +87,7 @@ export async function renderSettings() {
           <li>아래 칸에 붙여넣고 저장</li>
         </ol>
       </details>
-      <div class="row"><input id="kakaoKeyIn" placeholder="카카오 JavaScript 키 (영문·숫자 32자)" value="${esc(localStorage.getItem('kakaoKey') || '')}" autocomplete="off"><button class="btn primary sm" id="kakaoKeySave">저장</button></div>
+      <div class="row"><input id="kakaoKeyIn" placeholder="카카오 JavaScript 키 (영문·숫자 32자)" value="${esc(localStorage.getItem('kakaoKey') || '')}" autocomplete="off"><small class="muted">비워 두면 셀라찬양단 기본 키를 써요</small><button class="btn primary sm" id="kakaoKeySave">저장</button></div>
     </section>
 
     <section class="card set-card">

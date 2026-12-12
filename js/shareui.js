@@ -74,7 +74,7 @@ ${appBase}
     $('.sm-text', body).value = t;
   };
   // ---- 카카오톡 공유: 링크 주소 대신 「콘티·악보 보기」 버튼이 달린 카드로 보냄 ----
-  const kkey = (localStorage.getItem('kakaoKey') || '').trim();
+  const kkey = (localStorage.getItem('kakaoKey') || '37d57d7fb451ec90795cb91bde1c710a').trim();   // 셀라찬양단 카카오 JavaScript 키(웹페이지에 공개되는 키 · 등록한 도메인에서만 동작)
   $('.kakao-hint', body).innerHTML = kkey ? '받는 사람은 카드의 <b>「콘티·악보 보기」</b>나 <b>「실시간 따라가기」</b> 버튼만 누르면 바로 열려요.' : '카카오 키를 한 번 넣으면 링크 대신 <b>「콘티·악보 보기」 버튼 카드</b>로 보낼 수 있어요 (설정 → 공유 · 카카오톡).';
   async function sendKakao() {
     if (!kkey) { toast('설정 → 「공유 · 카카오톡」에서 카카오 JavaScript 키를 먼저 넣어 주세요', 'error'); return; }
