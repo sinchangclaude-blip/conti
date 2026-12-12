@@ -1035,6 +1035,8 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .stamp.box { border: 2px solid currentColor; border-radius: 4px; }
 .stamp.cue { border-radius: 99px; }
 .stamp.tone { font-style: italic; font-weight: 700; }
+.stamp.drum { border-radius: 99px; border: 1.5px dashed currentColor; }
+.stamp.dyn { font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-weight: 800; }
 .cue-grid { display: grid; grid-template-columns: 74px repeat(3, 1fr); gap: 4px; align-items: center; }
 .cue-grid .cue-h { font-size: 11px; font-weight: 800; color: var(--muted); text-align: center; }
 .cue-grid .cue-name { font-size: 13px; font-weight: 800; line-height: 1.1; }

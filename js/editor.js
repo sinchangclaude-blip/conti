@@ -28,8 +28,13 @@ const SECTION_BOX = ['Intro', 'Verse', 'Verse 1', 'Verse 2', 'Verse 3', 'Pre-Cho
 const CUE_INST = [['Drum', '드럼'], ['Bass', '베이스'], ['EG', '일렉'], ['AG', '통기타'], ['Key', '건반'], ['Synth', '신디'], ['PAD', '패드'], ['Str', '스트링'], ['Vocal', '보컬']];
 const CUE_ACTS = ['In', 'Out', 'Solo'];
 const CUE_ALL = ['All In', 'All Out', 'Band Only', 'Vocal Only', 'Break', 'Stop', 'Build up', 'Drop', 'Hit', 'Fill', 'Groove', 'Half time', 'Double time'];
-const TONES = ['Clean', 'Crunch', 'Drive', 'OD', 'Fuzz', 'Lead', 'Delay', 'Reverb', 'Ambient', 'Swell', 'Tremolo', 'Palm mute', 'Mute', 'Open', 'Piano', 'E.Piano', 'Rhodes', 'Organ', 'Pad', 'Strings', 'Brass', 'Bell', 'Arp', 'Sub', 'Hi-hat', 'Ride', 'Crash', 'Rim', 'Cross stick', 'Brush', 'Shaker', 'Tom fill'];
-const STAMP_KIND = new Map([...SECTION_BOX.map(t => [t, 'box']), ...CUE_ALL.map(t => [t, 'cue']), ...CUE_INST.flatMap(([e]) => CUE_ACTS.map(a => [`${e} ${a}`, 'cue'])), ...TONES.map(t => [t, 'tone'])]);
+const TONES = ['Clean', 'Crunch', 'Drive', 'OD', 'Fuzz', 'Lead', 'Delay', 'Reverb', 'Ambient', 'Swell', 'Tremolo', 'Palm mute', 'Mute', 'Open', 'Piano', 'E.Piano', 'Rhodes', 'Organ', 'Pad', 'Strings', 'Brass', 'Bell', 'Arp', 'Sub'];
+// 드럼 세부(점선 둥근 표시): 악기·주법·리듬
+const DRUM_PARTS = ['Kick', 'Snare', 'Rimshot', 'Cross stick', 'Hi-hat', 'HH Open', 'HH Close', 'HH Foot', 'Ride', 'Ride Bell', 'Crash', 'Splash', 'China', 'Tom', 'Floor Tom', 'Tom fill', 'Snare roll', 'Cymbal swell', 'Choke', 'Flam', 'Ghost', 'Brush', 'Shaker', 'Tambourine', 'Stick 4 count'];
+const DRUM_GROOVES = ['Kick only', 'Kick+HH', '4 on the floor', '8 beat', '16 beat', 'Shuffle', '6/8 feel', 'Toms groove', 'Rim groove', 'Snare build', 'Kick build', 'No cymbal', 'Hit 쿵', 'Fill-in', 'Big fill', 'Pickup fill'];
+// 셈여림·연주법(악보식 기울인 굵은 글자)
+const DYNAMICS = ['pp', 'p', 'mp', 'mf', 'f', 'ff', 'sfz', 'cresc.', 'dim.', 'Accent >', 'Staccato', 'Tenuto', 'Legato', 'Rubato', 'Ad lib.', 'Tacet', 'Unison', 'Harmony', '당겨서', '끊어서', '길게', '숨'];
+const STAMP_KIND = new Map([...SECTION_BOX.map(t => [t, 'box']), ...CUE_ALL.map(t => [t, 'cue']), ...CUE_INST.flatMap(([e]) => CUE_ACTS.map(a => [`${e} ${a}`, 'cue'])), ...TONES.map(t => [t, 'tone']), ...DRUM_PARTS.map(t => [t, 'drum']), ...DRUM_GROOVES.map(t => [t, 'drum']), ...DYNAMICS.map(t => [t, 'dyn'])]);
 const SF_PARTS = ['Intro', 'V', 'V1', 'V2', 'V3', 'Pre', 'C', 'C2', 'B', 'Interlude', 'Outro', 'Ending', '×2', '(마디추가)', '전조'];
 const PEN_COLORS = ['#111111', '#e03131', '#1c64f2', '#2b8a3e', '#f08c00', '#7048e8'];
 const HL_COLORS = ['#ffd43b', '#8ce99a', '#faa2c1', '#74c0fc'];
@@ -782,9 +787,9 @@ export function openEditor(song, { annoId } = {}) {
       const ff = 'Pretendard Variable, Pretendard, sans-serif';
       const fs = size || fontSize() * (kind === 'box' ? 1.05 : 0.88);
       const txt = new fabric.Text(text, { fontSize: fs, fill: col, fontFamily: ff, fontWeight: kind === 'box' ? '850' : '750', originX: 'center', originY: 'center', left: 0, top: 0 });
-      const padX = fs * 0.42, padY = fs * 0.2, r = kind === 'cue' ? fs * 0.62 : fs * 0.1;
+      const padX = fs * 0.42, padY = fs * 0.2, r = kind === 'box' ? fs * 0.1 : fs * 0.62;
       const rect = new fabric.Rect({ width: txt.width + padX * 2, height: txt.height + padY * 2, originX: 'center', originY: 'center', left: 0, top: 0, rx: r, ry: r,
-        fill: 'rgba(255,255,255,0.92)', stroke: col, strokeWidth: fs * (kind === 'box' ? 0.11 : 0.08) });
+        fill: 'rgba(255,255,255,0.92)', stroke: col, strokeWidth: fs * (kind === 'box' ? 0.11 : 0.08), strokeDashArray: kind === 'drum' ? [fs * 0.22, fs * 0.14] : null });
       return new fabric.Group([rect, txt], { left: p.x, top: p.y, originX: origin === 'center' ? 'center' : 'left', originY: origin === 'center' ? 'center' : 'bottom' });
     }
     // AI가 악보를 보고 각 섹션 시작 자리에 섹션 네모(Intro·Verse 1·Chorus…)를 주석으로 넣기(지금 보는 쪽)
@@ -818,6 +823,16 @@ export function openEditor(song, { annoId } = {}) {
     function placeStamp(p) {
       const kind = STAMP_KIND.get(armed);
       const ff = 'Pretendard Variable, Pretendard, sans-serif';
+      if (kind === 'drum') {                              // 드럼: 점선 둥근 표시(조금 작게)
+        const g = makeBoxStamp(armed, 'drum', p, color, 'center', fontSize() * 0.78);
+        prepObj(g); canvas.add(g); canvas.requestRenderAll();
+        pushRecent(armed); drawStamps(); return;
+      }
+      if (kind === 'dyn') {                               // 셈여림: 악보처럼 기울인 굵은 세리프
+        const t = new fabric.IText(armed, { fontSize: fontSize() * 1.05, fill: color, fontFamily: 'Georgia, "Times New Roman", serif', fontWeight: '800', fontStyle: 'italic', originX: 'center', originY: 'center', left: p.x, top: p.y });
+        prepObj(t); canvas.add(t); canvas.requestRenderAll();
+        pushRecent(armed); drawStamps(); return;
+      }
       if (kind === 'box' || kind === 'cue') {              // 네모(섹션) · 둥근(악기 In/Out) 표시
         const g = makeBoxStamp(armed, kind, p, color);
         prepObj(g); canvas.add(g); canvas.requestRenderAll();
@@ -843,7 +858,7 @@ export function openEditor(song, { annoId } = {}) {
       if (e.target.closest('.stamp-more')) openStampPanel(e.target.closest('.stamp-more'));
     });
     function openStampPanel(anchor) {
-      const sets = [['섹션 (네모 표시)', SECTION_BOX], STAMP_SETS[0], ['악기 In · Out', 'CUE'], ['톤 · 음색', TONES], STAMP_SETS[1], STAMP_SETS[2], ['내 기호', customStamps()]];
+      const sets = [['섹션 (네모 표시)', SECTION_BOX], STAMP_SETS[0], ['악기 In · Out', 'CUE'], ['🥁 드럼 (악기·주법)', DRUM_PARTS], ['🥁 드럼 (리듬·필인)', DRUM_GROOVES], ['셈여림 · 연주법', DYNAMICS], ['톤 · 음색', TONES], STAMP_SETS[1], STAMP_SETS[2], ['내 기호', customStamps()]];
       const cueHtml = `<div class="cue-grid"><span></span>${CUE_ACTS.map(a => `<span class="cue-h">${a}</span>`).join('')}${CUE_INST.map(([e, k]) => `<span class="cue-name">${k}<small>${e}</small></span>${CUE_ACTS.map(a => `<button class="stamp cue" data-stamp="${e} ${a}">${a}</button>`).join('')}`).join('')}</div><div class="sp-list" style="margin-top:6px">${CUE_ALL.map(t => `<button class="stamp cue" data-stamp="${esc(t)}">${esc(t)}</button>`).join('')}</div>`;
       const m = h(`<div class="stamp-panel">${sets.map(([name, list]) => `<div class="sp-group"><div class="sp-title">${name}</div>${list === 'CUE' ? cueHtml : `<div class="sp-list">${list.map(t => `<button class="stamp ${STAMP_KIND.get(t) || ''}" data-stamp="${esc(t)}">${esc(t)}</button>`).join('')}`}${name === '내 기호' ? '<button class="stamp add" data-add="1">+ 직접 추가</button>' + (list.length ? '<button class="stamp del" data-del="1">지우기</button>' : '') : ''}${list === 'CUE' ? '' : '</div>'}</div>`).join('')}</div>`);
       el.appendChild(m);
