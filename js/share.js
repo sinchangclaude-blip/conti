@@ -181,6 +181,7 @@ async function start() {
   $$('.ss-page').forEach(el => io.observe(el));
 
   $('#btnPresent').onclick = () => openPresenter(0);
+  if (params.get('live') === '1' && !isSong) setTimeout(() => openPresenter(0, { follow: true }), 300);   // 카톡 카드의 「실시간 따라가기」
   // 이 기기에 다운받기: 콘티 정보 + 악보 사진 + 주석 파일을 브라우저 저장소에
   $('#btnSaveOffline').onclick = async () => {
     const b = $('#btnSaveOffline'), sub = $('.dl-sub', b);

@@ -1451,3 +1451,9 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .jg-app { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--line, #e5e7eb); }
 .jg-app > div { flex: 1 1 240px; }
 .jg-app p { margin: 4px 0 0; }
+
+.kakao-box { margin: 12px 0 4px; }
+.kakao-btn { width: 100%; justify-content: center; background: #fee500; color: #191919; border: 0; font-weight: 800; display: flex; flex-wrap: wrap; gap: 4px 8px; padding: 12px; }
+.kakao-btn small { font-weight: 600; opacity: .7; }
+.kakao-btn:hover { background: #f5dc00; }
+.kakao-hint { margin: 6px 0 0; }

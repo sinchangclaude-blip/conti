@@ -1,5 +1,5 @@
 // 공유 링크 만들기 대화상자 (콘티·곡 공용)
-import { $, h, esc, icons, toast, modal, confirmDialog, fmtDate, keyName } from './util.js';
+import { $, h, esc, icons, toast, modal, confirmDialog, fmtDate, keyName, loadScript } from './util.js';
 import { makeShareLink, cfg, getSong } from './store.js';
 
 /* ---------- 공유 링크 ---------- */
@@ -13,6 +13,10 @@ export async function shareDialog(c, { kind = 'conti', annoId = '' } = {}) {
       <button class="btn primary" data-s="copy"><i data-lucide="copy"></i>링크 복사</button>
       ${navigator.share ? '<button class="btn ghost" data-s="send"><i data-lucide="send"></i>카톡 등으로 보내기</button>' : ''}
       <a class="btn ghost" data-s="open" target="_blank" rel="noopener"><i data-lucide="external-link"></i>열어 보기</a>
+    </div>
+    <div class="kakao-box" hidden>
+      <button class="btn kakao-btn" data-s="kakao"><i data-lucide="message-circle"></i>카카오톡으로 보내기 <small>「콘티·악보 보기」 버튼 카드</small></button>
+      <p class="muted small kakao-hint"></p>
     </div>
     <div class="share-msg" hidden>
       <div class="sm-head"><b>단톡방에 보낼 메시지</b><label class="sm-opt"><input type="checkbox" class="sm-guide" checked> 앱 설치 안내도 넣기</label></div>
@@ -69,6 +73,25 @@ ${appBase}
 안드로이드: 크롬 ⋮ → 「앱 설치」 / 아이폰: 사파리 공유 → 「홈 화면에 추가」`;
     $('.sm-text', body).value = t;
   };
+  // ---- 카카오톡 공유: 링크 주소 대신 「콘티·악보 보기」 버튼이 달린 카드로 보냄 ----
+  const kkey = (localStorage.getItem('kakaoKey') || '').trim();
+  $('.kakao-hint', body).innerHTML = kkey ? '받는 사람은 카드의 <b>「콘티·악보 보기」</b>나 <b>「실시간 따라가기」</b> 버튼만 누르면 바로 열려요.' : '카카오 키를 한 번 넣으면 링크 대신 <b>「콘티·악보 보기」 버튼 카드</b>로 보낼 수 있어요 (설정 → 공유 · 카카오톡).';
+  async function sendKakao() {
+    if (!kkey) { toast('설정 → 「공유 · 카카오톡」에서 카카오 JavaScript 키를 먼저 넣어 주세요', 'error'); return; }
+    try {
+      if (!window.Kakao) await loadScript('https://t1.kakaocdn.net/kakao_js_sdk/2.8.2/kakao.min.js');
+      if (!window.Kakao.isInitialized()) window.Kakao.init(kkey);
+      const title = isSong ? `🎵 ${c.title || '악보'}` : `🎵 ${c.date ? fmtDate(c.date) + ' ' : ''}${c.service || ''} 찬양 콘티`.replace(/\s+/g, ' ').trim();
+      const desc = isSong ? '셀라찬양단 악보 · 앱 설치 없이 바로 보기' : ((c.title ? `「${c.title}」` : '') + (c.leader ? ` 인도 ${c.leader}` : '') + (order ? '\n' + order.split('\n').slice(0, 6).join('\n') : '')).trim();
+      const link = { webUrl: url, mobileWebUrl: url };
+      const liveUrl = url + '&live=1';
+      window.Kakao.Share.sendDefault({
+        objectType: 'feed',
+        content: { title: title.slice(0, 200), description: desc.slice(0, 400), imageUrl: new URL('icons/icon-512.png', appBase).href, imageWidth: 512, imageHeight: 512, link },
+        buttons: isSong ? [{ title: '악보 보기', link }] : [{ title: '콘티·악보 보기', link }, { title: '실시간 따라가기', link: { webUrl: liveUrl, mobileWebUrl: liveUrl } }]
+      });
+    } catch (e) { toast('카카오톡 공유 실패: ' + e.message + ' (카카오 디벨로퍼스에 사이트 도메인이 등록됐는지 확인)', 'error'); }
+  }
   body.addEventListener('change', e => { if (e.target.closest('.sm-guide')) fillMsg(); });
   const load = async renew => {
     $('.share-link', body).innerHTML = '<span class="spinner"></span> 링크를 만드는 중…';
@@ -78,6 +101,7 @@ ${appBase}
       $('.share-btns', body).hidden = false;
       $('[data-s=open]', body).href = url;
       $('.share-msg', body).hidden = false;
+      $('.kakao-box', body).hidden = false;
       fillMsg();
       if (renew) toast('새 링크를 만들었어요. 예전 링크는 막혔어요', 'ok');
     } catch (e) { $('.share-link', body).innerHTML = `<div class="warn">${esc(e.message)}</div>`; }
@@ -87,6 +111,8 @@ ${appBase}
     if (b.dataset.s === 'copy') {
       try { await navigator.clipboard.writeText(url); toast('링크를 복사했어요. 단톡방에 붙여넣으세요', 'ok'); }
       catch { const i = $('.share-link input', body); i.select(); toast('링크가 선택됐어요. 복사하세요'); }
+    } else if (b.dataset.s === 'kakao') {
+      sendKakao();
     } else if (b.dataset.s === 'copymsg') {
       const t = $('.sm-text', body).value;
       // 하이퍼텍스트로도 복사: 주소 대신 「콘티·악보 보기」·「앱 열기」 글자를 누르면 열림(메일·노트·밴드 글쓰기 등 서식을 받는 곳)

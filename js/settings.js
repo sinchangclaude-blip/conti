@@ -77,6 +77,20 @@ export async function renderSettings() {
     </section>
 
     <section class="card set-card">
+      <h2><i data-lucide="message-circle"></i>공유 · 카카오톡</h2>
+      <p class="muted">카카오 키를 넣으면 콘티를 공유할 때 링크 주소 대신 <b>「콘티·악보 보기」·「실시간 따라가기」 버튼이 달린 카드</b>로 카톡에 보낼 수 있어요. 키는 이 기기에만 저장돼요(공유하는 사람 기기에서 한 번).</p>
+      <details><summary><b>카카오 키 만드는 법 (무료 · 5분)</b></summary>
+        <ol class="small">
+          <li><a href="https://developers.kakao.com" target="_blank" rel="noopener">developers.kakao.com</a> 에 카카오 계정으로 로그인 → <b>앱 만들기</b> (이름: 셀라콘티)</li>
+          <li>앱 → <b>플랫폼 키 → JavaScript 키</b>를 복사</li>
+          <li>같은 화면(또는 플랫폼 → Web)의 <b>JavaScript SDK 도메인 / 사이트 도메인</b>에 <code>${esc(location.origin)}</code> 추가</li>
+          <li>아래 칸에 붙여넣고 저장</li>
+        </ol>
+      </details>
+      <div class="row"><input id="kakaoKeyIn" placeholder="카카오 JavaScript 키 (영문·숫자 32자)" value="${esc(localStorage.getItem('kakaoKey') || '')}" autocomplete="off"><button class="btn primary sm" id="kakaoKeySave">저장</button></div>
+    </section>
+
+    <section class="card set-card">
       <h2><i data-lucide="user-round"></i>내 악기 (이 기기)</h2>
       <p class="muted">주석 편집기의 <b>개인메모 추가</b>로 쓴 메모를 저장할 때 먼저 골라져 있는 악기예요. 저장할 때마다 바꿀 수 있어요.</p>
       <div class="part-now">${partLabel() ? `<span class="part-chip">${partIcon(partLabel())} ${esc(partLabel())}</span>` : '<span class="muted">아직 정하지 않았어요</span>'}</div>
@@ -197,6 +211,12 @@ export async function renderSettings() {
     } catch (e) { el.textContent = '확인 실패: ' + e.message; }
   };
   $('#afCheck').onclick = afState;
+  $('#kakaoKeySave').onclick = () => {
+    const v = $('#kakaoKeyIn').value.trim();
+    if (v && !/^[0-9a-f]{32}$/i.test(v)) return toast('카카오 JavaScript 키는 영문·숫자 32자예요. 다시 복사해 주세요', 'error');
+    if (v) localStorage.setItem('kakaoKey', v); else localStorage.removeItem('kakaoKey');
+    toast(v ? '카카오 키를 저장했어요. 공유 창에서 「카카오톡으로 보내기」를 쓸 수 있어요' : '카카오 키를 지웠어요', 'ok');
+  };
   $('#aiKeySave').onclick = async () => {
     if (!cfg.connected) return toast('먼저 구글 시트에 연결해 주세요');
     { const { requireAdmin } = await import('./admin.js'); if (!(await requireAdmin('AI 키 설정'))) return; }
