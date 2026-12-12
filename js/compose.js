@@ -48,7 +48,7 @@ export async function renderComposite(img, objects, w, h, scale, opts = {}) {
   } else if (want && sfo && want.text !== sfo.text) {   // 콘티에서 진행을 따로 적었으면 그 글자로
     sfo.set('text', want.text); placeSf(sfo, w, h, sfo.sfPos || (sfo.top > h / 2 ? 'bottom' : 'top'));
   }
-  // 그릴 범위: 악보 + 악보 밖으로 나간 주석(위·아래 최대 40%, 좌우 15%)
+  // 그릴 범위: 악보 + 위·아래로 나간 주석(최대 40%)
   let x0 = 0, y0 = 0, x1 = w, y1 = h;
   if (!opts.plain) for (const o of objs) {
     if (o.visible === false) continue;
@@ -57,7 +57,7 @@ export async function renderComposite(img, objects, w, h, scale, opts = {}) {
     x0 = Math.min(x0, r.left); y0 = Math.min(y0, r.top); x1 = Math.max(x1, r.left + r.width); y1 = Math.max(y1, r.top + r.height);
   }
   const pad = (y0 < 0 || y1 > h) ? h * 0.006 : 0;
-  x0 = Math.max(x0, -w * 0.15); x1 = Math.min(x1, w * 1.15); y0 = Math.max(y0 - (y0 < 0 ? pad : 0), -h * 0.4); y1 = Math.min(y1 + (y1 > h ? pad : 0), h * 1.4);
+  x0 = 0; x1 = w;   // 좌우는 편집기 화면처럼 악보 폭 그대로(밖으로 나간 주석 때문에 한쪽 여백이 늘지 않게) y0 = Math.max(y0 - (y0 < 0 ? pad : 0), -h * 0.4); y1 = Math.min(y1 + (y1 > h ? pad : 0), h * 1.4);
   const k = Math.min(w / (x1 - x0), h / (y1 - y0)), z = scale * k;
   const ox = (W - (x1 - x0) * z) / 2 - x0 * z, oy = -y0 * z;
   const sc = new fabric.StaticCanvas(el, { width: W, height: H, enableRetinaScaling: false, renderOnAddRemove: false, imageSmoothingEnabled: true });
