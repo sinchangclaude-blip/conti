@@ -1439,9 +1439,54 @@ export function openEditor(song, { annoId } = {}) {
     $('.song-info', el).onclick = openSongInfo;
     $('.ed-title', el).onclick = openSongInfo;
 
+    // ---- 펜으로 문질러 지우기(스크래치): 펜 옆 버튼 신호를 안 주는 기기(갤럭시 일부)도 지울 수 있게 ----
+    // 같은 자리를 펜으로 지그재그로 여러 번 문지르면, 그 아래 주석을 지우고 문지른 선도 없앰
+    function scribbleTargets(p) {
+      const pts = [];
+      (p.path || []).forEach(c => { const n = c.length; if (n >= 3) pts.push([c[n - 2], c[n - 1]]); });
+      if (pts.length < 8) return null;
+      let L = 0, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      pts.forEach(([x, y], i) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); if (i) L += Math.hypot(x - pts[i - 1][0], y - pts[i - 1][1]); });
+      const w = x1 - x0, hh = y1 - y0, horiz = w >= hh, span = Math.max(w, hh);
+      if (span < 4) return null;
+      // 주된 방향으로 몇 번 되돌아갔는지
+      let rev = 0, dir = 0, acc = 0;
+      for (let i = 1; i < pts.length; i++) {
+        const d = horiz ? pts[i][0] - pts[i - 1][0] : pts[i][1] - pts[i - 1][1];
+        acc += d;
+        if (Math.abs(acc) < span * 0.12) continue;
+        const sg = Math.sign(acc); if (dir && sg !== dir) rev++; dir = sg; acc = 0;
+      }
+      if (rev < 4 || L < (w + hh) * 2.2) return null;
+      const box = { left: x0, top: y0, w, h: hh };
+      const hit = canvas.getObjects().filter(o => {
+        if (o === p || o._temp || o._ref || o.sf || o.visible === false) return false;
+        const r = o.getBoundingRect(true, true);
+        const ix = Math.max(0, Math.min(r.left + r.width, box.left + box.w) - Math.max(r.left, box.left));
+        const iy = Math.max(0, Math.min(r.top + r.height, box.top + box.h) - Math.max(r.top, box.top));
+        const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+        const centerIn = cx >= box.left && cx <= box.left + box.w && cy >= box.top && cy <= box.top + box.h;
+        return centerIn || (ix * iy) >= r.width * r.height * 0.4;
+      });
+      return hit.length ? hit : null;
+    }
+    let lastPenType = '';
+    stage.addEventListener('pointerdown', e => { lastPenType = e.pointerType; }, true);
     canvas.on('path:created', e => {
       const p = e.path;
       if (discardNext) { discardNext = false; canvas.remove(p); return; }
+      if (tool === 'pen' && lastPenType === 'pen' && localStorage.getItem('scribbleErase') !== '0') {
+        const hit = scribbleTargets(p);
+        if (hit) {
+          const locked = hit.filter(o => o._old && lockBase());
+          const ok = hit.filter(o => !(o._old && lockBase()));
+          restoring = true; canvas.remove(p); ok.forEach(o => canvas.remove(o)); restoring = false;
+          canvas.requestRenderAll(); pushHist();
+          if (locked.length) blockedErase();
+          if (ok.length) toast(`문질러서 ${ok.length}개 지웠어요 (↶ 되돌리기 가능)`, 'ok');
+          return;
+        }
+      }
       if (tool === 'hl') { p.hl = true; p.globalCompositeOperation = 'multiply'; }
       prepObj(p);
     });
@@ -1607,12 +1652,16 @@ export function openEditor(song, { annoId } = {}) {
     let ignorePointer = null, penDown = null;          // 펜이 화면에 닿아 있는지(기기마다 버튼 신호가 달라서 직접 기억)
     const penUp = e => { if (penDown === e.pointerId) penDown = null; };
     stage.addEventListener('pointerup', penUp, true); stage.addEventListener('pointercancel', penUp, true);
+    // 펜을 화면에서 살짝 띄운 채(호버) 버튼을 누르면 그때만 신호를 주는 기기도 있어서 기억해 둠
+    let hoverBtnAt = 0;
+    stage.addEventListener('pointermove', e => { if (e.pointerType === 'pen' && !(e.buttons & 1) && isEraseButton(e)) hoverBtnAt = Date.now(); }, true);
     stage.addEventListener('pointerdown', e => {
       ignorePointer = null;
       if (e.pointerType === 'pen') penDown = e.pointerId;
-      if (!isEraseButton(e)) return;
+      const fromHover = e.pointerType === 'pen' && Date.now() - hoverBtnAt < 700;
+      if (!isEraseButton(e) && !fromHover) return;
       e.stopPropagation(); e.preventDefault();
-      startPenErase(e);
+      if (startPenErase(e) && !isEraseButton(e)) penErase.sticky = true;   // 닿은 뒤엔 버튼 신호가 사라져도 뗄 때까지 지우개
     }, true);
     stage.addEventListener('pointermove', e => {
       if (ignorePointer === e.pointerId) { e.stopPropagation(); return; }
@@ -1623,7 +1672,7 @@ export function openEditor(song, { annoId } = {}) {
       }
       if (!penErase || e.pointerId !== penErase.id) return;
       e.stopPropagation(); e.preventDefault();
-      if (e.pointerType === 'pen' && e.buttons && !isEraseButton(e)) return stopPenErase(e, false);
+      if (e.pointerType === 'pen' && e.buttons && !isEraseButton(e) && !penErase.sticky) return stopPenErase(e, false);
       if (lockedHitAt(e)) { stopPenErase(e, false); blockedErase(); return; }   // 원래 있던 기본 주석: 관리자 비밀번호 묻기
       canvas._resetTransformEventData && canvas._resetTransformEventData();
       canvas._onMouseMoveInDrawingMode(e);
