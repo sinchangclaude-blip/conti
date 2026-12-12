@@ -289,9 +289,10 @@ async function start() {
       const flow = it.flow || s.songForm;
       $('.pr-info', pv).innerHTML = `<b>${a + 1}. ${esc(s.title)}</b><span class="badge key">${esc(it.key ? keyName(it.key, s.mode) : keyName(s.key, s.mode))}</span>${flow ? `<span class="flow">${esc(flow)}</span>` : ''}`;
       const ks = [k]; if (step === 2 && all[k + 1]) ks.push(k + 1);
-      $('.pr-count', pv).textContent = `${a + 1}곡 / ${items.length}곡 · ${ks.map(x => x + 1).join('–')} / ${all.length}쪽`;
+      $('.pr-count', pv).textContent = `${ks.map(x => x + 1).join('–')} / ${all.length}`;
       const nx = all[ks[ks.length - 1] + 1];
-      $('.pr-next', pv).textContent = nx && nx[0] !== a ? `다음 곡: ${songsById.get(items[nx[0]].songId).title}` : (nx ? '' : '마지막 쪽이에요');
+      { const ns = nx && nx[0] !== a ? songsById.get(items[nx[0]].songId) : null, ni = ns ? items[nx[0]] : null;
+        $('.pr-next', pv).innerHTML = ns ? `다음 <b>${nx[0] + 1}. ${esc(ns.title)}</b> <span class="pk">${esc(ni.key ? keyName(ni.key, ns.mode) : keyName(ns.key, ns.mode))}</span>` : (nx ? '' : '마지막 쪽이에요'); }
       $('.pr-anno span', pv).textContent = showAnno ? '주석 끄기' : '주석 켜기';
       $('.pr-two', pv).classList.toggle('on', two);
       $$('.pr-drawer [data-song]', pv).forEach(b => b.classList.toggle('on', +b.dataset.song === a));

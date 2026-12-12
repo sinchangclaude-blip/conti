@@ -1468,3 +1468,11 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .presenter .v-sf { flex: none; width: 100%; background: #fff; color: #3b3790; font-weight: 900; text-align: center; padding: .35em .6em; font-size: clamp(15px, 2.6vh, 30px); letter-spacing: -0.01em; border-bottom: 2px solid #e6e4f0; line-height: 1.3; }
 .presenter .pr-page.sf-bottom .v-sf { border-bottom: 0; border-top: 2px solid #e6e4f0; }
 .presenter .pr-hint { display: none; }
+
+/* 공유 링크 전자악보·실시간 따라가기: 앱처럼 쪽수·다음 곡을 항상 아래에 */
+.presenter .pr-bar.bottom { transform: none !important; opacity: 1 !important; background: transparent; backdrop-filter: none; pointer-events: none; padding: 0 12px max(10px, env(safe-area-inset-bottom)); align-items: flex-end; }
+.presenter .pr-count, .presenter .pr-next:not(:empty) { background: rgba(20,20,30,.72); color: #fff; border-radius: 10px; padding: 6px 12px; font-size: 13px; font-weight: 700; }
+.presenter .pr-next:not(:empty) { color: #cfd3e3; opacity: 1; }
+.presenter.qm-on .pr-bar.bottom { opacity: 0 !important; }
+@media (max-width: 420px) { .presenter .pr-count, .presenter .pr-next:not(:empty) { font-size: 12px; padding: 5px 9px; } }
+.presenter .pr-next b { color: #fff; } .presenter .pr-next .pk { color: #a9a3f5; font-weight: 800; }
