@@ -268,8 +268,10 @@ export const ytOpenUrl = ({ id, list, ids }) => {
 
 /* ---------- 펜 지우개 버튼 ---------- */
 // S펜 버튼(buttons 2), 펜 지우개 끝(buttons 32 / button 5), PC 마우스 오른쪽 버튼
+// 펜 옆 버튼·지우개 끝 인식. 기기마다 다르게 알려 줌: 오른쪽 버튼(2) · 지우개(32·5) · 일부 펜은 가운데 버튼(4·1)
 export const isEraseButton = e => (e.pointerType === 'pen' || e.pointerType === 'mouse') &&
-  (!!(e.buttons & 2) || !!(e.buttons & 32) || e.button === 2 || e.button === 5);
+  (!!(e.buttons & 2) || !!(e.buttons & 32) || e.button === 2 || e.button === 5 ||
+   (e.pointerType === 'pen' && (!!(e.buttons & 4) || e.button === 1)));
 
 /* ---------- 화면 크기(배율): 큰 모니터에서는 자동으로 크게 ---------- */
 export const UI_SCALES = ['auto', '0.9', '1', '1.15', '1.3', '1.5'];

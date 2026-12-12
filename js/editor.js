@@ -377,6 +377,7 @@ export function openEditor(song, { annoId } = {}) {
     }
     async function blockedErase() {
       if (lockAsking || Date.now() - lockAsked < 1500) return false;
+      toast('🔒 저장된 기본 주석은 관리자 비밀번호를 넣어야 지울 수 있어요');
       lockAsked = Date.now(); lockAsking = true;
       try { return await blockedErase0(); } finally { lockAsking = false; lockAsked = Date.now(); }
     }
@@ -1584,9 +1585,11 @@ export function openEditor(song, { annoId } = {}) {
     // 갤럭시는 펜이 화면에 닿은 '뒤에' 버튼 신호가 오는 경우가 많아서, 그리는 도중에 버튼이 눌려도 지우기로 바꿈
     let penErase = null;
     function startPenErase(e) {
-      if (!visible || !fabric.EraserBrush) return false;
+      if (!fabric.EraserBrush) return false;
+      if (!visible) { toast('주석이 숨겨져 있어요. 「주석 보기」를 켜면 지울 수 있어요'); return false; }
       cancelDrawing(e);
       penErase = { prev: tool, id: e.pointerId };
+      el.classList.add('pen-erasing');   // 화면 위에 「펜 버튼 지우개」 표시
       setTool('eraser');
       try { stage.setPointerCapture(e.pointerId); } catch {}
       canvas._resetTransformEventData && canvas._resetTransformEventData(); // 이전 획에서 남은 위치 정보 지우기
@@ -1594,6 +1597,7 @@ export function openEditor(song, { annoId } = {}) {
       return true;
     }
     function stopPenErase(e, isUp) {
+      el.classList.remove('pen-erasing');
       try { canvas._resetTransformEventData && canvas._resetTransformEventData(); canvas._onMouseUpInDrawingMode(e); } catch {}
       canvas._resetTransformEventData && canvas._resetTransformEventData();
       const prev = penErase.prev; penErase = null;

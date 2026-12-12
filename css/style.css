@@ -1498,3 +1498,7 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .ss-mix { margin-top: 18px; } .ss-song .num.mix, .ss-mix .num { background: #6d5bd0; }
 .mix-row.gone { background: #fff4e6; border-left-color: #f59f00; }
 .mix-row .mix-anno { flex: none; }
+
+/* 펜 옆 버튼으로 지우는 중 표시 */
+.editor .ed-stage::after { content: '🧽 펜 버튼 지우개'; position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 30; background: #e03131; color: #fff; font-weight: 800; font-size: 13px; padding: 5px 12px; border-radius: 999px; opacity: 0; pointer-events: none; transition: opacity .12s; }
+.editor.pen-erasing .ed-stage::after { opacity: 1; }
