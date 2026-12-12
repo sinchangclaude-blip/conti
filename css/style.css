@@ -1348,3 +1348,11 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .dl-big.saved { background: #f0fdf4; color: #166534; border-color: #86efac; }
 .offline-note { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; padding: 8px 12px; border-radius: 10px; background: #fffbeb; color: #92400e; font-size: 14px; }
 .offline-note svg { width: 18px; height: 18px; flex: none; }
+
+/* 기본 송폼 버튼 */
+.sfb-base { margin: 2px 0 6px; }
+.sfb-def { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 6px 12px; border-radius: 10px; background: #eef2ff; color: #3730a3; border: 1px solid #c7d2fe; text-align: left; max-width: 100%; }
+.sfb-def span { font-weight: 700; }
+.sfb-def small { font-size: 11px; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+[data-theme="dark"] .sfb-def { background: #1e1b4b; color: #c7d2fe; border-color: #3730a3; }
+.flow-def { align-self: flex-end; white-space: nowrap; }

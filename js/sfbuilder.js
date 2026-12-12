@@ -2,6 +2,7 @@
 import { $, h, esc } from './util.js';
 
 export const SF_PARTS = ['Intro', 'V', 'V1', 'V2', 'V3', 'Pre', 'C', 'C2', 'B', 'Interlude', 'Tag', 'Outro', 'Ending', '(마디추가)', '전조'];
+export const DEFAULT_SF = 'Intro - V1 - C - V2 - C - B - C ×2 - Outro';   // 예시로 보여 주던 순서 = 기본 송폼
 export const parseSF = t => String(t || '').split(/\s+-\s+|\s*→\s*|\s*,\s*|\s+–\s+/).map(s => s.trim()).filter(Boolean);
 
 // input: 송폼 글자가 들어 있는 input/textarea. 칩을 고치면 글자도 함께 바뀌고, 글자를 고치면 칩도 바뀜
@@ -10,6 +11,7 @@ export function sfBuilder(input, { parts = SF_PARTS } = {}) {
   const el = h(`<div class="sfb">
     <div class="sfb-seq" aria-label="송폼 순서"></div>
     <div class="sfb-hint muted small"></div>
+    <div class="sfb-base"><button type="button" class="btn sm sfb-def" data-def title="${esc(DEFAULT_SF)}"><span>기본 송폼</span><small>${esc(DEFAULT_SF)}</small></button></div>
     <div class="sfb-parts">${parts.map(p => `<button type="button" class="chip sm" data-add="${esc(p)}">${esc(p)}</button>`).join('')}<button type="button" class="chip sm sfb-x2" data-x2>×2 반복</button></div>
   </div>`);
   const seq = $('.sfb-seq', el), hint = $('.sfb-hint', el);
@@ -21,6 +23,7 @@ export function sfBuilder(input, { parts = SF_PARTS } = {}) {
     hint.innerHTML = sel >= 0 ? `<b>"${esc(toks[sel])}"</b> 뒤에 넣어요 · 같은 구간을 다시 누르면 맨 끝에 넣어요` : '구간을 누르면 <b>그 뒤에</b> 끼워 넣을 수 있어요 · 칩을 <b>끌어서</b> 순서를 바꿔요';
   };
   el.addEventListener('click', e => {
+    if (e.target.closest('[data-def]')) { toks = parseSF(DEFAULT_SF); sel = -1; write(); draw(); return; }
     const del = e.target.closest('[data-del]');
     if (del) { const i = +del.dataset.del; toks.splice(i, 1); if (sel === i) sel = -1; else if (sel > i) sel--; write(); draw(); return; }
     const tok = e.target.closest('.sfb-tok');

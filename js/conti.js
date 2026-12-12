@@ -4,6 +4,7 @@ import { listSongs, getSong, saveSong, listAnnos, listContis, getConti, saveCont
 import { newFilter, applyFilter, songCard, fillThumbs, allThemesOf, filterBarFor, viewToggle, gridClass, setLibView, listHead, setViewCtx } from './library.js';
 import { createRefPanel, openListen, itemVideo } from './media.js';
 import { shareDialog } from './shareui.js';
+import { DEFAULT_SF } from './sfbuilder.js';
 import { downloadDialog, offlineState, isMarked } from './offline.js';
 
 let cur = null;          // 편집 중인 콘티
@@ -55,6 +56,7 @@ export function initConti(d) {
     if (e.target.closest('.play')) { const v = itemVideo(it, songsById.get(it.songId)); if (v) { refPanel.play(v, it.title); $('#contiRef').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } return; }
     if (e.target.closest('.anno')) { const s = await getSong(it.songId); if (s && !s.deleted) { await deps.openEditor(s, { annoId: it.annoId }); await refreshSongs(); renderItems(); } return; }
     if (readOnly()) return;
+    if (e.target.closest('[data-flowdef]')) { const s = songsById.get(it.songId); const inp = $('[name=flow]', li); it.flow = inp.value = (s && s.songForm) || DEFAULT_SF; touch(); inp.focus(); return; }
     if (e.target.closest('.rm')) { cur.items.splice(i, 1); touch(); renderItems(); }
     else if (e.target.closest('.up') && i > 0) { [cur.items[i - 1], cur.items[i]] = [cur.items[i], cur.items[i - 1]]; touch(); renderItems(); }
   });
@@ -153,7 +155,8 @@ async function renderItems() {
         </div>
         <div class="row2">
           <label class="mini">이번 키 <select name="key" ${dis}><option value="">원키</option>${KEYS.map(k => `<option value="${k}" ${it.key === k ? 'selected' : ''}>${KEY_LABEL[k] || k}${s.mode === 'minor' ? 'm' : ''}</option>`).join('')}</select></label>
-          <label class="mini grow">진행 <input name="flow" ${dis} value="${esc(it.flow || '')}" placeholder="${esc(s.songForm ? '기본 송폼: ' + s.songForm : '예) I-V1-C-V2-C-B-C×2')}"></label>
+          <label class="mini grow">진행 <input name="flow" ${dis} value="${esc(it.flow || '')}" placeholder="${esc(s.songForm ? '기본 송폼: ' + s.songForm : '예) ' + DEFAULT_SF)}"></label>
+          ${dis ? '' : `<button type="button" class="btn ghost sm flow-def" data-flowdef title="${esc(s.songForm || DEFAULT_SF)}">기본 송폼</button>`}
           <label class="mini">주석 <select name="annoId" ${dis}><option value="">${annos.length ? '대표 버전' : '주석 없음'}</option>${annos.map(a => `<option value="${esc(a.id)}" ${it.annoId === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
         </div>
         <div class="row2">
