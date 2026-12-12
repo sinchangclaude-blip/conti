@@ -229,6 +229,23 @@ async function start() {
   // ---- 예배용 전자악보(프리젠테이션 모드) ----
   const NEXT_KEYS = ['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter', 'MediaTrackNext', 'n', 'N'];
   const PREV_KEYS = ['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace', 'MediaTrackPrevious', 'p', 'P'];
+  // 전자악보(프리젠테이션)용: 앱과 똑같이 송폼은 악보 그림에서 빼고 위쪽 띠에 굵은 파란 글씨로
+  const presCache = new Map();
+  function presPage(a, b) {
+    const key = `P${a}:${b}:${showAnno}`;
+    if (!presCache.has(key)) presCache.set(key, (async () => {
+      const it = items[a], s = songsById.get(it.songId), p = s.pages[b];
+      const img = await blobToImage(await getFile(p.id));
+      const w = p.w || img.naturalWidth, hh = p.h || img.naturalHeight;
+      const all0 = ((await annoContent(annoFor(it))).pages || {})[p.id] || [];
+      const sfo = all0.find(o => o.sf);
+      const objs = showAnno ? all0.filter(o => !o.sf) : [];
+      const target = Math.min(2600, Math.max(1200, Math.max(innerWidth, innerHeight) * (devicePixelRatio || 1)));
+      const c = await renderComposite(img, objs, w, hh, Math.min(1, target / Math.max(w, hh)));
+      return { url: URL.createObjectURL(await canvasToBlob(c, 'image/jpeg', 0.9)), sf: it.flow || (sfo && sfo.text) || s.songForm || '', pos: (sfo && sfo.sfPos) || s.songFormPos || 'top' };
+    })());
+    const pr = presCache.get(key); pr.catch(() => presCache.delete(key)); return pr;
+  }
   async function pageUrl(a, b) {
     const key = `${a}:${b}:${showAnno}`;
     if (!urls.has(key)) await draw($(`.ss-page[data-i="${a}"][data-pi="${b}"]`));
@@ -280,11 +297,11 @@ async function start() {
       $$('.pr-drawer [data-song]', pv).forEach(b => b.classList.toggle('on', +b.dataset.song === a));
       const box = $('.pr-pages', pv);
       box.classList.toggle('two', ks.length === 2);
-      const srcs = await Promise.all(ks.map(x => pageUrl(...all[x])));
-      box.innerHTML = srcs.map(u => `<img src="${u}" alt="">`).join('');
+      const rs = await Promise.all(ks.map(x => presPage(...all[x])));
+      box.innerHTML = rs.map(r => `<div class="pr-page ${r.pos === 'bottom' ? 'sf-bottom' : ''}">${r.sf ? `<div class="v-sf">${esc(r.sf)}</div>` : ''}<img src="${r.url}" alt=""></div>`).join('');
       qm.attach($$('img', box).map((img, n) => { const [ia, ib] = all[ks[n]], sg = songsById.get(items[ia].songId); return { img, key: sg.id + ':' + ((sg.pages[ib] || {}).id || ib) }; }));
       // 다음 쪽 미리 그려 두기
-      [ks[ks.length - 1] + 1, ks[ks.length - 1] + 2].forEach(x => { if (all[x]) pageUrl(...all[x]).catch(() => {}); });
+      [ks[ks.length - 1] + 1, ks[ks.length - 1] + 2].forEach(x => { if (all[x]) presPage(...all[x]).catch(() => {}); });
     };
     const go = (d, auto) => {
       if (!auto) userNav();

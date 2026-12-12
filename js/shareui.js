@@ -84,17 +84,27 @@ ${appBase}
       if (!window.Kakao.isInitialized()) window.Kakao.init(kkey);
       const head = isSong ? `🎵 ${c.title || '악보'}` : `🎵 ${c.date ? fmtDate(c.date) + ' ' : ''}${c.service || ''} 찬양 콘티`.replace(/\s+/g, ' ').trim();
       const sub = isSong ? '셀라찬양단 악보' : [c.title ? `「${c.title}」` : '', c.leader ? `인도 ${c.leader}` : ''].filter(Boolean).join(' · ');
-      // 카드: 가운데 크기 배너 그림 + 제목 + 곡 목록 + 버튼 2개
-      const songs = order ? order.split('\n') : [];
-      let desc = [sub, ...songs].filter(Boolean).join('\n');
-      if (desc.length > 190) { const ls = desc.split('\n'); while (ls.length > 2 && ls.join('\n').length > 180) ls.pop(); desc = ls.join('\n') + '\n…'; }
-      const viewUrl = url + '&present=1', liveUrl = url + '&live=1';
+      // 카드: 배너 그림 + 제목 + 곡 목록(번호·제목·키, 최대 6곡이 한눈에) + 버튼 2개
+      const list = [];
+      if (!isSong) for (const [n, it] of (c.items || []).entries()) {
+        const sg = await getSong(it.songId).catch(() => null);
+        const t = (sg && sg.title) || it.title || '';
+        if (t) list.push({ item: `${n + 1}. ${t}`.slice(0, 20), itemOp: sg ? keyName(it.key || sg.key, sg.mode) : (it.key || ' ') });
+      }
       const L = u => ({ webUrl: u, mobileWebUrl: u });
-      window.Kakao.Share.sendDefault({
+      const liveUrl = url + '&live=1';
+      const tpl = {
         objectType: 'feed',
-        content: { title: head.slice(0, 100), description: desc, imageUrl: new URL('icons/kakao-banner.png', appBase).href, imageWidth: 800, imageHeight: 400, link: L(viewUrl) },
-        buttons: isSong ? [{ title: '악보 보기', link: L(viewUrl) }] : [{ title: '콘티·악보 보기', link: L(viewUrl) }, { title: '실시간 따라가기', link: L(liveUrl) }]
-      });
+        content: { title: head.slice(0, 100), description: sub || '셀라찬양단', imageUrl: new URL('icons/kakao-banner.png', appBase).href, imageWidth: 800, imageHeight: 400, link: L(url) },
+        buttons: isSong ? [{ title: '악보 보기', link: L(url) }] : [{ title: '콘티·악보 보기', link: L(url) }, { title: '실시간 따라가기', link: L(liveUrl) }]
+      };
+      if (list.length) {
+        // 카카오 목록 칸은 5줄 + 마지막 요약 1줄 = 6곡까지 한 번에
+        const ic = { items: list.slice(0, 5) };
+        if (list.length >= 6) { ic.sum = list[5].item; ic.sumOp = list[5].itemOp + (list.length > 6 ? ` 외 ${list.length - 6}곡` : ''); }
+        tpl.itemContent = ic;
+      }
+      window.Kakao.Share.sendDefault(tpl);
     } catch (e) { toast('카카오톡 공유 실패: ' + e.message + ' (카카오 디벨로퍼스에 사이트 도메인이 등록됐는지 확인)', 'error'); }
   }
   body.addEventListener('change', e => { if (e.target.closest('.sm-guide')) fillMsg(); });
