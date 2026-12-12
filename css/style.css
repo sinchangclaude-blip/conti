@@ -1370,6 +1370,7 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .sel-menu button:hover, .sel-menu button.on { background: var(--primary-soft); }
 .sel-menu .sm-del { color: #d61f33; }
 .sel-menu svg { width: 18px; height: 18px; }
+.sel-menu button[hidden] { display: none; }
 [data-theme="dark"] .sel-menu { background: rgba(30,28,50,.97); }
 .nudge-pad.left { right: auto; left: 14px; }
 @media (max-width: 760px) { .sel-menu button { height: 40px; padding: 0 9px; } .sel-menu button span { font-size: 12px; } .nudge-pad.left { left: 8px; } }

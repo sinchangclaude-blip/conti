@@ -1973,6 +1973,7 @@ export function openEditor(song, { annoId } = {}) {
     // ---- 선택한 주석 바로 옆에 뜨는 메뉴(삭제·복사·미세 이동) ----
     const selMenu = h(`<div class="sel-menu" hidden role="toolbar" aria-label="선택한 주석">
       <button data-sm="del" class="sm-del" title="삭제 (Delete)"><i data-lucide="trash-2"></i><span>삭제</span></button>
+      <button data-sm="edit" class="sm-edit" title="글자 고치기"><i data-lucide="type"></i><span>글자 고치기</span></button>
       <button data-sm="dup" title="복사 (Ctrl+D)"><i data-lucide="copy"></i><span>복사</span></button>
       <button data-sm="nudge" class="sm-nudge" title="화살표로 조금씩 옮기기"><i data-lucide="move"></i><span>미세 이동</span></button>
       <button data-sm="done" title="선택 해제"><i data-lucide="check"></i></button>
@@ -1984,6 +1985,7 @@ export function openEditor(song, { annoId } = {}) {
       selMenu.hidden = !o || !!o.isEditing || tool !== 'select';
       nudgePad.hidden = selMenu.hidden || !padOn;
       $('.sm-nudge', selMenu).classList.toggle('on', padOn);
+      $('.sm-edit', selMenu).hidden = !canEditText(o);
       if (selMenu.hidden) return;
       const r = o.getBoundingRect();                         // 화면(캔버스) 좌표
       const st = $('.ed-stage', el), cv = canvas.upperCanvasEl;
@@ -2007,10 +2009,37 @@ export function openEditor(song, { annoId } = {}) {
       const b = e.target.closest('[data-sm]'); if (!b) return;
       const a = b.dataset.sm;
       if (a === 'del') $('.del-sel', el).click();
+      else if (a === 'edit') startTextEdit(canvas.getActiveObject());
       else if (a === 'dup') duplicate();
       else if (a === 'nudge') { padOn = !padOn; localStorage.setItem('nudgeOn', padOn ? '1' : '0'); if (padOn) icons(); }
       else if (a === 'done') { canvas.discardActiveObject(); canvas.requestRenderAll(); }
       placeMenu();
+    });
+    // ---- 글자 고치기: 선택된 글자를 한 번 더 누르면(또는 「글자 고치기」) 바로 수정 ----
+    function canEditText(o) { return !!o && (o.type === 'i-text' || o.type === 'textbox') && !o.sf && !o._ref && o.editable !== false; }
+    function startTextEdit(o, ev) {
+      if (!canEditText(o) || o.isEditing) return;
+      if (o._old && lockBase()) { blockedErase(); return; }
+      canvas.setActiveObject(o);
+      o.enterEditing(ev);
+      try { if (ev) o.setCursorByClick(ev); else { o.selectionStart = 0; o.selectionEnd = o.text.length; } } catch {}
+      if (o.hiddenTextarea) { o.hiddenTextarea.focus(); o.hiddenTextarea.selectionStart = o.selectionStart; o.hiddenTextarea.selectionEnd = o.selectionEnd; }
+      canvas.requestRenderAll();
+    }
+    let tapEdit = null, activeBefore = null;
+    canvas.on('mouse:down:before', () => { activeBefore = canvas.getActiveObject(); });   // 누르기 전에 이미 선택돼 있던 것
+    canvas.on('mouse:down', opt => {
+      tapEdit = null;
+      if (tool !== 'select' || navActive) return;
+      const o = opt.target;
+      if (canEditText(o) && activeBefore === o && !o.isEditing) tapEdit = { o, x: opt.e.clientX, y: opt.e.clientY, t: Date.now() };
+    });
+    canvas.on('mouse:up', opt => {
+      const te = tapEdit; tapEdit = null;
+      if (!te || te.o.isEditing || navActive) return;
+      const e = opt.e, moved = Math.hypot((e.clientX ?? te.x) - te.x, (e.clientY ?? te.y) - te.y);
+      if (moved > 8 || Date.now() - te.t > 800) return;   // 끌어서 옮긴 경우는 수정 안 함
+      startTextEdit(te.o, e);
     });
     const syncPad = () => { placeMenu(); if (!selMenu.hidden) icons(); };
     canvas.on('selection:created', syncPad); canvas.on('selection:updated', syncPad); canvas.on('selection:cleared', syncPad);
