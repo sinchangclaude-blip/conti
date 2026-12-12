@@ -1356,3 +1356,7 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .sfb-def small { font-size: 11px; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 [data-theme="dark"] .sfb-def { background: #1e1b4b; color: #c7d2fe; border-color: #3730a3; }
 .flow-def { align-self: flex-end; white-space: nowrap; }
+.sf-field > .row-between { flex-wrap: wrap; gap: 2px 8px; white-space: nowrap; }
+.sf-field .vf-run { white-space: nowrap; }
+.sf-field .vf-msg { display: block; margin: 2px 0 4px; }
+.sf-field .vf-msg:empty { display: none; }

@@ -232,3 +232,14 @@ export async function findYouTube(queries) {
   return { items: [], q: queries[0] };
 }
 export const ytSearchUrl = q => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q);
+
+// 레퍼런스 영상을 AI가 보고(듣고) 실제 연주 순서(송폼)를 알아냄. 실패하거나 확실하지 않으면 null
+export async function videoSongForm(youtube, { title = '', lyrics = '', hint = '' } = {}) {
+  if (!youtube || !cfg.connected) return null;
+  try {
+    const r = await api('ytform', { video: youtube, title, lyrics: String(lyrics || '').slice(0, 1500), hint }, { timeout: 280000 });
+    if (!r || !r.ok || !r.songForm || r.sameSong === false || (r.confidence || 0) < 0.45) return null;
+    if (r.songForm.split(' - ').length < 3) return null;
+    return r.songForm;
+  } catch { return null; }
+}

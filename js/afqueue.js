@@ -1,6 +1,6 @@
 // 남은 곡 AI 채우기: 폴더째 등록한 곡들의 가사·키·송폼·영상 등을 하루 정해진 수만큼 천천히 채움
 import { listSongs, getSong, saveSong, getFile, cfg } from './store.js';
-import { analyzeScore, findYouTube } from './autofill.js';
+import { analyzeScore, findYouTube, videoSongForm } from './autofill.js';
 
 const bus = new EventTarget();
 export const onAfq = fn => bus.addEventListener('s', () => fn(afq));
@@ -76,6 +76,32 @@ export async function fillOne(id, { serverOnly = true, onStep = () => {} } = {})
     if (yt && yt.items.length) s.youtube = 'https://youtu.be/' + yt.items[0].id;
   }
   s.af = 'done'; s.afVia = via; delete s.afStub; delete s.afErr;
+  if (s.youtube && !s.songFormSrc) s.vf = 'pending';   // 영상 송폼 분석 예정
   await saveSong(s);
+  if (s.vf === 'pending') formFromVideo(s.id);        // 등록은 먼저 끝내고, 영상 분석은 뒤에서(1~2분 걸릴 수 있음)
   return s;
 }
+
+// 레퍼런스 영상에서 송폼 가져와 기본 송폼으로 넣기. 그사이 사람이 송폼을 직접 고쳤으면 건드리지 않음
+const vfBusy = new Set();
+export async function formFromVideo(id) {
+  if (vfBusy.has(id)) return; vfBusy.add(id);
+  try {
+    const s0 = await getSong(id); if (!s0 || !s0.youtube) return;
+    const before = s0.songForm || '';
+    const form = await videoSongForm(s0.youtube, { title: s0.title, lyrics: s0.lyrics, hint: before });
+    const s = await getSong(id); if (!s) return;
+    if (form && (s.songForm || '') === before) {
+      if (before && before !== form) s.songFormScore = before;   // 악보에서 읽은 송폼은 따로 보관
+      s.songForm = form; s.songFormSrc = 'video';
+    }
+    delete s.vf; if (!form) s.vfFail = Date.now();
+    await saveSong(s);
+  } catch {} finally { vfBusy.delete(id); }
+}
+// 앱을 닫아서 못 끝낸 영상 분석은 다음에 열 때 이어서
+export async function resumeVideoForms() {
+  if (!cfg.connected || !navigator.onLine) return;
+  for (const s of await listSongs()) if (s.vf === 'pending') await formFromVideo(s.id);
+}
+setTimeout(resumeVideoForms, 20000);

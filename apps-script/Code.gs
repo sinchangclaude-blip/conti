@@ -114,6 +114,7 @@ function doPost(e) {
       case 'scan':     return json_(scan_(req.data, req.mime, req.top));
       case 'aiKey':    return json_(setAiKey_(req.value));
       case 'ytsearch': return json_(ytsearch_(req.q));
+      case 'ytform':   return json_(ytform_(req.video, req.title, req.lyrics, req.hint));
       case 'liveSet':  return json_(liveSet_(req.c, req.pos));
       case 'makeShare': return withLock_(() => json_(makeShare_(req.id, !!req.renew, req.k)));
       default:         return json_({ ok: false, error: '알 수 없는 요청: ' + req.action });
@@ -265,7 +266,7 @@ function pinStr_(v) {
 
 // 어떤 인식 기능이 켜져 있는지(설정 화면에 표시)
 function features_() {
-  return { live: true, drive: typeof Drive !== 'undefined', youtube: typeof YouTube !== 'undefined', ai: !!PropertiesService.getScriptProperties().getProperty('GEMINI_KEY') };
+  return { live: true, drive: typeof Drive !== 'undefined', youtube: typeof YouTube !== 'undefined', ai: !!PropertiesService.getScriptProperties().getProperty('GEMINI_KEY'), ytform: true };
 }
 // Gemini API 키 저장(선택). 빈 값이면 지움. 키는 서버(스크립트 속성)에만 저장되고 앱에는 돌려주지 않음
 function setAiKey_(v) {
@@ -318,6 +319,44 @@ function gemini_(key, b64, mime) {
     if (code === 400 || code === 401 || code === 403) break;   // 키 문제면 다른 모델도 같음
   }
   throw new Error(last);
+}
+
+// 유튜브 영상의 실제 진행 순서(송폼) 알아내기: Gemini가 영상(소리·자막)을 직접 보고 섹션 순서를 적음
+const SF_LABELS = ['Intro', 'V', 'V1', 'V2', 'V3', 'Pre', 'C', 'C2', 'B', 'Interlude', 'Tag', 'Outro', 'Ending', '전조'];
+function ytform_(video, title, lyrics, hint) {
+  const key = PropertiesService.getScriptProperties().getProperty('GEMINI_KEY');
+  if (!key) return { ok: false, code: 'NO_AI', error: 'AI 키가 없어요(설정 → AI 키)' };
+  const m = String(video || '').match(/(?:youtu\.be\/|v=|shorts\/|embed\/)([\w-]{11})/) || String(video || '').match(/^([\w-]{11})$/);
+  if (!m) return { ok: false, error: '유튜브 링크가 아니에요' };
+  const url = 'https://www.youtube.com/watch?v=' + m[1];
+  const prompt = '이 영상은 한국 교회 찬양 "' + String(title || '').slice(0, 80) + '" 연주 영상입니다. 영상의 소리와 화면 자막(가사)을 처음부터 끝까지 듣고, 이 영상에서 실제로 연주된 순서대로 송폼을 적으세요.\n' +
+    '규칙: 섹션 이름은 ' + SF_LABELS.join(', ') + ' 중에서만 쓰고 " - "로 이으세요. 같은 섹션이 연달아 반복되면 "C ×2"처럼 쓰세요. 가사가 같은 부분은 같은 이름(1절 V1, 2절 V2, 후렴 C, 브릿지 B, 프리코러스 Pre). 조가 바뀌면 그 자리에 "전조". 기도·멘트만 있는 부분은 빼세요.\n' +
+    (lyrics ? '참고용 악보 가사(섹션 구분에 활용):\n' + String(lyrics).slice(0, 1500) + '\n' : '') +
+    (hint ? '악보에 적힌 송폼(참고만, 영상과 다르면 영상 기준): ' + String(hint).slice(0, 120) + '\n' : '') +
+    'JSON으로만 답하세요: {"songForm":"Intro - V1 - C - ...","confidence":0~1 사이 숫자(영상이 이 곡이 아니거나 확실하지 않으면 낮게),"sameSong":true/false}';
+  const body = { contents: [{ parts: [{ file_data: { file_uri: url, mime_type: 'video/*' } }, { text: prompt }] }],
+    generationConfig: { responseMimeType: 'application/json', temperature: 0.1, mediaResolution: 'MEDIA_RESOLUTION_LOW' } };
+  let last = '';
+  for (const model of ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.0-flash']) {
+    const r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + encodeURIComponent(key),
+      { method: 'post', contentType: 'application/json', payload: JSON.stringify(body), muteHttpExceptions: true });
+    const code = r.getResponseCode(), txt = r.getContentText();
+    if (code === 200) {
+      try {
+        const j = JSON.parse(txt);
+        const raw = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map(x => x.text || '').join('').replace(/^```(?:json)?|```$/g, '').trim();
+        const o = JSON.parse(raw);
+        // 허용된 섹션 이름만 남기기
+        const toks = String(o.songForm || '').split(/\s*-\s*|\s*→\s*/).map(t => t.trim()).filter(t => {
+          const b = t.replace(/\s*[×x]\s*\d+$/, '').trim(); return SF_LABELS.indexOf(b) >= 0;
+        }).map(t => t.replace(/\s*[x×]\s*(\d+)$/, ' ×$1'));
+        return { ok: true, songForm: toks.join(' - '), confidence: Number(o.confidence) || 0, sameSong: o.sameSong !== false, model: model };
+      } catch (e) { last = 'parse ' + String(e.message || e); continue; }
+    }
+    last = code + ' ' + txt.slice(0, 150);
+    if (code === 401 || code === 403) break;
+  }
+  return { ok: false, error: '영상 분석 실패: ' + last };
 }
 
 // 유튜브에서 곡 찾기: YouTube 서비스가 있으면 그것으로, 없거나 실패하면 유튜브 검색 결과 페이지에서 직접 찾음

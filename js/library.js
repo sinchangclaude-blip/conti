@@ -1,10 +1,10 @@
 // 악보 라이브러리: 목록·검색·필터(키/빠르기/주제/가사), 업로드, 곡 정보 입력, 가사 인식(OCR)
 import { $, $$, h, esc, icons, toast, modal, confirmDialog, promptDialog, parseYouTube, KEYS, KEY_LABEL, keyName, TEMPOS, tempoLabel, tempoFromBpm, THEMES, textMatch, lyricSnippet, normalizeImage, makeThumb, uid, loadScript, blobToImage } from './util.js';
-import { listSongs, saveSong, deleteSong, getFile, addFile, trashFiles } from './store.js';
+import { listSongs, saveSong, deleteSong, getFile, addFile, trashFiles, getSong, cfg as storeCfg } from './store.js';
 import { shareDialog } from './shareui.js';
 import { ytButton } from './media.js';
 import { sfBuilder } from './sfbuilder.js';
-import { analyzeScore, findYouTube, ytSearchUrl, cleanVideoTitle } from './autofill.js';
+import { analyzeScore, findYouTube, ytSearchUrl, cleanVideoTitle, videoSongForm } from './autofill.js';
 
 /* ---------- 썸네일 ---------- */
 const thumbUrls = new Map();
@@ -577,7 +577,8 @@ async function songForm(song, { isNew, step, lockPages = false }) {
       <div class="af-bar full"><button type="button" class="btn primary-soft sm af-run"><i data-lucide="sparkles"></i>악보에서 자동 채우기</button><span class="af-msg muted small">제목·아티스트·키·빠르기·가사·송폼·영상을 악보에서 찾아 채워요</span></div>
       <label class="field full"><span>곡 제목 *</span><input name="title" required value="${esc(song.title)}"></label>
       <label class="field full"><span>아티스트 / 출처</span><input name="artist" value="${esc(song.artist || '')}" placeholder="예) 마커스워십, 어노인팅"></label>
-      <div class="field full sf-field"><span>송폼 (진행 순서)</span><input name="songForm" value="${esc(song.songForm || '')}" placeholder="예) Intro - V1 - C - V2 - C - B - C ×2 - Outro"><div class="sf-builder-slot"></div></div>
+      <div class="field full sf-field"><span class="row-between">송폼 (진행 순서) <button type="button" class="btn text vf-run" title="레퍼런스 영상을 AI가 듣고 실제 연주 순서를 적어요"><i data-lucide="clapperboard"></i>영상에서 송폼 가져오기</button></span>
+        <small class="vf-msg muted">${song.songFormSrc === 'video' ? '🎬 레퍼런스 영상에서 가져온 송폼이에요' + (song.songFormScore ? ` (악보에 적힌 순서: ${esc(song.songFormScore)})` : '') : song.vf === 'pending' ? '<span class="spinner"></span> 레퍼런스 영상에서 송폼 확인 중… (닫아도 계속돼요)' : ''}</small><input name="songForm" value="${esc(song.songForm || '')}" placeholder="예) Intro - V1 - C - V2 - C - B - C ×2 - Outro"><div class="sf-builder-slot"></div></div>
       <label class="field full"><span>레퍼런스 영상 (유튜브 링크)</span><input name="youtube" inputmode="url" value="${esc(song.youtube || '')}" placeholder="https://youtu.be/…  — 콘티에 넣으면 단원들이 바로 들을 수 있어요"><small class="yt-check"></small><div class="yt-cands"></div></label>
       <div class="field full"><span>키(Key)</span>
         <div class="chips single keypick">${KEYS.map(k => `<button type="button" class="chip" data-k="${k}">${KEY_LABEL[k] || k}</button>`).join('')}</div>
@@ -632,6 +633,22 @@ async function songForm(song, { isNew, step, lockPages = false }) {
   const ytCheck = () => { const v = ytIn.value.trim(); $('.yt-check', body).textContent = !v ? '' : parseYouTube(v) ? '✓ 유튜브 링크 확인됨' : '⚠ 유튜브 링크가 아닌 것 같아요'; };
   ytIn.addEventListener('input', ytCheck); ytCheck();
   $('.sf-builder-slot', body).append(sfBuilder($('[name=songForm]', body)));
+  const sfIn = $('[name=songForm]', body), sfInit = sfIn.value;
+  let sfSrc = song.songFormSrc || '';
+  sfIn.addEventListener('input', () => { if (!sfIn._vf) sfSrc = ''; });
+  $('.vf-run', body).onclick = async () => {
+    const v = ytIn.value.trim(), msg = $('.vf-msg', body), btn = $('.vf-run', body);
+    if (!parseYouTube(v)) return toast('먼저 레퍼런스 영상(유튜브 링크)을 넣어 주세요', 'error');
+    if (!storeCfg.connected) return toast('팀 자료에 연결되어 있어야 해요');
+    btn.disabled = true; msg.innerHTML = '<span class="spinner"></span> 영상을 듣고 송폼을 찾는 중… 1~2분 걸릴 수 있어요';
+    const f = await videoSongForm(v, { title: $('[name=title]', body).value, lyrics: $('[name=lyrics]', body).value, hint: sfIn.value });
+    btn.disabled = false;
+    if (!f) { msg.textContent = '영상에서 송폼을 확실히 알아내지 못했어요. 다른 영상이거나 AI 키 설정을 확인해 주세요.'; return; }
+    if (sfIn.value.trim() && sfIn.value.trim() !== f) song.songFormScore = sfIn.value.trim();
+    sfIn._vf = true; sfIn.value = f; sfIn.dispatchEvent(new Event('input', { bubbles: true })); sfIn._vf = false;
+    sfSrc = 'video'; markAuto('songForm');
+    msg.textContent = '🎬 영상에서 가져왔어요 — 칩을 끌어서 고칠 수 있어요';
+  };
   // ---- 악보에서 자동 채우기 ----
   const initTitle = song.title;
   const markAuto = name => { const f = $(`[name=${name}]`, body)?.closest('.field'); if (f) f.classList.add('auto'); };
@@ -743,7 +760,13 @@ async function songForm(song, { isNew, step, lockPages = false }) {
       song.title = title;
       song.artist = $('[name=artist]', body).value.trim();
       song.youtube = $('[name=youtube]', body).value.trim();
-      song.songForm = $('[name=songForm]', body).value.trim();
+      song.songForm = sfIn.value.trim(); song.songFormSrc = sfSrc || undefined;
+      if (!isNew && sfIn.value === sfInit) {   // 직접 안 고쳤으면, 창을 연 사이 영상에서 가져온 송폼을 덮어쓰지 않게
+        const latest = await getSong(song.id);
+        if (latest && latest.songForm !== sfInit) { song.songForm = latest.songForm; song.songFormSrc = latest.songFormSrc; song.songFormScore = latest.songFormScore; delete song.vf; }
+        else if (latest && latest.vf) song.vf = latest.vf;
+      }
+      if (sfSrc === 'video' || song.songFormSrc === 'video') delete song.vf;
       if (song.youtube && !parseYouTube(song.youtube)) { toast('유튜브 링크를 확인해 주세요', 'error'); $('[name=youtube]', body).focus(); return false; }
       song.bpm = Number($('[name=bpm]', body).value) || null;
       song.lyrics = $('[name=lyrics]', body).value.trim();
