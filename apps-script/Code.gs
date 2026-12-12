@@ -142,7 +142,7 @@ function liveSet_(c, pos) {
   const cache = CacheService.getScriptCache(), id = liveKey_(c);
   if (!pos) { cache.remove('live_' + id); return { ok: true, live: null }; }
   const v = { i: Number(pos.i) || 0, p: Number(pos.p) || 0, sid: String(pos.sid || '').slice(0, 60), lead: String(pos.lead || '').slice(0, 40),
-    sess: String(pos.sess || '').slice(0, 40), end: !!pos.end, ts: Date.now() };
+    sess: String(pos.sess || '').slice(0, 40), end: !!pos.end, memo: String(pos.memo || '').slice(0, 60000), ts: Date.now() };
   cache.put('live_' + id, JSON.stringify(v), 21600);
   return { ok: true, live: v, viewers: liveViewers_(cache, id, '') };
 }
@@ -269,7 +269,7 @@ function pinStr_(v) {
 /* ---------- 악보 자동 채우기: 글자 읽기(OCR)·유튜브 찾기 ---------- */
 
 // 어떤 인식 기능이 켜져 있는지(설정 화면에 표시)
-const SERVER_VER = '2026-12-12b';   // 서버 코드 버전(배포 확인용)
+const SERVER_VER = '2026-12-12c';   // 서버 코드 버전(배포 확인용)
 function features_() {
   return { live: true, drive: typeof Drive !== 'undefined', youtube: typeof YouTube !== 'undefined', ai: !!PropertiesService.getScriptProperties().getProperty('GEMINI_KEY'), ytform: true, lyrics: true, sfmarks: true, ver: SERVER_VER, models: (function () { try { const k = PropertiesService.getScriptProperties().getProperty('GEMINI_KEY'); return k ? models_(k) : []; } catch (e) { return []; } })() };
 }

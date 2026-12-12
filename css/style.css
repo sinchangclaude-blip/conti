@@ -1396,7 +1396,6 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 @media (max-width: 520px) { .yt-float { bottom: 150px; right: 8px; } .yt-float[data-mode="mini"] { width: 220px; } .yf-ext { display: none !important; } }
 
 /* 프리젠테이션: 처음엔 악보만, 가운데를 누르면 메뉴·정보 */
-.present.ui-hidden .v-next, .present.ui-hidden .v-dots { opacity: 0; pointer-events: none; transition: opacity .25s; }
 .present .v-next, .present .v-dots { transition: opacity .25s; }
 .v-tap-hint { position: absolute; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 4; background: rgba(20,18,40,.82); color: #fff; padding: 9px 16px; border-radius: 999px; font-size: 14px; white-space: nowrap; pointer-events: none; transition: opacity .5s; }
 .v-tap-hint.out { opacity: 0; }
@@ -1409,3 +1408,19 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
   .present .v-btn { flex: none; }
   .v-tap-hint { font-size: 12.5px; white-space: normal; width: max-content; max-width: 90vw; text-align: center; }
 }
+
+/* 빠른 메모(프리젠테이션) */
+.qm-cv { position: absolute; z-index: 2; pointer-events: none; touch-action: none; }
+.v-qm { position: absolute; right: 12px; bottom: calc(max(10px, env(safe-area-inset-bottom)) + 46px); z-index: 5; display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.18); background: rgba(20,20,30,.72); color: #fff; font-weight: 700; font-size: 13px; cursor: pointer; }
+.v-qm svg { width: 17px; height: 17px; }
+.v-qm.on { background: #e03131; border-color: #e03131; }
+.qm-on .v-qm { display: none; }
+.qm-bar { position: absolute; left: 50%; transform: translateX(-50%); bottom: max(8px, env(safe-area-inset-bottom)); z-index: 6; display: flex; align-items: center; gap: 4px; padding: 5px 6px; border-radius: 14px; background: rgba(20,20,30,.92); box-shadow: 0 6px 20px rgba(0,0,0,.35); }
+.qm-bar button { height: 40px; min-width: 40px; border-radius: 10px; border: 0; background: transparent; color: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; font-weight: 800; font-size: 14px; }
+.qm-bar button.on { background: rgba(255,255,255,.18); }
+.qm-bar svg { width: 20px; height: 20px; }
+.qm-c span { width: 22px; height: 22px; border-radius: 50%; background: var(--c); border: 2px solid #fff; }
+.qm-c.on span { box-shadow: 0 0 0 3px rgba(255,255,255,.55); }
+.qm-done { background: #6d5bd0 !important; padding: 0 14px; white-space: nowrap; }
+.qm-on .v-next, .qm-on .v-dots, .qm-on .v-live { opacity: 0; pointer-events: none; }
+@media (max-width: 420px) { .qm-bar button { min-width: 36px; height: 38px; } .qm-done { padding: 0 10px; } }

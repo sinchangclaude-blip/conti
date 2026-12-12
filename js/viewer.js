@@ -7,6 +7,7 @@ import { openListen, itemVideo } from './media.js';
 import { getLayers, layerPicker, viewLabel } from './parts.js';
 import { listAnnos, api } from './store.js';
 import { startLeader, startFollower } from './live.js';
+import { quickMemo } from './quickmemo.js';
 
 export async function resolveItems(conti) {
   const out = [];
@@ -60,6 +61,9 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
   document.body.classList.add('no-scroll');
   icons();
   const stage = $('.v-stage', el), pagesEl = $('.v-pages', el);
+  // 빠른 메모(저장 안 됨). 실시간 인도자면 단원 화면에도 바로 보냄
+  let lastPos = null;
+  const qm = quickMemo(el, stage, { onChange: () => { if (leader && lastPos) leader.update({ ...lastPos, memo: qm.pack() }); } });
 
   // ---- 화면 꺼짐 방지 ----
   let wake = null;
@@ -93,7 +97,8 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
   async function show(k, { fromEnd = false } = {}) {
     i = Math.max(0, Math.min(pages.length - 1, k));
     const pg = pages[i], it = pg.it, s = it.song;
-    if (leader) leader.update({ i: pg.idx, p: pg.pi, sid: s.id });
+    lastPos = { i: pg.idx, p: pg.pi, sid: s.id };
+    if (leader) leader.update({ ...lastPos });
     const pk = keyName(it.key || s.key, s.mode);
     const flow = it.flow || s.songForm;
     $('.v-info', el).innerHTML = `<b><span class="v-num">${pg.idx + 1}</span>${esc(s.title)}</b><span class="badge key">${esc(pk)}</span>${it.key && it.key !== s.key ? `<small>원키 ${esc(keyName(s.key, s.mode))}</small>` : ''}${flow ? `<span class="flow">${esc(flow)}</span>` : ''}${s.pages.length > 1 ? `<small>${pg.pi + 1}/${s.pages.length}쪽</small>` : ''}${it.memo ? `<span class="v-memo">💬 ${esc(it.memo)}</span>` : ''}`;
@@ -114,6 +119,9 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
         return `<div class="v-page ${r.sf.pos === 'bottom' ? 'sf-bottom' : ''}">${band}<img src="${r.url}" alt="" draggable="false"></div>`;
       }).join('');
       $('.v-loading', el).style.display = 'none';
+      const shown = [pg, show2 ? pages[i + 1] : null].filter(Boolean);
+      qm.attach($$('.v-page img', pagesEl).map((img, n) => ({ img, key: shown[n].it.song.id + ':' + shown[n].p.id })));
+      if (leader) leader.update({ ...lastPos, memo: qm.pack() });
       stage.scrollTop = fromEnd && prefs.fit === 'width' ? stage.scrollHeight : 0;
     } catch (e) { toast(e.message, 'error'); $('.v-loading', el).style.display = 'none'; }
     for (const n of [i + 1, i + 2, i - 1]) if (n >= 0 && n < pages.length) render(n).catch(() => {});
@@ -208,6 +216,7 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
 
   function close() {
     if (leader) leader.stop();
+    qm.destroy();
     if (follower) follower.stop();
     document.removeEventListener('keydown', onKey);
     document.removeEventListener('visibilitychange', onVis);
@@ -250,7 +259,7 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
       onStatus: st => { liveErr = st.ok ? '' : errText(st); if (st.ok) viewers = st.viewers; paintLive(); } });
   } else if (live === 'follow') {
     follower = startFollower({ call: (a, p) => api(a, p, { timeout: 15000 }), contiId: conti.id,
-      onLive: l => { lastLive = l; if (l && !l.end && !paused) followTo(l); paintLive(); },
+      onLive: l => { lastLive = l; if (l && !l.end && !paused) followTo(l); qm.setRemote(l && !l.end ? l.memo : ''); paintLive(); },
       onStatus: st => { liveErr = st.ok ? '' : errText(st); paintLive(); } });
   }
   if (lv) $('.lv-back', lv).onclick = () => { paused = false; if (lastLive) followTo(lastLive); paintLive(); };
@@ -262,11 +271,5 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
   show(i);
   // 처음엔 악보만 크게: 메뉴·곡 정보는 숨기고, 가운데를 누르면 나타남(몇 번만 안내)
   el.classList.add('ui-hidden');
-  { const n = +(localStorage.getItem('presentTapHint') || 0);
-    if (n < 3) {
-      localStorage.setItem('presentTapHint', n + 1);
-      const tip = h('<div class="v-tap-hint"><b>가운데</b>를 누르면 메뉴·곡 정보 · <b>오른쪽/왼쪽</b>을 누르면 넘기기</div>');
-      el.appendChild(tip); setTimeout(() => tip.classList.add('out'), 2600); setTimeout(() => tip.remove(), 3200);
-    } }
 
 }
