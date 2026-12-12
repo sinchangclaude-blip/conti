@@ -63,6 +63,7 @@ export function openEditor(song, { annoId } = {}) {
         <button class="btn ghost sm song-info" title="곡 정보 수정: 제목·키·유튜브 링크·송폼·가사·폴더"><i data-lucide="info"></i><span>곡 정보</span></button>
         <button class="memo-add" title="개인메모: 악기(피아노·드럼 등)를 고르고 내 메모를 따로 써요. 기본 주석은 바뀌지 않아요">✏️ 개인메모</button>
         <button class="btn ghost sm songform-btn" title="송폼을 악보 위나 아래에 글자로 넣기"><i data-lucide="list-ordered"></i><span>송폼</span></button>
+        <button class="btn primary-soft sm sf-ai-run sf-ai-top" title="AI가 악보를 보고 송폼대로 Intro·Verse·Chorus·Bridge 섹션 표시를 주석으로 넣어요(지금 보는 쪽)"><i data-lucide="wand-sparkles"></i><span>섹션 표시 AI</span></button>
         <button class="btn ghost sm ui-mode" title="도구 막대 크기: 최소 보기 → 부분 보기 → 전체 보기"></button>
         <button class="btn ghost sm toggle-vis" title="주석 보기/숨기기"><i data-lucide="eye"></i><span>주석 보기</span></button>
         <button class="btn ghost sm share-song" title="이 악보(주석 포함)를 링크로 공유"><i data-lucide="share-2"></i><span>공유</span></button>
@@ -98,6 +99,7 @@ export function openEditor(song, { annoId } = {}) {
           <span class="im-label">송폼 기호</span>
           <div class="stamp-recent"></div>
           <button class="btn ghost sm stamp-more" title="구간·반복 기호·자주 쓰는 말 모두 보기, 내 기호 추가"><i data-lucide="sparkles"></i>기호 더보기</button>
+          <button class="btn primary-soft sm sf-ai-run" title="AI가 악보를 보고 Intro·Verse·Chorus·Bridge 시작 자리에 섹션 표시를 주석으로 넣어요(지금 보는 쪽)"><i data-lucide="wand-sparkles"></i>송폼대로 섹션 넣기 (AI)</button>
         </div>
         <div class="tool-group widths">
           <button class="wbtn" data-w="1" title="가늘게"><span style="height:2px"></span></button>
@@ -169,6 +171,7 @@ export function openEditor(song, { annoId } = {}) {
         <button class="qb q-tool" data-qt="pen" title="펜"><i data-lucide="pen-line"></i></button>
         <button class="qb q-tool" data-qt="eraser" title="지우개"><i data-lucide="eraser"></i></button>
         <span class="q-sep"></span>
+        <button class="qb sf-ai-run q-sfai" title="송폼대로 섹션 표시 넣기(AI)"><i data-lucide="wand-sparkles"></i><span>섹션AI</span></button>
         <button class="qb q-open" data-pop="tools" title="모든 도구: 형광펜·글자·송폼 기호·코드·도형…"><i data-lucide="shapes"></i><span>도구</span></button>
         <button class="qb q-open" data-pop="colors" title="펜 색"><span class="q-dot"></span><span>색</span></button>
         <button class="qb q-open" data-pop="widths" title="펜 굵기"><span class="q-line"></span><span>굵기</span></button>
@@ -776,7 +779,7 @@ export function openEditor(song, { annoId } = {}) {
       return new fabric.Group([rect, txt], { left: p.x, top: p.y, originX: origin === 'center' ? 'center' : 'left', originY: origin === 'center' ? 'center' : 'bottom' });
     }
     // AI가 악보를 보고 각 섹션 시작 자리에 섹션 네모(Intro·Verse 1·Chorus…)를 주석으로 넣기(지금 보는 쪽)
-    async function aiSectionMarks(songForm, col = '#1c64f2') {
+    async function aiSectionMarks(songForm, col = localStorage.getItem('sfColor') || '#e03131') {
       if ((await aiReady()) === false) { toast(AI_HINT, 'error'); return false; }
       const t = h('<div class="toast show sticky"><span class="spinner"></span> AI가 악보에서 섹션 자리를 찾는 중… (10~30초)</div>');
       $('#toastRoot').appendChild(t);
@@ -901,18 +904,23 @@ export function openEditor(song, { annoId } = {}) {
       o.sfPos = pos;
       o.setCoords();
     }
+    el.querySelectorAll('.sf-ai-run').forEach(b => b.onclick = async () => {
+      if (b.disabled) return;
+      b.disabled = true;
+      try { const s2 = await getSong(song.id); await aiSectionMarks((s2 && s2.songForm) || song.songForm || ''); } finally { b.disabled = false; }
+    });
     $('.songform-btn', el).onclick = async () => {
       const existing = canvas.getObjects().find(o => o.sf);
       const fresh = await getSong(song.id);
       const cur = existing ? existing.text : (fresh && fresh.songForm) || '';
       let pos = existing ? (existing.sfPos || (existing.top > imgH / 2 ? 'bottom' : 'top')) : (localStorage.getItem('sfPos') || 'top');
-      let sfColor = existing ? existing.fill : '#1d1b4f';
+      let sfColor = existing ? existing.fill : (localStorage.getItem('sfColor') || '#e03131');
       const body = h(`<div class="sf-dialog">
         <p class="muted small" style="margin:0 0 8px">곡의 진행 순서를 적으면 악보 위나 아래에 글자로 들어가요. 넣은 뒤에도 <b>선택·이동</b> 도구로 옮기거나 크기를 바꿀 수 있어요.</p>
         <textarea class="input sf-text" rows="2" placeholder="예) Intro - V1 - C - V2 - C - B - C ×2 - Outro">${esc(cur)}</textarea>
         <div class="sf-builder-slot" style="margin:8px 0 12px"></div>
         <div class="field"><span>위치</span><div class="seg sf-pos"><button type="button" data-v="top">악보 위(상단)</button><button type="button" data-v="bottom">악보 아래(하단)</button></div></div>
-        <div class="field" style="margin-top:10px"><span>글자 색</span><div class="chips sf-color">${['#1d1b4f', '#e03131', '#1c64f2', '#2b8a3e'].map(c => `<button type="button" class="swatch" data-c="${c}" style="--c:${c}"></button>`).join('')}</div></div>
+        <div class="field" style="margin-top:10px"><span>글자 색</span><div class="chips sf-color">${['#e03131', '#1d1b4f', '#1c64f2', '#2b8a3e'].map(c => `<button type="button" class="swatch" data-c="${c}" style="--c:${c}"></button>`).join('')}</div></div>
         <div class="field" style="margin-top:10px"><span>글자 크기</span><select class="input sf-size">${FONT_SIZES.map((v, i) => `<option value="${i}">${['아주 작게', '작게', '보통', '크게', '아주 크게', '제목'][i]}</option>`).join('')}</select></div>
         <label class="mini" style="margin-top:10px"><input type="checkbox" class="sf-save" checked> 이 곡의 기본 송폼으로도 저장(콘티 '진행' 칸에 자동 표시)</label>
         <div class="sf-ai-box">
@@ -958,13 +966,13 @@ export function openEditor(song, { annoId } = {}) {
           const s2 = await getSong(song.id);
           if (s2 && (s2.songForm !== text || s2.songFormPos !== pos)) { s2.songForm = text; s2.songFormPos = pos; await saveSong(s2); song.songForm = text; song.songFormPos = pos; }
         }
-        localStorage.setItem('sfAi', $('.sf-ai', body).checked ? '1' : '0');
-        if ($('.sf-ai', body).checked) aiSectionMarks(text, sfColor === '#1d1b4f' ? '#1c64f2' : sfColor);
+        localStorage.setItem('sfAi', $('.sf-ai', body).checked ? '1' : '0'); localStorage.setItem('sfColor', sfColor);
+        if ($('.sf-ai', body).checked) aiSectionMarks(text, sfColor);
         else toast('송폼을 넣었어요. 저장을 눌러 주세요', 'ok');
       } });
       const dlg = modal({ title: '송폼 넣기', body, actions });
       icons();
-      $('.sf-ai-only', body).onclick = () => { dlg.close(); aiSectionMarks(ta.value.trim(), sfColor === '#1d1b4f' ? '#1c64f2' : sfColor); };
+      $('.sf-ai-only', body).onclick = () => { dlg.close(); aiSectionMarks(ta.value.trim(), sfColor); };
       setTimeout(() => ta.focus(), 50);
     };
     $(`[data-w="${wLevel}"]`, el).classList.add('on');
