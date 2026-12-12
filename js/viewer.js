@@ -51,6 +51,7 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
         <button class="v-btn v-full" title="전체 화면"><i data-lucide="maximize"></i></button>
       </div>
     </div>
+    <div class="v-ctitle">${esc([conti.date, conti.title].filter(Boolean).join(' · ') || '')}</div>
     <div class="v-stage"><div class="v-pages"></div><div class="v-loading"><span class="spinner"></span></div></div>
     <div class="v-next"></div>
     <div class="v-dots"></div>
@@ -231,6 +232,7 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
   $('.v-close', el).onclick = close;
 
   // ---- 실시간 예배 ----
+  let memoWarned = false;
   let leader = null, follower = null, paused = false, lastLive = null, viewers = 0, liveErr = '';
   const lv = $('.v-live', el);
   const paintLive = () => {
@@ -256,7 +258,8 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
   const errText = st => st.needUpdate ? '실시간 기능을 쓰려면 앱스 스크립트 코드를 새 버전으로 업데이트해야 해요 (설정 → 안내)' : '연결이 불안정해요 · 다시 연결하는 중…';
   if (live === 'lead') {
     leader = startLeader({ call: (a, p) => api(a, p, { timeout: 15000 }), contiId: conti.id, name: conti.leader || '인도자',
-      onStatus: st => { liveErr = st.ok ? '' : errText(st); if (st.ok) viewers = st.viewers; paintLive(); } });
+      onStatus: st => { liveErr = st.ok ? '' : errText(st); if (st.ok) viewers = st.viewers; paintLive();
+        if (st.memoOff && !memoWarned) { memoWarned = true; toast('인도자 메모를 단원에게 보내려면 Apps Script를 새 버전으로 배포해야 해요(설정 → 안내)', 'error'); } } });
   } else if (live === 'follow') {
     follower = startFollower({ call: (a, p) => api(a, p, { timeout: 15000 }), contiId: conti.id,
       onLive: l => { lastLive = l; if (l && !l.end && !paused) followTo(l); qm.setRemote(l && !l.end ? l.memo : ''); paintLive(); },

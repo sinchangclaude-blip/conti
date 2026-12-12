@@ -229,6 +229,7 @@ async function start() {
     let k = Math.max(0, all.findIndex(([a]) => a === startSong));
     let two = localStorage.getItem('shPresTwo') === '1';
     const pv = h(`<div class="presenter">
+      <div class="v-ctitle">${esc([data.conti && data.conti.date, data.conti && data.conti.title].filter(Boolean).join(' · '))}</div>
       <div class="pr-stage"><div class="pr-pages"></div></div>
       <div class="pr-zone prev" aria-label="이전 쪽"></div><div class="pr-zone next" aria-label="다음 쪽"></div>
       <div class="pr-bar top">

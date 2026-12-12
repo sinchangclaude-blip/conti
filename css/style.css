@@ -1429,3 +1429,9 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .present .v-live, .presenter .v-live { top: max(10px, env(safe-area-inset-top)); bottom: auto; z-index: 2; }
 .present:not(.ui-hidden) .v-live { opacity: 0; }
 .presenter.bars .v-live { opacity: 0; }
+
+/* 프리젠테이션 위쪽 콘티 제목(작게) */
+.v-ctitle { position: absolute; top: max(8px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 2; max-width: 86vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: rgba(255,255,255,.72); font-size: 12.5px; font-weight: 700; pointer-events: none; transition: opacity .2s; }
+.v-ctitle:empty { display: none; }
+.present:not(.ui-hidden) .v-ctitle, .presenter.bars .v-ctitle { opacity: 0; }
+.present .v-live, .presenter .v-live { top: calc(max(8px, env(safe-area-inset-top)) + 22px); }

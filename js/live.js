@@ -13,7 +13,7 @@ export function startLeader({ call, contiId, name = '인도자', onStatus = () =
     busy = true;
     try {
       const r = await call('liveSet', { c: contiId, pos: { ...cur, lead: name, sess } });
-      onStatus({ ok: true, viewers: r.viewers || 0 });
+      onStatus({ ok: true, viewers: r.viewers || 0, memoOff: !!(cur.memo && r.live && !('memo' in r.live)) });
     } catch (e) { onStatus({ ok: false, error: e.message, needUpdate: needsServerUpdate(e) }); }
     busy = false;
     if (again) { again = false; send(); }
