@@ -2,6 +2,40 @@
 import { $, h, esc, icons, toast, modal, confirmDialog, fmtDate, keyName, loadScript } from './util.js';
 import { makeShareLink, cfg, getSong } from './store.js';
 
+/* ---------- 카카오톡 카드 그림: 머리 + 곡 목록 ---------- */
+const loadImg = src => new Promise((ok, no) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => ok(im); im.onerror = no; im.src = src; });
+async function cardImage(head, sub, list) {
+  const W = 800, HEAD = 210, ROW = 64, PAD = 28;
+  const H = Math.min(1060, HEAD + (list.length ? PAD + list.length * ROW + PAD : 0)) || 400;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = Math.max(H, list.length ? H : 400);
+  const x = cv.getContext('2d');
+  const F = (w, s) => `${w} ${s}px Pretendard, "Pretendard Variable", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif`;
+  // 머리: 보라 그라데이션 + 아이콘 + 글자
+  const g = x.createLinearGradient(0, 0, 0, HEAD); g.addColorStop(0, '#2a2463'); g.addColorStop(1, '#4b3a9c');
+  x.fillStyle = g; x.fillRect(0, 0, W, list.length ? HEAD : cv.height);
+  try { const ic = await loadImg('icons/icon-512.png'); x.drawImage(ic, 36, (HEAD - 140) / 2, 140, 140); } catch {}
+  x.fillStyle = '#ffd43b'; x.font = F(800, 26); x.fillText('셀라찬양단 찬양 콘티', 200, 62);
+  const fit = (t, max, size, weight) => { let s = size; x.font = F(weight, s); while (x.measureText(t).width > max && s > 18) { s -= 1; x.font = F(weight, s); } return s; };
+  x.fillStyle = '#fff'; fit(head.replace(/^🎵\s*/, ''), W - 230, 38, 900); x.fillText(head.replace(/^🎵\s*/, ''), 200, 112);
+  if (sub) { x.fillStyle = '#d9d4ff'; fit(sub, W - 230, 28, 600); x.fillText(sub, 200, 158); }
+  if (!list.length) return cv;
+  // 곡 목록(흰 바탕): 번호 동그라미 · 제목(길면 글자를 줄여서 전부) · 키
+  x.fillStyle = '#ffffff'; x.fillRect(0, HEAD, W, cv.height - HEAD);
+  list.forEach((s, i) => {
+    const y = HEAD + PAD + i * ROW + ROW / 2;
+    if (i) { x.strokeStyle = '#eeedf6'; x.lineWidth = 2; x.beginPath(); x.moveTo(PAD, y - ROW / 2); x.lineTo(W - PAD, y - ROW / 2); x.stroke(); }
+    x.fillStyle = '#5b4bc4'; x.beginPath(); x.arc(PAD + 22, y, 21, 0, Math.PI * 2); x.fill();
+    x.fillStyle = '#fff'; x.font = F(800, 22); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(s.n), PAD + 22, y + 1);
+    // 키 배지(오른쪽)
+    x.font = F(800, 26); const kw = s.k ? Math.max(54, x.measureText(s.k).width + 26) : 0;
+    if (s.k) { x.fillStyle = '#ece9ff'; const bx = W - PAD - kw; x.beginPath(); x.roundRect ? x.roundRect(bx, y - 20, kw, 40, 10) : x.rect(bx, y - 20, kw, 40); x.fill(); x.fillStyle = '#3b3790'; x.fillText(s.k, bx + kw / 2, y + 1); }
+    x.textAlign = 'left'; x.fillStyle = '#1d1b2e';
+    fit(s.t, W - PAD * 2 - 60 - kw - 16, 30, 800); x.fillText(s.t, PAD + 58, y + 1);
+    x.textBaseline = 'alphabetic';
+  });
+  return cv;
+}
+
 /* ---------- 공유 링크 ---------- */
 export async function shareDialog(c, { kind = 'conti', annoId = '' } = {}) {
   const isSong = kind === 'song';
@@ -84,27 +118,29 @@ ${appBase}
       if (!window.Kakao.isInitialized()) window.Kakao.init(kkey);
       const head = isSong ? `🎵 ${c.title || '악보'}` : `🎵 ${c.date ? fmtDate(c.date) + ' ' : ''}${c.service || ''} 찬양 콘티`.replace(/\s+/g, ' ').trim();
       const sub = isSong ? '셀라찬양단 악보' : [c.title ? `「${c.title}」` : '', c.leader ? `인도 ${c.leader}` : ''].filter(Boolean).join(' · ');
-      // 카드: 배너 그림 + 제목 + 곡 목록(번호·제목·키, 최대 6곡이 한눈에) + 버튼 2개
+      // 카드 그림: 셀라 머리 + 오늘 곡 전체(번호·제목·키, 잘리지 않게)를 그려서 카카오 이미지 서버에 올림
       const list = [];
       if (!isSong) for (const [n, it] of (c.items || []).entries()) {
         const sg = await getSong(it.songId).catch(() => null);
         const t = (sg && sg.title) || it.title || '';
-        if (t) list.push({ item: `${n + 1}. ${t}`.slice(0, 20), itemOp: sg ? keyName(it.key || sg.key, sg.mode) : (it.key || ' ') });
+        if (t) list.push({ n: n + 1, t, k: sg ? keyName(it.key || sg.key, sg.mode) : (it.key || '') });
       }
+      toast('카카오톡 카드를 만드는 중…');
+      let imageUrl = new URL('icons/kakao-banner.png', appBase).href, imageWidth = 800, imageHeight = 400;
+      try {
+        const cv = await cardImage(head, sub, list);
+        const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+        const up = await window.Kakao.Share.uploadImage({ file: [new File([blob], 'sela-conti.png', { type: 'image/png' })] });
+        imageUrl = up.infos.original.url; imageWidth = cv.width; imageHeight = cv.height;
+      } catch (e) { console.warn('카드 그림 올리기 실패', e); }
       const L = u => ({ webUrl: u, mobileWebUrl: u });
       const liveUrl = url + '&live=1';
-      const tpl = {
+      window.Kakao.Share.sendDefault({
         objectType: 'feed',
-        content: { title: head.slice(0, 100), description: sub || '셀라찬양단', imageUrl: new URL('icons/kakao-banner.png', appBase).href, imageWidth: 800, imageHeight: 400, link: L(url) },
+        // 그림을 누르면 셀라콘티 앱이 열림
+        content: { title: head.slice(0, 100), description: sub || '셀라찬양단', imageUrl, imageWidth, imageHeight, link: L(appBase) },
         buttons: isSong ? [{ title: '악보 보기', link: L(url) }] : [{ title: '콘티·악보 보기', link: L(url) }, { title: '실시간 따라가기', link: L(liveUrl) }]
-      };
-      if (list.length) {
-        // 카카오 목록 칸은 5줄 + 마지막 요약 1줄 = 6곡까지 한 번에
-        const ic = { items: list.slice(0, 5) };
-        if (list.length >= 6) { ic.sum = list[5].item; ic.sumOp = list[5].itemOp + (list.length > 6 ? ` 외 ${list.length - 6}곡` : ''); }
-        tpl.itemContent = ic;
-      }
-      window.Kakao.Share.sendDefault(tpl);
+      });
     } catch (e) { toast('카카오톡 공유 실패: ' + e.message + ' (카카오 디벨로퍼스에 사이트 도메인이 등록됐는지 확인)', 'error'); }
   }
   body.addEventListener('change', e => { if (e.target.closest('.sm-guide')) fillMsg(); });
