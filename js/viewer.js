@@ -11,13 +11,23 @@ import { quickMemo } from './quickmemo.js';
 import { sfColorOf } from './compose.js';
 import { cropCanvas } from './mix.js';
 
+// 지워진 (믹스) 곡 대신 쓸 수 있는, 같은 원곡에서 만든 다른 (믹스) 곡
+async function mixSibling(dead) {
+  const { listSongs } = await import('./store.js');
+  const alive = (await listSongs()).filter(x => x.mixOf === dead.mixOf && !x.deleted);
+  return alive.find(x => x.mixPart === dead.mixPart) || alive[0] || null;
+}
 export async function resolveItems(conti) {
   const out = [];
   for (const it of conti.items || []) {
     const s = await getSong(it.songId);
     if (!s || s.deleted) continue;
     const mix = [];
-    for (const m of it.mix || []) { const ms = await getSong(m.songId); if (ms && !ms.deleted) mix.push({ ...m, song: ms }); }
+    for (const m of it.mix || []) {
+      let ms = await getSong(m.songId);
+      if (ms && ms.deleted && ms.mixOf) ms = await mixSibling(ms) || ms;   // 믹스 곡을 지웠으면 같은 원곡의 다른 (믹스) 곡으로
+      if (ms && !ms.deleted) mix.push({ ...m, songId: ms.id, song: ms });
+    }
     out.push({ ...it, song: s, mix });
   }
   return out;

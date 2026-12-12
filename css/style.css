@@ -1496,3 +1496,5 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 
 .so-mix { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; margin-top: 6px; padding: 5px 8px; border-radius: 8px; background: #f3f0ff; border-left: 3px solid #6d5bd0; font-size: 14px; }
 .ss-mix { margin-top: 18px; } .ss-song .num.mix, .ss-mix .num { background: #6d5bd0; }
+.mix-row.gone { background: #fff4e6; border-left-color: #f59f00; }
+.mix-row .mix-anno { flex: none; }

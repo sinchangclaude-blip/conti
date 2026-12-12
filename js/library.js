@@ -754,7 +754,10 @@ async function songForm(song, { isNew, step, lockPages = false }) {
     if (!isNew && !lockPages) actions.push({ label: '곡 삭제', cls: 'danger ghost left', icon: 'trash-2', onClick: async () => {
       const { requireAdmin } = await import('./admin.js');
       if (!(await requireAdmin('곡 삭제'))) return false;
-      if (!(await confirmDialog(`"${song.title}" 악보를 삭제할까요?\n주석도 함께 지워지고 되돌릴 수 없어요.`, { ok: '삭제', danger: true }))) return false;
+      const { listContis } = await import('./store.js');
+      const used = (await listContis()).filter(c => (c.items || []).some(it => it.songId === song.id || (it.mix || []).some(m => m.songId === song.id)));
+      const usedMsg = used.length ? `\n\n⚠ 이 곡은 콘티 ${used.length}개(${used.slice(0, 3).map(c => c.title || c.date || '').join(', ')}${used.length > 3 ? ' …' : ''})에 들어 있어요. 지우면 그 콘티의 프리젠테이션·인쇄에서 빠져요.` : '';
+      if (!(await confirmDialog(`"${song.title}" 악보를 삭제할까요?\n주석도 함께 지워지고 되돌릴 수 없어요.${usedMsg}`, { ok: '삭제', danger: true }))) return false;
       await deleteSong(song); toast('삭제했어요'); res('deleted');
     } });
     if (!isNew) actions.push({ label: '공유', cls: 'ghost', icon: 'share-2', onClick: () => { shareDialog(song, { kind: 'song', annoId: song.activeAnnoId || '' }); return false; } });

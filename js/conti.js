@@ -76,8 +76,18 @@ export function initConti(d) {
     if (mr) {
       const k = +mr.dataset.k, m = (it.mix || [])[k]; if (!m) return;
       if (e.target.closest('.mix-rm')) { it.mix.splice(k, 1); if (!it.mix.length) delete it.mix; touch(); renderItems(); return; }
+      if (e.target.closest('.mix-anno')) { const ms = await getSong(m.songId); if (ms && !ms.deleted) { await deps.openEditor(ms, { annoId: m.annoId }); await refreshSongs(); renderItems(); } return; }
       if (e.target.closest('.mix-edit')) {
-        const ms = await getSong(m.songId); if (!ms) return toast('라이브러리에서 삭제된 곡이에요');
+        let ms = await getSong(m.songId);
+        if (ms && ms.deleted && !ms.mixOf) ms = null;
+        if (!ms) {   // 곡이 없어졌으면 새로 고르기
+          const lib = await import('./library.js'); const songs = await listSongs();
+          const sg = await pickSong({ songs, songCard: lib.songCard, fillThumbs: lib.fillThumbs, filterBarFor: lib.filterBarFor, newFilter: lib.newFilter, applyFilter: lib.applyFilter, allThemes: await lib.allThemesOf(songs), gridClass: lib.gridClass, listHead: lib.listHead, setViewCtx: lib.setViewCtx });
+          if (!sg) return;
+          const r0 = await cropDialog(sg, { part: m.part, key: m.key }); if (!r0) return;
+          try { const sv = await saveMixSong(sg, r0); Object.assign(m, { songId: sv.id, title: sv.title, crop: null, part: r0.part, key: r0.key }); } catch (er) { return toast('믹스 곡 저장 실패: ' + er.message, 'error'); }
+          touch(); await refreshSongs(); renderItems(); return;
+        }
         const src = ms.mixOf ? await getSong(ms.mixOf) : ms;   // 믹스 곡이면 원래 곡에서 다시 자름
         if (!src) return toast('원래 곡이 라이브러리에서 삭제됐어요');
         const r = await cropDialog(src, { crop: ms.mixOf ? ms.mixCrop : m.crop, part: m.part, key: m.key }); if (!r) return;
@@ -170,6 +180,16 @@ async function renderItems() {
     list.innerHTML = `<li class="empty-li"><div class="empty small"><i data-lucide="list-plus"></i><p><b>곡 추가</b>를 눌러 라이브러리에서 곡을 골라 보세요.<br>키·빠르기·주제·가사로 찾을 수 있어요.</p></div></li>`;
     icons(); return;
   }
+  // 지워진 (믹스) 곡은 같은 원곡에서 만든 다른 (믹스) 곡으로 다시 이어 줌
+  let relinked = 0;
+  for (const it of cur.items) for (const m of it.mix || []) {
+    if (songsById.has(m.songId)) continue;
+    const dead = await getSong(m.songId);
+    const alive = dead && dead.mixOf ? [...songsById.values()].filter(x => x.mixOf === dead.mixOf) : [];
+    const sib = alive.find(x => x.mixPart === dead.mixPart) || alive[0];
+    if (sib && !ro) { m.songId = sib.id; m.title = sib.title; relinked++; }
+  }
+  if (relinked) { touch(); toast(`삭제된 믹스 곡 ${relinked}개를 라이브러리의 같은 (믹스) 곡으로 다시 이었어요. 저장을 눌러 주세요`, 'ok'); }
   const annoLists = await Promise.all(cur.items.map(it => listAnnos(it.songId)));
   const dis = ro ? 'disabled' : '';
   list.innerHTML = cur.items.map((it, i) => {
@@ -197,9 +217,10 @@ async function renderItems() {
           ${v ? `<button class="btn ghost sm play" title="레퍼런스 재생"><i data-lucide="play"></i>듣기</button>` : ''}
         </div>
         <input class="memo" name="memo" ${dis} value="${esc(it.memo || '')}" placeholder="곡 사이 멘트 / 전환 메모">
-        ${(it.mix || []).map((m, k) => { const ms = songsById.get(m.songId); return `<div class="mix-row" data-k="${k}">
+        ${(it.mix || []).map((m, k) => { const ms = songsById.get(m.songId); return `<div class="mix-row ${ms ? '' : 'gone'}" data-k="${k}">
           <span class="mix-no">${mixNo(i, k)}</span>
-          <div class="mix-body"><b>${esc((ms && ms.title) || m.title || '삭제된 곡')}</b> ${m.part ? `<span class="badge mix-part">${esc(m.part)}</span>` : ''}<span class="badge key">${esc(ms ? keyName(m.key || ms.key, ms.mode) : (m.key || ''))}</span>${m.crop && m.crop.w < 0.999 ? '<small class="muted"> · 일부 잘라 씀</small>' : ''}</div>
+          <div class="mix-body"><b>${esc((ms && ms.title) || m.title || '삭제된 곡')}</b> ${m.part ? `<span class="badge mix-part">${esc(m.part)}</span>` : ''}<span class="badge key">${esc(ms ? keyName(m.key || ms.key, ms.mode) : (m.key || ''))}</span>${m.crop && m.crop.w < 0.999 ? '<small class="muted"> · 일부 잘라 씀</small>' : ''}${ms ? '' : '<small class="warn-t"> ⚠ 라이브러리에서 삭제된 곡이라 보이지 않아요 — 「자르기」로 다시 골라 주세요</small>'}</div>
+          ${ms ? `<button type="button" class="icon-btn mix-anno" title="이 믹스 곡에 주석 넣기"><i data-lucide="pen-line"></i></button>` : ''}
           ${ro ? '' : `<button type="button" class="btn ghost sm mix-edit" title="부를 부분·키 다시 고르기"><i data-lucide="crop"></i>자르기</button><button type="button" class="icon-btn mix-rm" title="믹스에서 빼기"><i data-lucide="x"></i></button>`}
         </div>`; }).join('')}
         ${ro ? '' : `<button type="button" class="btn ghost sm mix-add" title="이 곡에 다른 곡의 후렴·벌스 등을 이어 붙이기"><i data-lucide="git-merge"></i>곡 믹스</button>`}
