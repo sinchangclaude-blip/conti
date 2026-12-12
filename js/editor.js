@@ -171,7 +171,6 @@ export function openEditor(song, { annoId } = {}) {
         <button class="qb q-tool" data-qt="pen" title="펜"><i data-lucide="pen-line"></i></button>
         <button class="qb q-tool" data-qt="eraser" title="지우개"><i data-lucide="eraser"></i></button>
         <span class="q-sep"></span>
-        <button class="qb sf-ai-run q-sfai" title="송폼대로 섹션 표시 넣기(AI)"><i data-lucide="wand-sparkles"></i><span>섹션AI</span></button>
         <button class="qb q-open" data-pop="tools" title="모든 도구: 형광펜·글자·송폼 기호·코드·도형…"><i data-lucide="shapes"></i><span>도구</span></button>
         <button class="qb q-open" data-pop="colors" title="펜 색"><span class="q-dot"></span><span>색</span></button>
         <button class="qb q-open" data-pop="widths" title="펜 굵기"><span class="q-line"></span><span>굵기</span></button>
