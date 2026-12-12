@@ -64,7 +64,7 @@ export async function renderSettings() {
       </div>
       <div class="af-status"><button class="btn ghost sm" id="afCheck"><i data-lucide="refresh-cw"></i>인식 기능 상태 확인</button><span class="muted small" id="afState"></span></div>
       <p class="muted small">정확도: <b>AI 인식</b> &gt; <b>구글 인식</b> &gt; 기기 인식. 구글 인식과 유튜브 찾기는 Apps Script에 <b>Drive API</b>·<b>YouTube Data API v3</b> 서비스를 추가하면 켜져요(아래 '처음 설치 방법' 7번).</p>
-      <details class="ai-key"><summary><b>AI 인식 켜기 (선택·무료)</b> — 제목·코드·키·송폼을 가장 정확하게 읽어요</summary>
+      <details class="ai-key"><summary><b>AI 인식 켜기 (무료·꼭 권장)</b> — 가사 정리·송폼·영상 송폼은 AI 키가 있어야 정확해요</summary>
         <ol class="small">
           <li><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> 에 교회 구글 계정으로 로그인</li>
           <li><b>API 키 만들기</b> → 만들어진 키(AIza…로 시작)를 복사</li>
@@ -168,7 +168,12 @@ export async function renderSettings() {
     el.textContent = '확인 중…';
     try {
       const f = (await api('ping', {}, { timeout: 30000 })).features;
-      el.innerHTML = !f ? '⚠ Apps Script 코드를 새 버전으로 바꿔 주세요' : `AI 인식 ${f.ai ? '✅' : '➖'} · 구글 인식 ${f.drive ? '✅' : '❌'} · 유튜브 ${f.youtube ? '✅' : '🔶 기본 검색'}`;
+      el.innerHTML = !f ? '⚠ Apps Script 코드를 새 버전으로 바꿔 주세요' : `AI 인식 ${f.ai ? '✅' : '❌ 키 없음'} · 구글 인식 ${f.drive ? '✅' : '❌'} · 유튜브 ${f.youtube ? '✅' : '🔶 기본 검색'}` +
+        (f.ytform ? ` · 영상 송폼·가사 정리 ${f.ai ? '✅' : '❌ (AI 키 필요)'}` : ' · ⚠ 영상 송폼·가사 정리를 쓰려면 Apps Script를 새 버전으로 배포해 주세요');
+      if (!f) return;
+      if (!f.ai) { const d = $('details.ai-key'); if (d) d.open = true; return; }
+      // 키가 있으면 실제로 되는지(사용량 초과·잘못된 키) 짧게 시험
+      try { const t = await api('aiTest', {}, { timeout: 40000 }); if (!t.ok) el.innerHTML += `<br><b style="color:#d61f33">⚠ ${esc(t.error || 'AI 시험 실패')}</b>`; else el.innerHTML += ' · AI 연결 시험 ✅'; } catch (e) { if (!/unknown|알 수 없는/.test(e.message)) el.innerHTML += `<br><b style="color:#d61f33">⚠ AI 시험 실패: ${esc(e.message)}</b>`; }
     } catch (e) { el.textContent = '확인 실패: ' + e.message; }
   };
   $('#afCheck').onclick = afState;
@@ -177,8 +182,8 @@ export async function renderSettings() {
     { const { requireAdmin } = await import('./admin.js'); if (!(await requireAdmin('AI 키 설정'))) return; }
     const v = $('#aiKeyIn').value.trim();
     if (v && !/^AIza[\w-]{20,}$/.test(v)) return toast('키 모양이 달라요. AIza로 시작하는 키를 붙여넣어 주세요');
-    try { const r = await api('aiKey', { value: v }); $('#aiKeyIn').value = ''; toast(r.ai ? 'AI 인식을 켰어요' : 'AI 키를 지웠어요'); afState(); }
-    catch (e) { toast(/unknown|action/i.test(e.message) ? 'Apps Script 코드를 새 버전으로 바꿔 주세요' : '저장 실패: ' + e.message); }
+    try { const r = await api('aiKey', { value: v }); $('#aiKeyIn').value = ''; toast(r.ai ? 'AI 키가 작동해요 — AI 인식을 켰어요' : 'AI 키를 지웠어요', 'ok'); afState(); }
+    catch (e) { toast(/unknown|action/i.test(e.message) ? 'Apps Script 코드를 새 버전으로 바꿔 주세요' : '저장 안 됨: ' + e.message, 'error'); }
   };
   import('./afqueue.js').then(async q => {
     const t = $('#afqToggle'), d = $('#afqDaily'), st = $('#afqStat');

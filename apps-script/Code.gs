@@ -114,6 +114,7 @@ function doPost(e) {
       case 'scan':     return json_(scan_(req.data, req.mime, req.top));
       case 'aiKey':    return json_(setAiKey_(req.value));
       case 'ytsearch': return json_(ytsearch_(req.q));
+      case 'aiTest':   return json_(aiPing_());
       case 'lyrics':   return json_(lyricsScan_(req.images));
       case 'lyricfix': return json_(lyricFix_(req.text, req.title));
       case 'ytform':   return json_(ytform_(req.video, req.title, req.lyrics, req.hint));
@@ -275,8 +276,20 @@ function setAiKey_(v) {
   const p = PropertiesService.getScriptProperties();
   v = String(v || '').trim();
   if (!v) { p.deleteProperty('GEMINI_KEY'); return { ok: true, ai: false }; }
+  const t = aiPing_(v);                       // 저장 전에 키가 실제로 되는지 시험
+  if (!t.ok) return { ok: false, code: 'BAD_KEY', error: t.error };
   p.setProperty('GEMINI_KEY', v);
-  return { ok: true, ai: true };
+  return { ok: true, ai: true, model: t.model };
+}
+// AI 키가 실제로 작동하는지 아주 짧게 시험
+function aiPing_(key) {
+  key = key || PropertiesService.getScriptProperties().getProperty('GEMINI_KEY');
+  if (!key) return { ok: false, code: 'NO_AI', error: 'AI 키가 저장되어 있지 않아요' };
+  try { const o = geminiJson_(key, [{ text: 'JSON으로만 답하세요: {"ok":true}' }]); return { ok: !!o, model: 'gemini' }; }
+  catch (e) {
+    const m = String(e.message || e);
+    return { ok: false, error: /API_KEY_INVALID|API key not valid|400/.test(m) ? 'AI 키가 맞지 않아요(키를 다시 복사해 주세요)' : /429|RESOURCE_EXHAUSTED|quota/i.test(m) ? 'AI 무료 사용량을 다 썼어요(내일 다시 되거나, 다른 키를 쓰세요)' : /403|PERMISSION/.test(m) ? 'AI 키에 권한이 없어요(Generative Language API 사용 설정 확인)' : 'AI 시험 실패: ' + m.slice(0, 120) };
+  }
 }
 
 // 악보 읽기: ① Gemini AI(키가 있으면) → ② 구글 드라이브 글자 인식 → 실패하면 앱이 기기에서 읽음
@@ -382,7 +395,7 @@ function ytform_(video, title, lyrics, hint) {
     (lyrics ? '참고용 악보 가사(섹션 구분에 활용):\n' + String(lyrics).slice(0, 1500) + '\n' : '') +
     (hint ? '악보에 적힌 송폼(참고만, 영상과 다르면 영상 기준): ' + String(hint).slice(0, 120) + '\n' : '') +
     'JSON으로만 답하세요: {"songForm":"Intro - V1 - C - ...","confidence":0~1 사이 숫자(영상이 이 곡이 아니거나 확실하지 않으면 낮게),"sameSong":true/false}';
-  const body = { contents: [{ parts: [{ file_data: { file_uri: url, mime_type: 'video/*' } }, { text: prompt }] }],
+  const body = { contents: [{ parts: [{ file_data: { file_uri: url } }, { text: prompt }] }],
     generationConfig: { responseMimeType: 'application/json', temperature: 0.1, mediaResolution: 'MEDIA_RESOLUTION_LOW' } };
   let last = '';
   for (const model of ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.0-flash']) {

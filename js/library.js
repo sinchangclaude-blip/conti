@@ -4,7 +4,7 @@ import { listSongs, saveSong, deleteSong, getFile, addFile, trashFiles, getSong,
 import { shareDialog } from './shareui.js';
 import { ytButton } from './media.js';
 import { sfBuilder } from './sfbuilder.js';
-import { analyzeScore, findYouTube, ytSearchUrl, cleanVideoTitle, videoSongForm, pageJpeg } from './autofill.js';
+import { analyzeScore, findYouTube, ytSearchUrl, cleanVideoTitle, videoSongForm, pageJpeg, aiReady, AI_HINT } from './autofill.js';
 import { polishLyrics, aiLyricsFromImages } from './lyrics.js';
 
 /* ---------- 썸네일 ---------- */
@@ -641,6 +641,7 @@ async function songForm(song, { isNew, step, lockPages = false }) {
     const v = ytIn.value.trim(), msg = $('.vf-msg', body), btn = $('.vf-run', body);
     if (!parseYouTube(v)) return toast('먼저 레퍼런스 영상(유튜브 링크)을 넣어 주세요', 'error');
     if (!storeCfg.connected) return toast('팀 자료에 연결되어 있어야 해요');
+    if ((await aiReady()) === false) { msg.textContent = '영상에서 송폼을 가져오려면 AI 키가 필요해요. 관리자가 설정 → 「AI 인식 켜기」에서 Gemini 키를 넣어 주세요.'; return; }
     btn.disabled = true; msg.innerHTML = '<span class="spinner"></span> 영상을 듣고 송폼을 찾는 중… 1~2분 걸릴 수 있어요';
     const f = await videoSongForm(v, { title: $('[name=title]', body).value, lyrics: $('[name=lyrics]', body).value, hint: sfIn.value });
     btn.disabled = false;
@@ -700,6 +701,8 @@ async function songForm(song, { isNew, step, lockPages = false }) {
         }
       }
       const viaTxt = { ai: 'AI 인식', google: '구글 인식', device: '기기 인식' }[via];
+      if (via !== 'ai') toast(AI_HINT);
+      else if (got.includes('youtube')) setTimeout(() => $('.vf-run', body)?.click(), 300);   // 찾은 영상에서 실제 송폼도 이어서 가져오기
       msg.innerHTML = (got.length ? `✨ ${got.length}가지를 채웠어요 (${viaTxt}) — <b>노란 칸</b>을 확인하고 고쳐 주세요` : '악보에서 정보를 찾지 못했어요. 직접 입력해 주세요') + (note ? `<br><small>💡 ${esc(note)}</small>` : '');
     } catch (e) { msg.textContent = '자동 채우기 실패: ' + e.message; }
     btn.disabled = false;
@@ -813,6 +816,7 @@ async function runOcr(song, body, btn) {
       toast('AI가 가사를 정리했어요. 한 번 훑어보고 틀린 곳만 고쳐 주세요', 'ok'); return;
     }
     // ② 기기에서 글자 인식 → 정리
+    if ((await aiReady()) === false) toast(AI_HINT);
     set('인식 도구 불러오는 중…');
     await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
     if (!ocrWorker) {

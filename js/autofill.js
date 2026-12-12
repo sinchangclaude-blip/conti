@@ -251,3 +251,13 @@ export async function videoSongForm(youtube, { title = '', lyrics = '', hint = '
 
 // 가사 읽기용 악보 사진(AI에 보낼 크기의 JPEG)
 export async function pageJpeg(blob) { return jpeg(await toCanvas(blob, { max: 2200 })); }
+
+// 서버에 AI 키가 있는지(10분 동안 기억). 모르면 null
+let aiCache = null, aiAt = 0;
+export async function aiReady() {
+  if (!cfg.connected) return false;
+  if (aiCache !== null && Date.now() - aiAt < 600000) return aiCache;
+  try { const f = (await api('ping', {}, { timeout: 20000 })).features || {}; aiCache = !!f.ai; aiAt = Date.now(); return aiCache; }
+  catch { return null; }
+}
+export const AI_HINT = 'AI 키가 설정되어 있지 않아 정확도가 낮아요. 관리자가 설정 → 「AI 인식 켜기」에서 Gemini 키를 넣으면 가사·송폼을 훨씬 정확하게 읽어요';
