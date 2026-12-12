@@ -66,8 +66,8 @@ export async function renderComposite(img, objects, w, h, scale, opts = {}) {
   sc.setViewportTransform([z, 0, 0, z, ox, oy]);
   sc.backgroundColor = '#ffffff';
   sc.setBackgroundImage(new fabric.Image(img, { left: 0, top: 0, scaleX: w / img.naturalWidth, scaleY: h / img.naturalHeight, objectCaching: false }), () => {});
-  // 송폼은 다른 주석 위에 (편집기와 같은 순서 유지)
-  objs.forEach(o => sc.add(o));
+  // 송폼은 맨 아래 레이어: 그 위에 적은 주석이 가려지지 않게
+  [...objs.filter(o => o.sf), ...objs.filter(o => !o.sf)].forEach(o => sc.add(o));
   sc.renderAll();
   const out = document.createElement('canvas');
   out.width = W; out.height = H;

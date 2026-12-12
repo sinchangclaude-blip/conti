@@ -424,6 +424,7 @@ export function openEditor(song, { annoId } = {}) {
         const objs = await new Promise(r => fabric.util.enlivenObjects(pageAnno(content, p), r));
         const baseLayer = anno && !anno.owner;
         objs.forEach(o => { if (baseLayer) o._old = true; prepObj(o); canvas.add(o); });   // 저장돼 있던 기본 주석 표시
+        canvas.getObjects().filter(o => o.sf).forEach(o => canvas.sendToBack(o));   // 송폼은 맨 아래
         // 예전 송폼(악보 그림 위에 겹쳐 있던 것)은 위·아래 여백 칸으로 옮기고, 색을 고른 적 없으면 파란 굵은 글씨로
         canvas.getObjects().forEach(o => { if (!o.sf) return; if (!o.sfColorSet) o.set({ fill: '#3b3790', fontWeight: '900' }); placeSongForm(o, o.sfPos || (o.top > imgH / 2 ? 'bottom' : 'top')); });
         restoring = false;
@@ -996,6 +997,7 @@ export function openEditor(song, { annoId } = {}) {
         o.set({ text, fontSize: fs, fill: sfColor, fontWeight: '900', scaleX: 1, scaleY: 1 }); o.sfColorSet = sfColor !== '#3b3790';
         placeSongForm(o, pos);
         if (!existing) { prepObj(o); canvas.add(o); } else { canvas.requestRenderAll(); pushHist(); }
+        canvas.sendToBack(o);   // 송폼은 맨 아래 레이어(위에 적은 주석이 가려지지 않게)
         canvas.requestRenderAll();
         if ($('.sf-save', body).checked) {
           const s2 = await getSong(song.id);
