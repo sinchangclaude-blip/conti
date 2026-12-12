@@ -1,5 +1,5 @@
 // 설정: 구글 시트 연결, 동기화, 오프라인 준비, 화면, 백업, 저장공간
-import { $, $$, h, esc, icons, toast, modal, confirmDialog, download, fmtDate, isEraseButton, UI_SCALES, autoUiScale, applyUiScale } from './util.js';
+import { $, $$, h, esc, icons, toast, modal, confirmDialog, download, fmtDate, isEraseButton, scribbleInfo, UI_SCALES, autoUiScale, applyUiScale } from './util.js';
 import { cfg, api, sync, state, pendingCount, prefetchAll, exportBackup, importBackup, on, db } from './store.js';
 import { NEXT_KEYS, PREV_KEYS } from './viewer.js';
 import { APP_VERSION } from './version.js';
@@ -254,7 +254,20 @@ export async function renderSettings() {
     pti.innerHTML = `종류: <b>${e.pointerType}</b> · button ${e.button} · buttons ${e.buttons} · 압력 ${(e.pressure || 0).toFixed(2)}`;
     if (e.buttons || e.type === 'pointerdown') { pt.classList.toggle('erase', erase); pt.querySelector('span').textContent = erase ? '✓ 지우기 인식됨' : (e.pointerType === 'pen' ? '✍ 펜으로 그리기' : e.pointerType === 'touch' ? '☝ 손가락' : '🖱 마우스'); }
   };
-  ['pointerdown', 'pointermove'].forEach(t => pt.addEventListener(t, e => { e.preventDefault(); showPen(e); }));
+  let scr = null;
+  ['pointerdown', 'pointermove'].forEach(t => pt.addEventListener(t, e => {
+    e.preventDefault(); showPen(e);
+    if (t === 'pointerdown') { scr = []; try { pt.setPointerCapture(e.pointerId); } catch {} }
+    if (scr && (e.buttons || t === 'pointerdown')) ((e.getCoalescedEvents && e.getCoalescedEvents().length) ? e.getCoalescedEvents() : [e]).forEach(c => scr.push([c.clientX, c.clientY]));
+  }));
+  pt.addEventListener('pointerup', e => {
+    if (!scr) return; const r = scribbleInfo(scr); scr = null;
+    const on = localStorage.getItem('scribbleErase') !== '0';
+    pti.innerHTML += `<br>문지르기 인식: 왕복 <b>${r.rev}</b>번 · 길이비 ${r.ratio.toFixed(1)} → ` +
+      (r.ok ? (e.pointerType !== 'pen' ? '<b style="color:#d61f33">지그재그는 맞지만 펜이 아니라서(종류: ' + e.pointerType + ') 편집기에서는 안 지워져요</b>' : on ? '<b style="color:#138a4b">✓ 지우개로 인식돼요</b>' : '<b style="color:#d61f33">인식은 되지만 아래 설정이 꺼져 있어요</b>')
+        : '그리기로 인식 (같은 자리를 <b>왔다 갔다 3번 이상</b> 문질러 보세요)');
+    if (r.ok) { pt.classList.add('erase'); pt.querySelector('span').textContent = '🧽 문지르기 인식됨'; }
+  });
   pt.addEventListener('pointercancel', e => { if (e.pointerType === 'pen') pti.innerHTML += ' · <b style="color:#d61f33">신호가 끊겼어요 — 기기 설정(Air command 등)이 펜 버튼을 가로채고 있어요</b>'; });
   pt.addEventListener('contextmenu', e => e.preventDefault());
   const curIn = localStorage.getItem('drawInput2') || 'auto';

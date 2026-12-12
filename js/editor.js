@@ -3,7 +3,7 @@
 import { ytButton } from './media.js';
 import { sfBuilder } from './sfbuilder.js';
 import { DRUMS, DRUM_RHYTHMS, DRUM_MARKS, NOTE_TYPES, NOTE_GROUPS, buildNote, noteIconSVG, isRest, hasStem, FIGS, FIG_ORDER, figLayout } from './notes.js';
-import { $, $$, h, esc, icons, toast, modal, confirmDialog, promptDialog, keyName, isEraseButton } from './util.js';
+import { $, $$, h, esc, icons, toast, modal, confirmDialog, promptDialog, keyName, isEraseButton, scribbleInfo } from './util.js';
 import { listAnnos, saveAnnoMeta, saveAnnoContent, getAnnoContent, deleteAnno, saveSong, getSong, pageAnno } from './store.js';
 import { loadPageImage } from './render.js';
 import { api } from './store.js';
@@ -1444,29 +1444,35 @@ export function openEditor(song, { annoId } = {}) {
     function scribbleTargets(p) {
       const pts = [];
       (p.path || []).forEach(c => { const n = c.length; if (n >= 3) pts.push([c[n - 2], c[n - 1]]); });
-      if (pts.length < 8) return null;
-      let L = 0, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-      pts.forEach(([x, y], i) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); if (i) L += Math.hypot(x - pts[i - 1][0], y - pts[i - 1][1]); });
-      const w = x1 - x0, hh = y1 - y0, horiz = w >= hh, span = Math.max(w, hh);
-      if (span < 4) return null;
-      // 주된 방향으로 몇 번 되돌아갔는지
-      let rev = 0, dir = 0, acc = 0;
-      for (let i = 1; i < pts.length; i++) {
-        const d = horiz ? pts[i][0] - pts[i - 1][0] : pts[i][1] - pts[i - 1][1];
-        acc += d;
-        if (Math.abs(acc) < span * 0.12) continue;
-        const sg = Math.sign(acc); if (dir && sg !== dir) rev++; dir = sg; acc = 0;
-      }
-      if (rev < 4 || L < (w + hh) * 2.2) return null;
-      const box = { left: x0, top: y0, w, h: hh };
+      const info = scribbleInfo(pts);
+      if (!info.ok) return null;
+      const pad = Math.max(4, (p.strokeWidth || 2) / 2);
+      const box = { l: info.box.left - pad, t: info.box.top - pad, r: info.box.left + info.box.w + pad, b: info.box.top + info.box.h + pad };
+      const inBox = (x, y) => x >= box.l && x <= box.r && y >= box.t && y <= box.b;
       const hit = canvas.getObjects().filter(o => {
         if (o === p || o._temp || o._ref || o.sf || o.visible === false) return false;
         const r = o.getBoundingRect(true, true);
-        const ix = Math.max(0, Math.min(r.left + r.width, box.left + box.w) - Math.max(r.left, box.left));
-        const iy = Math.max(0, Math.min(r.top + r.height, box.top + box.h) - Math.max(r.top, box.top));
+        if (r.left > box.r || r.left + r.width < box.l || r.top > box.b || r.top + r.height < box.t) return false;
+        // 선(펜·형광펜): 선이 문지른 자리를 실제로 지나가면 지움 (긴 선의 일부만 문질러도 OK)
+        if (o.type === 'path' && o.path) {
+          const m = o.calcTransformMatrix(), off = o.pathOffset || { x: 0, y: 0 };
+          let px = null, py = null;
+          for (const c of o.path) {
+            const n = c.length; if (n < 3) continue;
+            const q = fabric.util.transformPoint({ x: c[n - 2] - off.x, y: c[n - 1] - off.y }, m);
+            if (inBox(q.x, q.y)) return true;
+            if (px !== null) { // 점 사이가 멀면 중간점도 확인
+              const mx = (px + q.x) / 2, my = (py + q.y) / 2; if (inBox(mx, my)) return true;
+            }
+            px = q.x; py = q.y;
+          }
+          return false;
+        }
+        // 글자·도장·도형: 가운데가 문지른 자리 안이거나 20% 이상 겹치면 지움
+        const ix = Math.max(0, Math.min(r.left + r.width, box.r) - Math.max(r.left, box.l));
+        const iy = Math.max(0, Math.min(r.top + r.height, box.b) - Math.max(r.top, box.t));
         const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-        const centerIn = cx >= box.left && cx <= box.left + box.w && cy >= box.top && cy <= box.top + box.h;
-        return centerIn || (ix * iy) >= r.width * r.height * 0.4;
+        return inBox(cx, cy) || (ix * iy) >= r.width * r.height * 0.2;
       });
       return hit.length ? hit : null;
     }

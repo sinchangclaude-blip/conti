@@ -294,3 +294,29 @@ export function applyUiScale() {
 }
 let _uizT = 0;
 window.addEventListener('resize', () => { clearTimeout(_uizT); _uizT = setTimeout(() => { if ((localStorage.getItem('uiScale') || 'auto') === 'auto') applyUiScale(); }, 200); });
+
+/* ---------- 펜으로 문질러 지우기: 지그재그 판정 (편집기·설정 시험 공용) ---------- */
+export function scribbleInfo(pts) {
+  const res = { ok: false, rev: 0, ratio: 0, n: pts.length, box: null };
+  if (pts.length < 6) return res;
+  let L = 0, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  pts.forEach(([x, y], i) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); if (i) L += Math.hypot(x - pts[i - 1][0], y - pts[i - 1][1]); });
+  const w = x1 - x0, hh = y1 - y0, span = Math.max(w, hh);
+  res.box = { left: x0, top: y0, w, h: hh };
+  if (span < 4) return res;
+  // 가로·세로 중 더 많이 되돌아간 쪽 기준(대각선 문지르기도 인식)
+  const count = axis => {
+    const s = axis ? hh : w; let rev = 0, dir = 0, acc = 0;
+    if (s < span * 0.25) return 0;
+    for (let i = 1; i < pts.length; i++) {
+      acc += pts[i][axis] - pts[i - 1][axis];
+      if (Math.abs(acc) < s * 0.15) continue;
+      const sg = Math.sign(acc); if (dir && sg !== dir) rev++; dir = sg; acc = 0;
+    }
+    return rev;
+  };
+  res.rev = Math.max(count(0), count(1));
+  res.ratio = L / Math.max(1, w + hh);
+  res.ok = res.rev >= 3 && res.ratio >= 1.8;
+  return res;
+}
