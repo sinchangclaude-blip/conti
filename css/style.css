@@ -1438,3 +1438,16 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 
 .presenter.qm-on .pr-zone { display: none; }
 .presenter .qm-cv { z-index: 3; }
+
+/* 공유 페이지: 오늘 찬양 · 실시간 예배 장점 */
+.jg-order { margin: 6px 0 14px; padding-left: 22px; display: grid; gap: 4px; }
+.jg-order li { font-size: 15px; } .jg-order .badge { margin-left: 4px; }
+.jg-live-h { display: flex; align-items: center; gap: 8px; color: #d61f33; }
+.jg-live-h .lv-dot { width: 10px; height: 10px; border-radius: 50%; background: #d61f33; animation: lvBlink 1.2s infinite; }
+.jg-merits { list-style: none; padding: 0; margin: 8px 0 16px; display: grid; gap: 10px; }
+.jg-merits li { padding: 10px 12px; border-radius: 12px; background: var(--surface2, #f6f5fc); line-height: 1.5; font-size: 14.5px; }
+.jg-merits li > b:first-child { display: block; margin-bottom: 2px; }
+.join-guide { padding: 16px 16px 18px; }
+.jg-app { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--line, #e5e7eb); }
+.jg-app > div { flex: 1 1 240px; }
+.jg-app p { margin: 4px 0 0; }

@@ -122,23 +122,25 @@ async function start() {
       }).join('')}
     </section>
     <section class="card join-guide">
-      <h2><i data-lucide="smartphone"></i>셀라찬양단원이신가요? 앱으로 받아 쓰기</h2>
-      <p class="muted">이 링크는 설치 없이 보기만 하는 페이지예요. 앱을 설치하고 팀 자료에 연결하면 모든 악보·콘티를 받아 보고, 내 메모도 적을 수 있어요.</p>
-      <ol class="jg-steps">
-        <li><b>앱 열기</b> — 아래 「앱 설치·연결하기」를 누르면 앱이 열리고 <b>데이터 주소가 자동으로 채워져요</b>.</li>
-        <li><b>앱 설치</b> — 안드로이드: 크롬 메뉴 ⋮ → <b>앱 설치</b>(또는 홈 화면에 추가) · 아이폰: 사파리 공유 버튼 → <b>홈 화면에 추가</b></li>
-        <li><b>팀 비밀번호 입력</b> — 앱을 열면 뜨는 「셀라찬양단 자료 연결」 창에 <b>인도자에게 따로 받은 비밀번호</b>만 넣고 <b>연결하기</b>를 누르면 끝!</li>
-      </ol>
-      <div class="btn-row">
-        <a class="btn primary" href="./#setup=${encodeURIComponent(DEP)}" target="_blank" rel="noopener"><i data-lucide="download"></i>앱 설치·연결하기</a>
-        <button class="btn ghost" id="copySetup"><i data-lucide="copy"></i>연결 링크 복사</button>
+      ${isSong ? '' : `<h2><i data-lucide="list-ordered"></i>오늘 찬양 한눈에</h2>
+      <ol class="jg-order">${items.map((it, i) => { const s = songsById.get(it.songId); return `<li><b>${esc(s.title)}</b> <span class="badge key">${esc(it.key ? keyName(it.key, s.mode) : keyName(s.key, s.mode))}</span></li>`; }).join('')}</ol>
+      <h2 class="jg-live-h"><span class="lv-dot"></span>실시간 예배로 함께 보기</h2>
+      <p class="muted">예배가 시작되면 위의 <b>「실시간 따라가기」</b>만 누르세요. 앱 설치나 로그인 없이 이 링크로 바로 돼요.</p>
+      <ul class="jg-merits">
+        <li><b>📄 악보가 저절로 넘어가요</b>인도자가 넘기는 대로 모두의 화면이 함께 넘어가서, 지금 어디를 부르는지 찾느라 헤매지 않아요.</li>
+        <li><b>✏️ 실시간 메모</b>인도자가 "여기서 반복", "한 키 올림"처럼 표시하면 <b>모두의 화면에 바로</b> 보여요. 단원이 표시한 것도 함께 보여서 즉석 소통이 돼요. (저장되지 않아요)</li>
+        <li><b>↩️ 잠깐 다른 곳을 봐도 괜찮아요</b>직접 넘겨 보다가 「인도자 화면으로」를 누르면 다시 따라가요.</li>
+        <li><b>🔒 예배에만 집중</b>화면이 꺼지지 않고, 오른쪽·왼쪽 터치나 블루투스 페달로도 넘길 수 있어요.</li>
+        <li><b>📥 인터넷이 약한 곳도 OK</b>「이 기기에 다운받기」를 미리 눌러 두면 주석 있는 악보를 인터넷 없이 볼 수 있어요.</li>
+      </ul>`}
+      <div class="jg-app">
+        <div><b>📲 셀라찬양단원이라면 앱으로 더 편하게 (선택)</b><p class="muted small">팀의 모든 악보·콘티 보기, 내 메모, 콘티 만들기, 레퍼런스 듣기를 한 곳에서. <b>비밀번호 없이</b> 열면 바로 연결돼요.<br>설치: 안드로이드 크롬 ⋮ → 「앱 설치」 · 아이폰 사파리 공유 → 「홈 화면에 추가」</p></div>
+        <a class="btn primary" href="./#setup=${encodeURIComponent(DEP)}" target="_blank" rel="noopener"><i data-lucide="smartphone"></i>앱 열기·설치</a>
       </div>
-      <p class="muted small">※ 비밀번호는 보안을 위해 이 페이지에 적혀 있지 않아요.</p>
     </section>`;
   icons();
   const setupLink = new URL(`./#setup=${DEP}`, location.href).href;
   $('#openApp').href = setupLink;
-  $('#copySetup').onclick = async () => { try { await navigator.clipboard.writeText(setupLink); toast('앱 설치·연결 링크를 복사했어요', 'ok'); } catch { prompt('이 링크를 복사하세요', setupLink); } };
 
   const ref = createRefPanel($('#shareRef'));
   ref.update(conti, songsById);
