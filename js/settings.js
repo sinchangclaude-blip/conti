@@ -2,6 +2,7 @@
 import { $, $$, h, esc, icons, toast, modal, confirmDialog, download, fmtDate, isEraseButton, UI_SCALES, autoUiScale, applyUiScale } from './util.js';
 import { cfg, api, sync, state, pendingCount, prefetchAll, exportBackup, importBackup, on, db } from './store.js';
 import { NEXT_KEYS, PREV_KEYS } from './viewer.js';
+import { APP_VERSION } from './version.js';
 import { partLabel, partIcon, partDialog } from './parts.js';
 import { DEFAULT_DATA_URL } from './join.js';
 
@@ -127,11 +128,30 @@ export async function renderSettings() {
 
     <section class="card set-card">
       <h2><i data-lucide="info"></i>앱 정보</h2>
-      <div class="about"><img src="icons/icon-192.png" alt=""><div><b>셀라찬양단 콘티메이커</b> <small>v1.1</small><br><span class="muted">창녕중앙교회 셀라찬양단</span><br><span class="muted small">만든 사람 · 짱구쌤</span></div></div>
+      <div class="about"><img src="icons/icon-192.png" alt=""><div><b>셀라찬양단 콘티메이커</b> <small id="appVer">v${APP_VERSION}</small><br><span class="muted">창녕중앙교회 셀라찬양단</span><br><span class="muted small">만든 사람 · 짱구쌤</span></div></div>
+      <div class="ver-row"><button class="btn ghost" id="updBtn"><i data-lucide="refresh-cw"></i>새 버전 받기</button><span class="muted small" id="updState"></span></div>
       <button class="btn primary" id="installBtn2"><i data-lucide="smartphone"></i>휴대폰·태블릿에 앱 설치하기</button>
     </section>
   </div>`;
   icons();
+  // ---- 새 버전 받기(수동) ----
+  const latestVer = async () => { const t = await fetch('sw.js?t=' + Date.now(), { cache: 'no-store' }).then(r => r.text()); const m = t.match(/sela-conti-v([\d.]+)/); return m ? m[1] : ''; };
+  const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+  (async () => { try { const v = await latestVer(); if (v && newer(v, APP_VERSION)) $('#updState').innerHTML = `<b style="color:#d61f33">새 버전 v${esc(v)}이 있어요</b>`; else if (v) $('#updState').textContent = '최신 버전이에요'; } catch {} })();
+  $('#updBtn').onclick = async () => {
+    const st = $('#updState'), btn = $('#updBtn');
+    if (!navigator.onLine) return toast('인터넷에 연결된 뒤 눌러 주세요');
+    btn.disabled = true; st.textContent = '확인 중…';
+    try {
+      const v = await latestVer();
+      if (v && !newer(v, APP_VERSION) && !confirm('이미 최신 버전(v' + APP_VERSION + ')이에요. 그래도 앱 파일을 새로 받을까요?')) { st.textContent = '최신 버전이에요'; btn.disabled = false; return; }
+      st.textContent = '새 버전 받는 중…';
+      // 앱 파일 저장본만 지우고 다시 받기(곡·주석·다운받은 콘티 같은 자료는 그대로)
+      if ('caches' in window) for (const k of await caches.keys()) if (k.startsWith('sela-conti-')) await caches.delete(k);
+      if ('serviceWorker' in navigator) for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+      location.reload();
+    } catch (e) { st.textContent = '실패: ' + e.message; btn.disabled = false; }
+  };
   const curScale = localStorage.getItem('uiScale') || 'auto';
   $('#scaleSeg').querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.v === curScale); b.onclick = () => { localStorage.setItem('uiScale', b.dataset.v); const z = applyUiScale(); renderSettings(); toast(`화면 크기 ${Math.round(z * 100)}%`); }; });
   $('#themeSeg').querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.v === theme); b.onclick = () => { localStorage.setItem('theme', b.dataset.v); applyTheme(); renderSettings(); }; });

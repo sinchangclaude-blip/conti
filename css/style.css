@@ -1360,3 +1360,5 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .sf-field .vf-run { white-space: nowrap; }
 .sf-field .vf-msg { display: block; margin: 2px 0 4px; }
 .sf-field .vf-msg:empty { display: none; }
+
+.ver-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0; }
