@@ -84,16 +84,16 @@ ${appBase}
       if (!window.Kakao.isInitialized()) window.Kakao.init(kkey);
       const head = isSong ? `🎵 ${c.title || '악보'}` : `🎵 ${c.date ? fmtDate(c.date) + ' ' : ''}${c.service || ''} 찬양 콘티`.replace(/\s+/g, ' ').trim();
       const sub = isSong ? '셀라찬양단 악보' : [c.title ? `「${c.title}」` : '', c.leader ? `인도 ${c.leader}` : ''].filter(Boolean).join(' · ');
-      // 카카오 글 메시지는 200자까지: 곡 목록이 들어가도록 줄이기
-      let text = [head, sub, order].filter(Boolean).join('\n');
-      if (text.length > 198) { const lines = text.split('\n'); while (lines.length > 3 && lines.join('\n').length > 190) lines.pop(); text = lines.join('\n') + '\n…'; }
-      const link = { webUrl: url, mobileWebUrl: url };
-      const liveUrl = url + '&live=1';
+      // 카드: 가운데 크기 배너 그림 + 제목 + 곡 목록 + 버튼 2개
+      const songs = order ? order.split('\n') : [];
+      let desc = [sub, ...songs].filter(Boolean).join('\n');
+      if (desc.length > 190) { const ls = desc.split('\n'); while (ls.length > 2 && ls.join('\n').length > 180) ls.pop(); desc = ls.join('\n') + '\n…'; }
+      const viewUrl = url + '&present=1', liveUrl = url + '&live=1';
+      const L = u => ({ webUrl: u, mobileWebUrl: u });
       window.Kakao.Share.sendDefault({
-        objectType: 'text',
-        text,
-        link,
-        buttons: isSong ? [{ title: '악보 보기', link }] : [{ title: '콘티·악보 보기', link }, { title: '실시간 따라가기', link: { webUrl: liveUrl, mobileWebUrl: liveUrl } }]
+        objectType: 'feed',
+        content: { title: head.slice(0, 100), description: desc, imageUrl: new URL('icons/kakao-banner.png', appBase).href, imageWidth: 800, imageHeight: 400, link: L(viewUrl) },
+        buttons: isSong ? [{ title: '악보 보기', link: L(viewUrl) }] : [{ title: '콘티·악보 보기', link: L(viewUrl) }, { title: '실시간 따라가기', link: L(liveUrl) }]
       });
     } catch (e) { toast('카카오톡 공유 실패: ' + e.message + ' (카카오 디벨로퍼스에 사이트 도메인이 등록됐는지 확인)', 'error'); }
   }

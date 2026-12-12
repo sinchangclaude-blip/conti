@@ -7,6 +7,11 @@ import { startFollower, liveActive, memoSender } from './live.js';
 import { quickMemo } from './quickmemo.js';
 
 const params = new URLSearchParams(location.hash.slice(1) || location.search.slice(1));
+// 카카오톡 안의 브라우저로 열렸으면 휴대폰의 기본 브라우저(새 창)로 다시 열기
+if (/KAKAOTALK/i.test(navigator.userAgent) && !sessionStorage.getItem('kkOut')) {
+  sessionStorage.setItem('kkOut', '1');
+  location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(location.href);
+}
 const DEP = params.get('s') || 'AKfycbwHOLKGkWo_qeHH8pbK66S5bIkETsMD5_46DlpMZIKf9pD-9MO1ZjtZKrTpaxzfk8L3Lw', CID = params.get('c'), TOK = params.get('t'), KIND = params.get('k') || '', AID = params.get('a') || '';
 const API = DEP ? `https://script.google.com/macros/s/${DEP}/exec` : '';
 const main = $('#shareMain');
@@ -182,6 +187,7 @@ async function start() {
 
   $('#btnPresent').onclick = () => openPresenter(0);
   if (params.get('live') === '1' && !isSong) setTimeout(() => openPresenter(0, { follow: true }), 300);   // 카톡 카드의 「실시간 따라가기」
+  else if (params.get('present') === '1') setTimeout(() => openPresenter(0), 300);   // 카톡 카드의 「콘티·악보 보기」: 바로 전자악보(프리젠테이션)
   // 이 기기에 다운받기: 콘티 정보 + 악보 사진 + 주석 파일을 브라우저 저장소에
   $('#btnSaveOffline').onclick = async () => {
     const b = $('#btnSaveOffline'), sub = $('.dl-sub', b);
