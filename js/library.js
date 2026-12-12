@@ -535,6 +535,7 @@ export async function importSharedFiles(files, onProgress = () => {}) {
   if (done.length) toast(`${done.length}곡을 자동으로 등록했어요: ${names}${done.length > 3 ? ' …' : ''}${later.length ? ` · ${later.length}곡은 악보만 먼저 올리고 정보는 나중에 채워요` : ''}`, 'ok');
   else if (later.length) toast(`${later.length}곡의 악보를 먼저 올렸어요. 제목·키·가사는 연결되면 자동으로 채워요`, 'ok');
   if (done.some(s => s.title.startsWith('새 악보'))) setTimeout(() => toast('제목을 읽지 못한 곡이 있어요. 「새 악보」 카드를 눌러 제목을 적어 주세요'), 3500);
+  return [...done, ...later];   // 곡 믹스에서 방금 올린 곡을 바로 고를 수 있게
 }
 async function handleUpload(files) {
   files = files.filter(isImageFile);

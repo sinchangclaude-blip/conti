@@ -23,7 +23,8 @@ export function cropCanvas(src, crop) {
 export function pickSong({ songs, title = '믹스할 곡 고르기', songCard, fillThumbs, filterBarFor, newFilter, applyFilter, allThemes, gridClass, listHead, setViewCtx }) {
   return new Promise(res => {
     const f = newFilter();
-    const body = h(`<div class="picker"><p class="muted small" style="margin:0 0 8px">이어 부를 곡을 누르면, 그 곡에서 <b>부를 부분(후렴·벌스 등)</b>을 잘라 고를 수 있어요.</p><div class="pf"></div><div class="plist"></div></div>`);
+    const body = h(`<div class="picker"><div class="mix-pick-head"><p class="muted small" style="margin:0">라이브러리에서 이어 부를 곡을 누르거나, <b>새 악보를 올려서</b> 믹스할 수 있어요. 고른 뒤 <b>부를 부분(후렴·벌스 등)</b>을 잘라요.</p>
+      <label class="btn primary-soft sm mix-up"><i data-lucide="upload"></i>새 악보 올리기<input type="file" multiple hidden></label></div><div class="pf"></div><div class="plist"></div></div>`);
     let picked = null;
     const m = modal({ title, body, wide: true, className: 'picker-modal', actions: [{ label: '취소', cls: 'ghost' }], onClose: () => res(picked) });
     const draw = () => {
@@ -34,6 +35,20 @@ export function pickSong({ songs, title = '믹스할 곡 고르기', songCard, f
     };
     $('.pf', body).appendChild(filterBarFor(f, allThemes, draw, songs));
     draw();
+    // 새 악보 올리기: 평소 「악보 올리기」처럼 자동 등록한 뒤 그 곡을 바로 고름
+    const fin = $('.mix-up input', body);
+    import('./importers.js').then(m => { fin.accept = m.ACCEPT; });
+    fin.onchange = async () => {
+      const files = [...fin.files]; fin.value = '';
+      if (!files.length) return;
+      const { importSharedFiles } = await import('./library.js');
+      const made = await importSharedFiles(files);
+      if (made && made.length) {
+        const { getSong } = await import('./store.js');
+        picked = (await getSong(made[0].id)) || made[0];
+        m.close();
+      }
+    };
     body.addEventListener('click', e => {
       const card = e.target.closest('.song-card'); if (!card) return;
       picked = songs.find(x => x.id === card.dataset.id) || null;
@@ -110,3 +125,39 @@ export function cropDialog(song, init = {}) {
 
 // 바로 위 곡 다음에 이어지는 믹스 항목 만들기
 export const newMix = (song, r) => ({ id: uid(), songId: song.id, title: song.title, key: r.key || '', part: r.part || '', annoId: '', crop: r.crop });
+
+// 고른 부분을 잘라 라이브러리에 「원래제목(믹스)」 곡으로 따로 저장(라이브러리에서 구별되게). 이미 있으면 그 곡을 고침
+export async function saveMixSong(src, r, existing = null) {
+  const { getFile, addFile, saveSong, trashFiles } = await import('./store.js');
+  const { makeThumb, canvasToBlob } = await import('./util.js');
+  const page = src.pages[(r.crop && r.crop.pi) || 0];
+  const blob = await getFile(page.id);
+  if (!blob) throw new Error('악보 사진을 불러오지 못했어요');
+  const img = await blobToImage(blob);
+  const c = r.crop || { x: 0, y: 0, w: 1, h: 1 };
+  const W = img.naturalWidth, H = img.naturalHeight;
+  const cv = document.createElement('canvas');
+  cv.width = Math.max(1, Math.round(W * c.w)); cv.height = Math.max(1, Math.round(H * c.h));
+  const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height);
+  x.drawImage(img, Math.round(W * c.x), Math.round(H * c.y), cv.width, cv.height, 0, 0, cv.width, cv.height);
+  const out = await canvasToBlob(cv, 'image/jpeg', 0.92);
+  const pid = await addFile(out);
+  const thumbId = await addFile(await makeThumb(out));
+  const base = src;
+  const title = `${(base.title || '').replace(/\s*\(믹스\)$/, '')}(믹스)`;
+  if (existing) {
+    const old = [...(existing.pages || []).map(p => p.id), existing.thumbId].filter(Boolean);
+    Object.assign(existing, { pages: [{ id: pid, w: cv.width, h: cv.height }], thumbId, mixPart: r.part || '', mixCrop: r.crop || null, songForm: r.part || existing.songForm || '' });
+    await saveSong(existing);
+    trashFiles(old).catch(() => {});
+    return existing;
+  }
+  const song = {
+    title, artist: src.artist || '', key: src.key || '', mode: src.mode || 'major', bpm: src.bpm || null, tempo: src.tempo || '',
+    themes: [...(src.themes || [])], folders: [], lyrics: '', songForm: r.part || '', youtube: src.youtube || '',
+    pages: [{ id: pid, w: cv.width, h: cv.height }], thumbId, af: 'done',
+    mixOf: src.id, mixPart: r.part || '', mixCrop: r.crop || null, createdAt: Date.now()
+  };
+  await saveSong(song);
+  return song;
+}

@@ -5,7 +5,7 @@ import { newFilter, applyFilter, songCard, fillThumbs, allThemesOf, filterBarFor
 import { createRefPanel, openListen, itemVideo } from './media.js';
 import { shareDialog } from './shareui.js';
 import { DEFAULT_SF } from './sfbuilder.js';
-import { pickSong, cropDialog, newMix, itemNo, mixNo } from './mix.js';
+import { pickSong, cropDialog, newMix, itemNo, mixNo, saveMixSong } from './mix.js';
 import { downloadDialog, offlineState, isMarked } from './offline.js';
 
 let cur = null;          // 편집 중인 콘티
@@ -65,8 +65,11 @@ export function initConti(d) {
       if (!sg) return;
       const r = await cropDialog(sg);
       if (!r) return;
-      (it.mix = it.mix || []).push(newMix(sg, r)); touch(); await refreshSongs(); renderItems();
-      toast(`${mixNo(i, it.mix.length - 1)} ${sg.title}${r.part ? ' · ' + r.part : ''} 을(를) 이어 붙였어요`, 'ok');
+      // 고른 부분은 라이브러리에 「제목(믹스)」 곡으로 따로 저장되고, 콘티는 그 곡을 씀
+      let ms;
+      try { ms = await saveMixSong(sg, r); } catch (er) { return toast('믹스 곡 저장 실패: ' + er.message, 'error'); }
+      (it.mix = it.mix || []).push(newMix(ms, { ...r, crop: null })); touch(); await refreshSongs(); renderItems();
+      toast(`${mixNo(i, it.mix.length - 1)} ${ms.title}${r.part ? ' · ' + r.part : ''} — 라이브러리에도 「${ms.title}」로 저장했어요`, 'ok');
       return;
     }
     const mr = e.target.closest('.mix-row');
@@ -75,8 +78,14 @@ export function initConti(d) {
       if (e.target.closest('.mix-rm')) { it.mix.splice(k, 1); if (!it.mix.length) delete it.mix; touch(); renderItems(); return; }
       if (e.target.closest('.mix-edit')) {
         const ms = await getSong(m.songId); if (!ms) return toast('라이브러리에서 삭제된 곡이에요');
-        const r = await cropDialog(ms, m); if (!r) return;
-        Object.assign(m, { crop: r.crop, part: r.part, key: r.key }); touch(); renderItems();
+        const src = ms.mixOf ? await getSong(ms.mixOf) : ms;   // 믹스 곡이면 원래 곡에서 다시 자름
+        if (!src) return toast('원래 곡이 라이브러리에서 삭제됐어요');
+        const r = await cropDialog(src, { crop: ms.mixOf ? ms.mixCrop : m.crop, part: m.part, key: m.key }); if (!r) return;
+        try {
+          const saved = await saveMixSong(src, r, ms.mixOf ? ms : null);
+          Object.assign(m, { songId: saved.id, title: saved.title, crop: null, part: r.part, key: r.key });
+        } catch (er) { return toast('믹스 곡 저장 실패: ' + er.message, 'error'); }
+        touch(); await refreshSongs(); renderItems();
       }
       return;
     }
