@@ -1362,3 +1362,14 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .sf-field .vf-msg:empty { display: none; }
 
 .ver-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0; }
+
+/* 선택한 주석 옆 메뉴 */
+.ed-stage { position: relative; }
+.sel-menu { position: absolute; z-index: 40; display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: rgba(255,255,255,.97); box-shadow: 0 6px 20px rgba(20,16,60,.22); border: 1px solid var(--line2); white-space: nowrap; }
+.sel-menu button { display: inline-flex; align-items: center; gap: 4px; height: 36px; padding: 0 10px; border-radius: 9px; border: 0; background: transparent; color: var(--text); font-weight: 700; font-size: 13px; cursor: pointer; }
+.sel-menu button:hover, .sel-menu button.on { background: var(--primary-soft); }
+.sel-menu .sm-del { color: #d61f33; }
+.sel-menu svg { width: 18px; height: 18px; }
+[data-theme="dark"] .sel-menu { background: rgba(30,28,50,.97); }
+.nudge-pad.left { right: auto; left: 14px; }
+@media (max-width: 760px) { .sel-menu button { height: 40px; padding: 0 9px; } .sel-menu button span { font-size: 12px; } .nudge-pad.left { left: 8px; } }

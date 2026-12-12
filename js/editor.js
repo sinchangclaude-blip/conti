@@ -1887,7 +1887,7 @@ export function openEditor(song, { annoId } = {}) {
       <button data-nd="1,0" title="오른쪽으로 (키보드 →)"><i data-lucide="chevron-right"></i></button>
       <button data-nd="0,1" title="아래로 (키보드 ↓)"><i data-lucide="chevron-down"></i></button>
     </div>`);
-    el.append(nudgePad);
+    $('.ed-stage', el).append(nudgePad);   // 악보 칸 안에(아래 도구 막대를 가리지 않게)
     let ndBig = false, ndRepeat = 0;
     const ndStop = () => { clearInterval(ndRepeat); ndRepeat = 0; };
     nudgePad.addEventListener('pointerdown', e => {
@@ -1900,9 +1900,55 @@ export function openEditor(song, { annoId } = {}) {
       const up = () => { clearTimeout(t0); ndStop(); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
       window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
     });
-    const syncPad = () => { const o = canvas.getActiveObject(); nudgePad.hidden = !o || !!o.isEditing; if (!nudgePad.hidden) icons(); };
+    // ---- 선택한 주석 바로 옆에 뜨는 메뉴(삭제·복사·미세 이동) ----
+    const selMenu = h(`<div class="sel-menu" hidden role="toolbar" aria-label="선택한 주석">
+      <button data-sm="del" class="sm-del" title="삭제 (Delete)"><i data-lucide="trash-2"></i><span>삭제</span></button>
+      <button data-sm="dup" title="복사 (Ctrl+D)"><i data-lucide="copy"></i><span>복사</span></button>
+      <button data-sm="nudge" class="sm-nudge" title="화살표로 조금씩 옮기기"><i data-lucide="move"></i><span>미세 이동</span></button>
+      <button data-sm="done" title="선택 해제"><i data-lucide="check"></i></button>
+    </div>`);
+    $('.ed-stage', el).append(selMenu);
+    let padOn = localStorage.getItem('nudgeOn') === '1';
+    const placeMenu = () => {
+      const o = canvas.getActiveObject();
+      selMenu.hidden = !o || !!o.isEditing || tool !== 'select';
+      nudgePad.hidden = selMenu.hidden || !padOn;
+      $('.sm-nudge', selMenu).classList.toggle('on', padOn);
+      if (selMenu.hidden) return;
+      const r = o.getBoundingRect();                         // 화면(캔버스) 좌표
+      const st = $('.ed-stage', el), cv = canvas.upperCanvasEl;
+      const offX = cv.getBoundingClientRect().left - st.getBoundingClientRect().left + st.scrollLeft;
+      const offY = cv.getBoundingClientRect().top - st.getBoundingClientRect().top + st.scrollTop;
+      const mw = selMenu.offsetWidth || 220, mh = selMenu.offsetHeight || 44, gap = 10;
+      let x = offX + r.left + r.width / 2 - mw / 2;
+      let y = offY + r.top - mh - gap;                         // 기본: 주석 위
+      if (y < st.scrollTop + 4) y = offY + r.top + r.height + gap;   // 위가 모자라면 아래
+      x = Math.max(st.scrollLeft + 4, Math.min(x, st.scrollLeft + st.clientWidth - mw - 4));
+      y = Math.max(st.scrollTop + 4, Math.min(y, st.scrollTop + st.clientHeight - mh - 4));
+      selMenu.style.left = x + 'px'; selMenu.style.top = y + 'px';
+      // 미세 이동 판이 주석·메뉴를 가리면 반대쪽으로
+      if (!nudgePad.hidden) {
+        const cx = offX + r.left + r.width / 2 - st.scrollLeft;
+        nudgePad.classList.toggle('left', cx > st.clientWidth * 0.55);
+      }
+    };
+    selMenu.addEventListener('pointerdown', e => e.stopPropagation());
+    selMenu.addEventListener('click', e => {
+      const b = e.target.closest('[data-sm]'); if (!b) return;
+      const a = b.dataset.sm;
+      if (a === 'del') $('.del-sel', el).click();
+      else if (a === 'dup') duplicate();
+      else if (a === 'nudge') { padOn = !padOn; localStorage.setItem('nudgeOn', padOn ? '1' : '0'); if (padOn) icons(); }
+      else if (a === 'done') { canvas.discardActiveObject(); canvas.requestRenderAll(); }
+      placeMenu();
+    });
+    const syncPad = () => { placeMenu(); if (!selMenu.hidden) icons(); };
     canvas.on('selection:created', syncPad); canvas.on('selection:updated', syncPad); canvas.on('selection:cleared', syncPad);
     canvas.on('text:editing:entered', syncPad); canvas.on('text:editing:exited', syncPad);
+    // 옮기는 동안엔 숨기고, 놓으면 다시 옆에
+    ['object:moving', 'object:scaling', 'object:rotating'].forEach(ev => canvas.on(ev, () => { selMenu.hidden = true; }));
+    ['object:modified', 'after:render'].forEach(ev => canvas.on(ev, () => { if (canvas.getActiveObject() && !canvas._currentTransform) placeMenu(); }));
+    $('.ed-stage', el).addEventListener('scroll', () => { if (!selMenu.hidden) placeMenu(); }, { passive: true });
 
     const onKey = e => {
       const editing = canvas.getActiveObject()?.isEditing;
