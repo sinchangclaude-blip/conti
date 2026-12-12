@@ -286,7 +286,7 @@ function setAiKey_(v) {
 function aiPing_(key) {
   key = key || PropertiesService.getScriptProperties().getProperty('GEMINI_KEY');
   if (!key) return { ok: false, code: 'NO_AI', error: 'AI 키가 저장되어 있지 않아요' };
-  try { const o = geminiJson_(key, [{ text: 'JSON으로만 답하세요: {"ok":true}' }]); return { ok: !!o, model: 'gemini' }; }
+  try { const o = geminiJson_(key, [{ text: 'JSON으로만 답하세요: {"ok":true}' }]); return { ok: !!o, model: models_(key)[0] }; }
   catch (e) {
     const m = String(e.message || e);
     return { ok: false, error: /API_KEY_INVALID|API key not valid|400|401|UNAUTHENTICATED/.test(m) ? 'AI 키가 맞지 않아요(키를 다시 복사해 주세요)' : /429|RESOURCE_EXHAUSTED|quota/i.test(m) ? 'AI 무료 사용량을 다 썼어요(내일 다시 되거나, 다른 키를 쓰세요)' : /403|PERMISSION/.test(m) ? 'AI 키에 권한이 없어요(Generative Language API 사용 설정 확인)' : 'AI 시험 실패: ' + m.slice(0, 120) };
@@ -315,6 +315,39 @@ function driveOcr_(b64, mime) {
   try { return DocumentApp.openById(id).getBody().getText(); }
   finally { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) {} }
 }
+// 지금 쓸 수 있는 Gemini 모델 고르기: 구글에 목록을 물어 가장 최신 Flash 모델부터(6시간 기억). 모델이 바뀌거나 없어져도 코드 수정 없이 따라감
+function models_(key) {
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get('gemModels');
+  if (hit) return JSON.parse(hit);
+  let list = [];
+  try {
+    const r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': key }, muteHttpExceptions: true });
+    if (r.getResponseCode() === 200) {
+      const ver = n => { const m = n.match(/gemini-(\d+(?:\.\d+)?)/); return m ? parseFloat(m[1]) : 0; };
+      list = (JSON.parse(r.getContentText()).models || [])
+        .filter(m => (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0)
+        .map(m => String(m.name || '').replace(/^models\//, ''))
+        .filter(n => /^gemini-[\d.]+-flash(-\d+)?$|^gemini-[\d.]+-flash-preview(-[\d-]+)?$|^gemini-flash-latest$/.test(n))
+        .sort((a, b) => {
+          const pa = /preview|exp/.test(a) ? 1 : 0, pb = /preview|exp/.test(b) ? 1 : 0;
+          if (a === 'gemini-flash-latest') return -1; if (b === 'gemini-flash-latest') return 1;
+          return ver(b) - ver(a) || pa - pb;
+        });
+    }
+  } catch (e) {}
+  if (!list.length) list = ['gemini-flash-latest', 'gemini-3.5-flash', 'gemini-2.5-flash'];
+  list = list.slice(0, 4);
+  cache.put('gemModels', JSON.stringify(list), 21600);
+  return list;
+}
+function dropModel_(model) {   // 없어진 모델은 목록에서 빼고 다음부터 안 씀
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get('gemModels'); if (!hit) return;
+  const list = JSON.parse(hit).filter(m => m !== model);
+  if (list.length) cache.put('gemModels', JSON.stringify(list), 21600); else cache.remove('gemModels');
+}
+
 // 가사 정리 규칙(악보 사진 읽기·가사 다듬기 공통)
 const LYRIC_RULES = '가사 규칙:\n' +
   '1) 노래로 부르는 가사만 남기세요. 코드(G, Am7, D/F#), 악상기호·지시어(rit., a tempo, D.S., D.C., Fine, Coda, mp, mf, cresc., ×2, repeat 등), 섹션 표시(Intro, Verse, V1, Chorus, C, Bridge, 후렴, 간주 등), 작사·작곡·저작권 줄, 제목, 쪽 번호, 마디 번호는 모두 빼세요.\n' +
@@ -363,7 +396,7 @@ function lyricFix_(text, title) {
 function geminiJson_(key, parts) {
   const body = { contents: [{ parts: parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0.1 } };
   let last = '';
-  for (const model of ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.0-flash']) {
+  for (const model of models_(key)) {
     const r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent',
       { method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, payload: JSON.stringify(body), muteHttpExceptions: true });
     const code = r.getResponseCode(), txt = r.getContentText();
@@ -374,8 +407,8 @@ function geminiJson_(key, parts) {
         return JSON.parse(raw);
       } catch (e) { last = 'parse ' + e.message; continue; }
     }
-    last = code + ' ' + txt.slice(0, 150);
-    if (code === 400 || code === 401 || code === 403) break;
+    last = (last ? last + ' / ' : '') + model + ': ' + code + ' ' + txt.replace(/\s+/g, ' ').slice(0, 120); if (code === 404) dropModel_(model);
+    if (code === 401 || code === 403 || (code === 400 && /API_KEY|API key/.test(txt))) break;
   }
   throw new Error(last);
 }
@@ -386,7 +419,7 @@ function gemini_(key, b64, mime) {
     '"bpm":숫자 또는 null,"songForm":"섹션 순서(예: Intro - V1 - C - V2 - C - B - C - Outro)","lyrics":"가사 전체(아래 가사 규칙대로 정리)","chords":["악보에 나오는 코드를 순서대로"]}\n' + LYRIC_RULES;
   const body = { contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mime || 'image/jpeg', data: b64 } }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.1 } };
   let last = '';
-  for (const model of ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.0-flash']) {
+  for (const model of models_(key)) {
     const r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent',
       { method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, payload: JSON.stringify(body), muteHttpExceptions: true });
     const code = r.getResponseCode(), txt = r.getContentText();
@@ -396,8 +429,8 @@ function gemini_(key, b64, mime) {
       const raw = (t || []).map(x => x.text || '').join('').replace(/^```(?:json)?|```$/g, '').trim();
       return JSON.parse(raw);
     }
-    last = code + ' ' + txt.slice(0, 150);
-    if (code === 400 || code === 401 || code === 403) break;   // 키 문제면 다른 모델도 같음
+    last = (last ? last + ' / ' : '') + model + ': ' + code + ' ' + txt.replace(/\s+/g, ' ').slice(0, 120); if (code === 404) dropModel_(model);
+    if (code === 401 || code === 403 || (code === 400 && /API_KEY|API key/.test(txt))) break;   // 키 문제면 다른 모델도 같음
   }
   throw new Error(last);
 }
@@ -418,7 +451,7 @@ function ytform_(video, title, lyrics, hint) {
   const body = { contents: [{ parts: [{ file_data: { file_uri: url } }, { text: prompt }] }],
     generationConfig: { responseMimeType: 'application/json', temperature: 0.1, mediaResolution: 'MEDIA_RESOLUTION_LOW' } };
   let last = '';
-  for (const model of ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.0-flash']) {
+  for (const model of models_(key)) {
     const r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent',
       { method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, payload: JSON.stringify(body), muteHttpExceptions: true });
     const code = r.getResponseCode(), txt = r.getContentText();
@@ -434,8 +467,8 @@ function ytform_(video, title, lyrics, hint) {
         return { ok: true, songForm: toks.join(' - '), confidence: Number(o.confidence) || 0, sameSong: o.sameSong !== false, model: model };
       } catch (e) { last = 'parse ' + String(e.message || e); continue; }
     }
-    last = code + ' ' + txt.slice(0, 150);
-    if (code === 401 || code === 403) break;
+    last = (last ? last + ' / ' : '') + model + ': ' + code + ' ' + txt.replace(/\s+/g, ' ').slice(0, 120); if (code === 404) dropModel_(model);
+    if (code === 401 || code === 403 || (code === 400 && /API_KEY|API key/.test(txt))) break;
   }
   return { ok: false, error: '영상 분석 실패: ' + last };
 }
