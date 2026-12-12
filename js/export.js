@@ -256,17 +256,18 @@ async function runExport(conti, items, opt) {
           const { blob, img } = await loadPageImage(c.p);
           const w = c.p.w || img.naturalWidth, hh = c.p.h || img.naturalHeight;
           const objs0 = opt.anno ? await pageObjects(c.it.song, c.it.annoId, c.pi, { layers: opt.layered ? getLayers() : null }) : [];
-          if (c.crop || objs0.some(o => o.sf)) {
+          const outside = o => o.sf || (o.top != null && (o.top < 0 || o.top > hh || o.left < 0 || o.left > w));   // 악보 밖에 넣은 주석
+          if (c.crop || objs0.some(outside)) {
             // 송폼 띠·곡 믹스(잘라 낸 부분)는 합쳐서 한 장 그림으로
             const scale = Math.min(mm2px(c.dw) / (c.crop ? w * c.crop.w : w), Math.sqrt(16e6 / (w * hh)));
-            let comp = await renderComposite(img, objs0, w, hh, scale);
+            let comp = await renderComposite(img, objs0, w, hh, scale, c.crop ? { plain: true } : {});
             if (c.crop) comp = cropCanvas(comp, c.crop);
             doc.addImage(comp.toDataURL('image/jpeg', 0.92), 'JPEG', c.ix, c.iy, c.dw, c.dh, undefined, 'FAST');
           } else {
           const bytes = new Uint8Array(await blob.arrayBuffer());
           doc.addImage(bytes, blob.type === 'image/png' ? 'PNG' : 'JPEG', c.ix, c.iy, c.dw, c.dh, 'img_' + c.p.id, 'NONE');
           }
-          if (opt.anno && !(c.crop || objs0.some(o => o.sf))) {
+          if (opt.anno && !(c.crop || objs0.some(outside))) {
             const objs = await pageObjects(c.it.song, c.it.annoId, c.pi, { layers: opt.layered ? getLayers() : null });
             if (objs.length) {
               const scale = Math.min(mm2px(c.dw) / w, Math.sqrt(16e6 / (w * hh)));
@@ -297,7 +298,7 @@ async function runExport(conti, items, opt) {
           const { img } = await loadPageImage(c.p);
           const w = c.p.w || img.naturalWidth, hh = c.p.h || img.naturalHeight;
           const objs = opt.anno ? await pageObjects(c.it.song, c.it.annoId, c.pi, { layers: opt.layered ? getLayers() : null }) : [];
-          let comp = await renderComposite(img, objs, w, hh, mm2px(c.dw) / (c.crop ? w * c.crop.w : w));
+          let comp = await renderComposite(img, objs, w, hh, mm2px(c.dw) / (c.crop ? w * c.crop.w : w), c.crop ? { plain: true } : {});
           if (c.crop) comp = cropCanvas(comp, c.crop);
           ctx.drawImage(comp, mm2px(c.ix), mm2px(c.iy), mm2px(c.dw), mm2px(c.dh));
           if (c.cap) ctx.drawImage(captionCanvas(c, opt), mm2px(c.x), mm2px(c.y));

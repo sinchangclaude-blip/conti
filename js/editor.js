@@ -54,6 +54,10 @@ const ED_BGS = [
 ];
 const edBg = () => ED_BGS.find(b => b.id === localStorage.getItem('edBg')) || ED_BGS[0];
 
+// 이 기기에서 쓴 개인(파트) 주석 이름 — 프레젠테이션에서 내 주석도 함께 보이게
+function rememberMyOwner(label) {
+  try { const a = JSON.parse(localStorage.getItem('myOwners') || '[]'); if (!a.includes(label)) { a.push(label); localStorage.setItem('myOwners', JSON.stringify(a)); } } catch {}
+}
 export function openEditor(song, { annoId } = {}) {
   return new Promise(async resolve => {
     const el = h(`<div class="editor">
@@ -310,6 +314,7 @@ export function openEditor(song, { annoId } = {}) {
         } else anno = { songId: song.id, name: label, owner: label };
         setState('저장 중…');
         await saveAnnoContent(anno, content);
+        rememberMyOwner(label);
         if (!ex) annos.push(anno);
         dirty = false;
         await loadRef(); await loadPage(page, false); drawVersions();
@@ -320,6 +325,7 @@ export function openEditor(song, { annoId } = {}) {
       setState('저장 중…');
       const isNew = !anno.id;
       await saveAnnoContent(anno, content);
+      if (anno.owner) rememberMyOwner(anno.owner);
       if (isNew) { annos.push(anno); drawVersions(); }
       const fresh = await getSong(song.id);
       if (!anno.owner && leader && fresh && fresh.activeAnnoId !== anno.id) { fresh.activeAnnoId = anno.id; await saveSong(fresh); song.activeAnnoId = anno.id; }

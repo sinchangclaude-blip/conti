@@ -185,7 +185,10 @@ async function start() {
         const w = p.w || img.naturalWidth, hh = p.h || img.naturalHeight;
         const objs = showAnno ? (((await annoContent(annoFor(it))).pages || {})[p.id] || []) : [];
         const target = Math.min(2400, Math.max(1200, innerWidth * (devicePixelRatio || 1)));
-        let c = await renderComposite(img, objs, w, hh, Math.min(crop ? 1.6 : 1, target / (crop ? w * crop.w : w)));
+        const sfo = objs.find(o => o.sf);
+        const sfT = mi != null ? '' : it.flow || (sfo && sfo.text) || s.songForm || '';
+        let c = await renderComposite(img, objs, w, hh, Math.min(crop ? 1.6 : 1, target / (crop ? w * crop.w : w)),
+          crop ? { plain: true } : { sf: showAnno && sfT ? { text: sfT, pos: (sfo && sfo.sfPos) || s.songFormPos || 'top', color: sfColorOf(sfo) } : false });
         if (crop) c = cropCanvas(c, crop);
         urls.set(key, URL.createObjectURL(await canvasToBlob(c, 'image/jpeg', 0.9)));
       }
@@ -257,10 +260,14 @@ async function start() {
       const all0 = ((await annoContent(annoFor(it))).pages || {})[p.id] || [];
       const sfo = all0.find(o => o.sf);
       const objs = showAnno ? all0.filter(o => !o.sf) : [];
+      if (sfo && !crop) objs.push(sfo);
+      const sfText = mx ? it.flow : it.flow || (sfo && sfo.text) || s.songForm || '';
+      const sfInfo = { text: sfText, pos: (sfo && sfo.sfPos) || s.songFormPos || 'top', color: sfColorOf(sfo) };
       const target = Math.min(2600, Math.max(1200, Math.max(innerWidth, innerHeight) * (devicePixelRatio || 1)));
-      let c = await renderComposite(img, objs, w, hh, Math.min(crop ? 1.6 : 1, target / Math.max(crop ? w * crop.w : w, crop ? hh * crop.h : hh)));
+      // 편집기와 똑같이: 송폼 글자상자·악보 밖 주석까지 한 그림으로 (곡 믹스 부분만 띠로 따로)
+      let c = await renderComposite(img, objs, w, hh, Math.min(crop ? 1.6 : 1, target / Math.max(crop ? w * crop.w : w, crop ? hh * crop.h : hh)), crop ? { plain: true } : { sf: sfText ? sfInfo : false });
       if (crop) c = cropCanvas(c, crop);
-      return { url: URL.createObjectURL(await canvasToBlob(c, 'image/jpeg', 0.9)), sf: mx ? it.flow : it.flow || (sfo && sfo.text) || s.songForm || '', pos: (sfo && sfo.sfPos) || s.songFormPos || 'top', color: sfColorOf(sfo) };
+      return { url: URL.createObjectURL(await canvasToBlob(c, 'image/jpeg', 0.9)), sf: crop ? sfText : '', pos: sfInfo.pos, color: sfInfo.color };
     })());
     const pr = presCache.get(key); pr.catch(() => presCache.delete(key)); return pr;
   }

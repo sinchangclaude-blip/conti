@@ -106,9 +106,16 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
   lockWake(); document.addEventListener('visibilitychange', onVis);
 
   // ---- 그리기 ----
+  // 보기 설정 + 이 기기에서 내가 쓴 개인(파트) 주석은 늘 함께(편집기에서 넣은 것이 프레젠테이션에 그대로 보이게)
+  const viewLayers = () => {
+    const L = getLayers();
+    let mine = []; try { mine = JSON.parse(localStorage.getItem('myOwners') || '[]'); } catch {}
+    if (!prefs.mine || !mine.length || L.mode === 'all') return L;
+    return { mode: 'pick', base: L.mode === 'base' ? true : L.base, parts: [...new Set([...(L.mode === 'pick' ? L.parts : []), ...mine])] };
+  };
   async function render(k) {
     const pg = pages[k];
-    const key = k + ':' + prefs.anno + ':' + prefs.fit + ':' + JSON.stringify(getLayers());
+    const key = k + ':' + prefs.anno + ':' + prefs.fit + ':' + prefs.sfBand + ':' + JSON.stringify(viewLayers());
     if (cache.has(key)) return cache.get(key);
     const pr = (async () => {
       const { img: im } = await loadPageImage(pg.p);
@@ -117,14 +124,17 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
       // 잘라 낸 부분(곡 믹스)은 그 부분이 화면에 크게 오도록
       const cw = pg.crop ? w * pg.crop.w : w, ch = pg.crop ? hh * pg.crop.h : hh;
       const scale = Math.min(pg.crop ? 1.6 : 1, target / Math.max(cw, ch));
-      const objs = prefs.anno ? await pageObjects(pg.it.song, pg.it.annoId, pg.pi, { layers: getLayers() }) : [];
+      const objs = prefs.anno ? await pageObjects(pg.it.song, pg.it.annoId, pg.pi, { layers: viewLayers() }) : [];
       // 송폼 넣기로 들어간 글자는 악보 그림에서 빼고, 화면 위/아래 띠로 크게 따로 보여줌
       const all = await pageObjects(pg.it.song, pg.it.annoId, pg.pi, { layers: { mode: 'all', base: true, parts: [] } });
       const sfo = all.find(o => o.sf);
       const sf = { text: pg.mx ? pg.it.flow : pg.it.flow || (sfo && sfo.text) || pg.it.song.songForm || '', pos: (sfo && sfo.sfPos) || pg.it.song.songFormPos || 'top', color: sfColorOf(sfo) };
-      let c = await renderComposite(im, objs.filter(o => !o.sf), w, hh, scale);
+      // 편집기와 똑같이: 송폼 글자상자·악보 밖 주석까지 한 그림으로 (곡 믹스 부분만 띠로 따로)
+      const objs2 = objs.filter(o => !o.sf);
+      if (!pg.crop && prefs.sfBand && sfo) objs2.push(sfo);
+      let c = await renderComposite(im, objs2, w, hh, scale, pg.crop ? { plain: true } : { sf: prefs.sfBand && sf.text ? sf : false });
       if (pg.crop) c = cropCanvas(c, pg.crop);
-      return { url: URL.createObjectURL(await canvasToBlob(c, 'image/jpeg', 0.9)), sf };
+      return { url: URL.createObjectURL(await canvasToBlob(c, 'image/jpeg', 0.9)), sf: pg.crop ? sf : { ...sf, text: '' } };
     })();
     cache.set(key, pr);
     pr.catch(() => cache.delete(key));

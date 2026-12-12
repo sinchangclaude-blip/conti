@@ -1436,6 +1436,8 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 /* 프리젠테이션 위쪽 콘티 제목(작게) */
 .v-ctitle { position: absolute; top: max(8px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 2; max-width: 86vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: rgba(255,255,255,.72); font-size: 12.5px; font-weight: 700; pointer-events: none; transition: opacity .2s; }
 .v-ctitle:empty { display: none; }
+/* 콘티 제목 자리를 비워 두어 악보 맨 위 송폼과 겹치지 않게 */
+.present:has(.v-ctitle:not(:empty)) .v-stage, .presenter:has(.v-ctitle:not(:empty)) .pr-stage { top: calc(max(8px, env(safe-area-inset-top)) + 20px); }
 .present:not(.ui-hidden) .v-ctitle, .presenter.bars .v-ctitle { opacity: 0; }
 .present .v-live, .presenter .v-live { top: calc(max(8px, env(safe-area-inset-top)) + 22px); }
 
