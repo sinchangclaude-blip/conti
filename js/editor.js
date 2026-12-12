@@ -1658,20 +1658,58 @@ export function openEditor(song, { annoId } = {}) {
     let ignorePointer = null, penDown = null;          // 펜이 화면에 닿아 있는지(기기마다 버튼 신호가 달라서 직접 기억)
     const penUp = e => { if (penDown === e.pointerId) penDown = null; };
     stage.addEventListener('pointerup', penUp, true); stage.addEventListener('pointercancel', penUp, true);
-    // 펜을 화면에서 살짝 띄운 채(호버) 버튼을 누르면 그때만 신호를 주는 기기도 있어서 기억해 둠
-    let hoverBtnAt = 0;
-    stage.addEventListener('pointermove', e => { if (e.pointerType === 'pen' && !(e.buttons & 1) && isEraseButton(e)) hoverBtnAt = Date.now(); }, true);
+    // ---- 펜 옆 버튼 = 지우개 켜고 끄기(토글) ----
+    // 펜을 화면에서 살짝 띄운 채 버튼을 '딸깍' 누르면 지우개 ↔ 원래 도구.
+    // 갤럭시처럼 버튼 신호를 '압력 0인 누름'으로 보내는 기기도 잡음
+    let btnToggle = null, hoverBtn = false, lastToggle = 0;
+    const toggleOn = () => localStorage.getItem('penBtnToggle') !== '0';
+    function togglePenEraser() {
+      if (Date.now() - lastToggle < 450) return; lastToggle = Date.now();
+      if (btnToggle || (tool === 'eraser' && !penErase)) {
+        const prev = btnToggle ? btnToggle.prev : 'pen'; btnToggle = null;
+        el.classList.remove('pen-erasing', 'pen-toggle'); setTool(prev);
+        toast('✍ 펜으로 돌아왔어요');
+      } else {
+        if (!fabric.EraserBrush) return;
+        if (!visible) { toast('주석이 숨겨져 있어요. 「주석 보기」를 켜면 지울 수 있어요'); return; }
+        btnToggle = { prev: tool === 'eraser' ? 'pen' : tool };
+        setTool('eraser'); el.classList.add('pen-erasing', 'pen-toggle');
+        toast('🧽 지우개로 바꿨어요 — 펜 버튼을 한 번 더 누르면 펜으로 돌아가요');
+      }
+      try { navigator.vibrate && navigator.vibrate(25); } catch {}
+    }
+    // 다른 도구를 직접 고르면 토글 상태 해제
+    el.addEventListener('click', e => { if (btnToggle && e.target.closest('button[data-tool], .tool[data-tool]')) { btnToggle = null; el.classList.remove('pen-erasing', 'pen-toggle'); } }, true);
+    const hoverBtnSignal = e => e.pointerType === 'pen' && penDown !== e.pointerId &&
+      (isEraseButton(e) || (e.buttons !== 0 && !(e.pressure > 0)));
+    const onHover = e => {
+      if (e.pointerType !== 'pen') return;
+      if (e.buttons === 0 && penDown === e.pointerId) penDown = null;   // 뗀 신호를 놓쳤어도 공중이면 '안 닿음'
+      if (penDown === e.pointerId) return;
+      const now = hoverBtnSignal(e);
+      if (now && !hoverBtn && toggleOn()) togglePenEraser();
+      hoverBtn = now;
+    };
+    stage.addEventListener('pointermove', onHover, true);
+    stage.addEventListener('pointerover', onHover, true);
+    stage.addEventListener('pointerleave', e => { if (e.pointerType === 'pen') hoverBtn = false; }, true);
     stage.addEventListener('pointerdown', e => {
       ignorePointer = null;
+      // 화면에 닿지 않았는데(압력 0) 누름 신호 = 공중에서 펜 버튼을 누른 것
+      if (e.pointerType === 'pen' && !(e.pressure > 0) && toggleOn()) {
+        e.stopPropagation(); e.preventDefault(); ignorePointer = e.pointerId;
+        if (!hoverBtn) togglePenEraser(); hoverBtn = true; return;
+      }
       if (e.pointerType === 'pen') penDown = e.pointerId;
-      const fromHover = e.pointerType === 'pen' && Date.now() - hoverBtnAt < 700;
-      if (!isEraseButton(e) && !fromHover) return;
+      if (!isEraseButton(e)) return;
+      if (btnToggle) return;   // 이미 지우개 모드
       e.stopPropagation(); e.preventDefault();
-      if (startPenErase(e) && !isEraseButton(e)) penErase.sticky = true;   // 닿은 뒤엔 버튼 신호가 사라져도 뗄 때까지 지우개
+      startPenErase(e);        // 닿은 채 버튼을 누르는 기기: 누르는 동안만 지우개
     }, true);
+    stage.addEventListener('pointerup', e => { if (e.pointerType === 'pen' && ignorePointer === e.pointerId) hoverBtn = false; }, true);
     stage.addEventListener('pointermove', e => {
       if (ignorePointer === e.pointerId) { e.stopPropagation(); return; }
-      if (!penErase && e.pointerType === 'pen' && isEraseButton(e) && ((e.buttons & 1) || penDown === e.pointerId)) { // 화면에 닿은 상태에서 버튼이 눌림
+      if (!penErase && !btnToggle && e.pointerType === 'pen' && isEraseButton(e) && penDown === e.pointerId) { // 화면에 닿은 상태에서 버튼이 눌림
         e.stopPropagation(); e.preventDefault();
         startPenErase(e);
         return;
@@ -1691,7 +1729,9 @@ export function openEditor(song, { annoId } = {}) {
     };
     stage.addEventListener('pointerup', endPenErase, true);
     stage.addEventListener('pointercancel', endPenErase, true);
-    stage.addEventListener('contextmenu', e => e.preventDefault());
+    let hoverPenAt = 0; stage.addEventListener('pointermove', e => { if (e.pointerType === 'pen') hoverPenAt = Date.now(); }, true);
+    // 일부 기기는 공중에서 펜 버튼을 누르면 '오른쪽 클릭(메뉴)' 신호만 보냄
+    stage.addEventListener('contextmenu', e => { e.preventDefault(); if (penDown == null && Date.now() - hoverPenAt < 600 && toggleOn()) togglePenEraser(); });
     // 지우개 도구로 문지를 때도 잠긴 기본 주석 위면 관리자 비밀번호 묻기(말없이 안 지워지는 일 없게)
     canvas.on('mouse:move', opt => { if (tool === 'eraser' && opt.e.buttons && !penErase && lockedHitAt(opt.e)) blockedErase(); });
 
