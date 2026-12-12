@@ -63,8 +63,9 @@ export function ytButton(song, { cls = '' } = {}) {
 // 떠 있는 작은 플레이어: 악보를 가리지 않게 크게 · 작게 · 소리만 바꿔 가며 들음. 끌어서 옮길 수 있음
 let fp = null;
 const FP_MODES = [['big', '크게'], ['mini', '작게'], ['audio', '소리만']];
+export function closeVideo() { if (fp) { fp.remove(); fp = null; } }
 export function playVideo(url, title = '') {
-  const v = parseYouTube(url);
+  const v = url && typeof url === 'object' ? url : parseYouTube(url);
   if (!v) { window.open('https://www.youtube.com/results?search_query=' + encodeURIComponent((title + ' 찬양').trim()), '_blank', 'noopener'); return; }
   const src = ytEmbed(v) + '&autoplay=1&enablejsapi=1&origin=' + encodeURIComponent(location.origin);
   if (fp) fp.remove();
@@ -80,8 +81,9 @@ export function playVideo(url, title = '') {
     </div>
     <div class="yf-frame"><iframe src="${esc(src)}" title="${esc(title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
   </div>`);
-  ($('#modalRoot') || document.body).appendChild(fp);
+  (document.fullscreenElement || $('#modalRoot') || document.body).appendChild(fp);   // 전체 화면 프리젠테이션 위에도 보이게
   const el = fp, ifr = $('iframe', el);
+  ['touchstart', 'touchend', 'pointerdown', 'pointerup', 'click'].forEach(t => el.addEventListener(t, e => e.stopPropagation()));   // 프리젠테이션 화면이 넘어가지 않게
   const cmd = func => { try { ifr.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args: [] }), '*'); } catch {} };
   const setMode = m => {
     mode = m; localStorage.setItem('ytMode', m);

@@ -1,7 +1,7 @@
 // 공유 링크 보기 페이지: 앱 설치·비밀번호 없이 콘티 하나를 보기 전용으로 보여 줌
 import { $, $$, h, esc, icons, toast, keyName, tempoLabel, fmtDate, base64ToBlob, blobToImage, canvasToBlob } from './util.js';
 import { renderComposite } from './compose.js';
-import { createRefPanel, itemVideo } from './media.js';
+import { createRefPanel, itemVideo, playVideo, closeVideo } from './media.js';
 import './tooltip.js';
 import { startFollower, liveActive, memoSender } from './live.js';
 import { quickMemo } from './quickmemo.js';
@@ -245,6 +245,7 @@ async function start() {
         <button class="pr-btn pr-close" title="닫기"><i data-lucide="x"></i></button>
         <div class="pr-info"></div>
         <button class="pr-btn pr-list" title="곡 목록"><i data-lucide="list-music"></i><span>곡 목록</span></button>
+        ${items.some(it => itemVideo(it, songsById.get(it.songId))) ? '<button class="pr-btn pr-listen" title="이 곡 레퍼런스 듣기(크게·작게·소리만)"><i data-lucide="headphones"></i><span>듣기</span></button>' : ''}
         <button class="pr-btn pr-anno" title="주석 켜기/끄기"><i data-lucide="pen-line"></i><span></span></button>
         <button class="pr-btn pr-two" title="가로 화면에서 두 쪽씩 보기"><i data-lucide="book-open"></i><span>두 쪽</span></button>
         <button class="pr-btn pr-full" title="전체 화면"><i data-lucide="maximize"></i></button>
@@ -297,7 +298,7 @@ async function start() {
       document.removeEventListener('keydown', onKey); window.removeEventListener('popstate', onPop); document.removeEventListener('visibilitychange', onVis);
       if (memoOut && qm.packAll()) memoOut.clear();
       if (follower) follower.stop();
-      qm.destroy();
+      qm.destroy(); closeVideo();
       try { wake && wake.release(); } catch {}
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
       if (fromPop !== true) history.back();
@@ -314,6 +315,8 @@ async function start() {
     $('.pr-zone.next', pv).onclick = () => go(1);
     $('.pr-stage', pv).onclick = () => { if (pv.classList.contains('bars')) pv.classList.remove('bars'); else showBars(); };
     $('.pr-close', pv).onclick = () => close();
+    const lb = $('.pr-listen', pv);
+    if (lb) lb.onclick = e => { e.stopPropagation(); const [a] = all[k], it = items[a], s = songsById.get(it.songId), v = itemVideo(it, s); if (v) playVideo(v, `${a + 1}. ${s.title}`); else toast('이 곡에는 레퍼런스 영상이 없어요'); };
     $('.pr-list', pv).onclick = () => { const d = $('.pr-drawer', pv); d.hidden = !d.hidden; showBars(); };
     $('.pr-drawer', pv).onclick = e => { const b = e.target.closest('[data-song]'); if (!b) return; userNav(); k = all.findIndex(([a]) => a === +b.dataset.song); $('.pr-drawer', pv).hidden = true; show(); showBars(1500); };
     $('.pr-anno', pv).onclick = () => { showAnno = !showAnno; $('#toggleAnno span').textContent = showAnno ? '주석 끄기' : '주석 켜기'; show(); showBars(); };

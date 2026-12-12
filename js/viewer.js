@@ -3,7 +3,7 @@
 import { $, $$, h, esc, icons, toast, keyName, canvasToBlob } from './util.js';
 import { getSong } from './store.js';
 import { pageObjects, loadPageImage, renderComposite } from './render.js';
-import { openListen, itemVideo } from './media.js';
+import { openListen, itemVideo, playVideo, closeVideo } from './media.js';
 import { getLayers, layerPicker, viewLabel } from './parts.js';
 import { listAnnos, api } from './store.js';
 import { startLeader, startFollower, memoSender } from './live.js';
@@ -207,7 +207,13 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
   if (onExport) $('.v-export', el).onclick = () => onExport();
   const songsById = new Map(items.map(it => [it.song.id, it.song]));
   if (!(items.some(it => itemVideo(it, it.song)) || conti.playlist)) $('.v-listen', el).remove();
-  else $('.v-listen', el).onclick = () => openListen(conti, songsById);
+  // 듣기: 지금 곡의 레퍼런스 영상을 떠 있는 플레이어(크게·작게·소리만)로 — 악보를 보면서 들을 수 있게
+  else $('.v-listen', el).onclick = () => {
+    const it = pages[i].it, v = itemVideo(it, it.song);
+    if (v) playVideo(v, `${pages[i].idx + 1}. ${it.song.title}`);
+    else if (conti.playlist) openListen(conti, songsById);
+    else toast('이 곡에는 레퍼런스 영상이 없어요');
+  };
   $('.v-full', el).onclick = () => {
     if (document.fullscreenElement) document.exitFullscreen();
     else if (el.requestFullscreen) el.requestFullscreen().catch(() => toast('이 기기에서는 전체 화면을 지원하지 않아요'));
@@ -221,6 +227,7 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
     if (follower && memoOut && qm.packAll()) memoOut.clear();   // 단원이 나가면 그 사람 메모도 사라짐
     if (leader) leader.stop();
     qm.destroy();
+    closeVideo();
     if (follower) follower.stop();
     document.removeEventListener('keydown', onKey);
     document.removeEventListener('visibilitychange', onVis);
