@@ -252,11 +252,13 @@ export function parseYouTube(url) {
   return { id, list };
 }
 export const ytThumb = id => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
+// youtube.com 으로 재생: 이 브라우저에 유튜브 프리미엄 계정으로 로그인돼 있으면 광고 없이 나옴
+// (예전엔 youtube-nocookie.com 이라 로그인 정보가 안 넘어가서 프리미엄이어도 광고가 나왔음)
 export const ytEmbed = ({ id, list, ids }) => {
   const q = 'rel=0&playsinline=1&modestbranding=1';
-  if (ids && ids.length) return `https://www.youtube-nocookie.com/embed/${ids[0]}?${q}&playlist=${ids.slice(1).join(',')}`;
-  if (id) return `https://www.youtube-nocookie.com/embed/${id}?${q}${list ? '&list=' + list : ''}`;
-  return `https://www.youtube-nocookie.com/embed/videoseries?${q}&list=${list}`;
+  if (ids && ids.length) return `https://www.youtube.com/embed/${ids[0]}?${q}&playlist=${ids.slice(1).join(',')}`;
+  if (id) return `https://www.youtube.com/embed/${id}?${q}${list ? '&list=' + list : ''}`;
+  return `https://www.youtube.com/embed/videoseries?${q}&list=${list}`;
 };
 export const ytOpenUrl = ({ id, list, ids }) => {
   if (ids && ids.length) return `https://www.youtube.com/watch_videos?video_ids=${ids.join(',')}`;
