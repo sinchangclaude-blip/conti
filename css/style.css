@@ -1394,3 +1394,18 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .yt-float[data-mode="mini"] .yf-title { display: none; }
 .yt-float[data-mode="audio"] .yf-play { background: #e03131; }
 @media (max-width: 520px) { .yt-float { bottom: 150px; right: 8px; } .yt-float[data-mode="mini"] { width: 220px; } .yf-ext { display: none !important; } }
+
+/* 프리젠테이션: 처음엔 악보만, 가운데를 누르면 메뉴·정보 */
+.present.ui-hidden .v-next, .present.ui-hidden .v-dots { opacity: 0; pointer-events: none; transition: opacity .25s; }
+.present .v-next, .present .v-dots { transition: opacity .25s; }
+.v-tap-hint { position: absolute; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 4; background: rgba(20,18,40,.82); color: #fff; padding: 9px 16px; border-radius: 999px; font-size: 14px; white-space: nowrap; pointer-events: none; transition: opacity .5s; }
+.v-tap-hint.out { opacity: 0; }
+@media (max-width: 600px) {
+  .present .v-info { flex: 1 1 100%; order: 3; flex-wrap: nowrap; overflow: hidden; }
+  .present .v-info .flow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .present .v-info b { flex: none; max-width: 55%; }
+  .present .v-tools { flex: 1; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .present .v-tools::-webkit-scrollbar { display: none; }
+  .present .v-btn { flex: none; }
+  .v-tap-hint { font-size: 12.5px; white-space: normal; width: max-content; max-width: 90vw; text-align: center; }
+}

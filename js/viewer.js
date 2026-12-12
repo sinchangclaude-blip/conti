@@ -260,9 +260,13 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
   // 시작하면 바로 전체 화면(지원하는 기기)
   if (el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen().catch(() => {});
   show(i);
-  showUi();
-  if (!localStorage.getItem('presentHint')) {
-    localStorage.setItem('presentHint', '1');
-    toast('오른쪽을 누르거나 밀면 다음, 왼쪽은 이전. 페이지 터너·화살표 키도 돼요');
-  }
+  // 처음엔 악보만 크게: 메뉴·곡 정보는 숨기고, 가운데를 누르면 나타남(몇 번만 안내)
+  el.classList.add('ui-hidden');
+  { const n = +(localStorage.getItem('presentTapHint') || 0);
+    if (n < 3) {
+      localStorage.setItem('presentTapHint', n + 1);
+      const tip = h('<div class="v-tap-hint"><b>가운데</b>를 누르면 메뉴·곡 정보 · <b>오른쪽/왼쪽</b>을 누르면 넘기기</div>');
+      el.appendChild(tip); setTimeout(() => tip.classList.add('out'), 2600); setTimeout(() => tip.remove(), 3200);
+    } }
+
 }
