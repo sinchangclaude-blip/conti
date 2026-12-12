@@ -1373,3 +1373,24 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 [data-theme="dark"] .sel-menu { background: rgba(30,28,50,.97); }
 .nudge-pad.left { right: auto; left: 14px; }
 @media (max-width: 760px) { .sel-menu button { height: 40px; padding: 0 9px; } .sel-menu button span { font-size: 12px; } .nudge-pad.left { left: 8px; } }
+
+/* 떠 있는 영상 플레이어 */
+.yt-float { position: fixed; right: 12px; bottom: 84px; z-index: 900; background: #15132b; color: #fff; border-radius: 14px; box-shadow: 0 10px 34px rgba(0,0,0,.35); overflow: hidden; width: min(640px, calc(100vw - 24px)); touch-action: none; }
+.yt-float[data-mode="mini"] { width: min(300px, calc(100vw - 24px)); }
+.yt-float[data-mode="audio"] { width: min(420px, calc(100vw - 24px)); border-radius: 999px; }
+.yf-bar { display: flex; align-items: center; gap: 4px; padding: 4px 6px; cursor: grab; user-select: none; }
+.yt-float.dragging .yf-bar { cursor: grabbing; }
+.yf-bar button, .yf-bar a { border: 0; background: transparent; color: #fff; height: 32px; min-width: 32px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0 6px; font-size: 12px; font-weight: 700; }
+.yf-bar button:hover, .yf-bar a:hover { background: rgba(255,255,255,.14); }
+.yf-bar svg { width: 18px; height: 18px; }
+.yf-grip { opacity: .55; display: inline-flex; }
+.yf-title { flex: 1; min-width: 0; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.yf-modes { display: inline-flex; background: rgba(255,255,255,.1); border-radius: 9px; padding: 2px; }
+.yf-modes button { height: 26px; padding: 0 8px; }
+.yf-modes button.on { background: #fff; color: #15132b; }
+.yf-frame { position: relative; aspect-ratio: 16 / 9; background: #000; }
+.yf-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.yt-float[data-mode="audio"] .yf-frame { position: absolute; width: 2px; height: 2px; opacity: 0; pointer-events: none; overflow: hidden; aspect-ratio: auto; }   /* 화면은 숨기고 소리만 */
+.yt-float[data-mode="mini"] .yf-title { display: none; }
+.yt-float[data-mode="audio"] .yf-play { background: #e03131; }
+@media (max-width: 520px) { .yt-float { bottom: 150px; right: 8px; } .yt-float[data-mode="mini"] { width: 220px; } .yf-ext { display: none !important; } }

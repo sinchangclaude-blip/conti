@@ -60,15 +60,63 @@ export function ytButton(song, { cls = '' } = {}) {
   const has = !!parseYouTube(song && song.youtube);
   return `<button type="button" class="yt-btn ${has ? '' : 'none'} ${cls}" data-yt="${esc((song && song.youtube) || '')}" data-q="${esc((song && song.title) || '')}" title="${has ? '레퍼런스 영상 바로 보기' : '영상 없음 — 유튜브에서 찾기'}" aria-label="${has ? '영상 보기' : '유튜브에서 찾기'}">${YT_SVG}</button>`;
 }
+// 떠 있는 작은 플레이어: 악보를 가리지 않게 크게 · 작게 · 소리만 바꿔 가며 들음. 끌어서 옮길 수 있음
+let fp = null;
+const FP_MODES = [['big', '크게'], ['mini', '작게'], ['audio', '소리만']];
 export function playVideo(url, title = '') {
   const v = parseYouTube(url);
   if (!v) { window.open('https://www.youtube.com/results?search_query=' + encodeURIComponent((title + ' 찬양').trim()), '_blank', 'noopener'); return; }
-  const src = ytEmbed(v) + '&autoplay=1';
-  const body = h(`<div class="yt-player">
-    <div class="yt-frame"><iframe src="${esc(src)}" title="${esc(title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen"></iframe></div>
-    <div class="row-between yt-foot"><span class="muted small">화면이 안 나오면 유튜브에서 열어 주세요</span><a class="btn ghost sm" target="_blank" rel="noopener" href="${esc(ytOpenUrl(v))}"><i data-lucide="external-link"></i>유튜브에서 열기</a></div>
+  const src = ytEmbed(v) + '&autoplay=1&enablejsapi=1&origin=' + encodeURIComponent(location.origin);
+  if (fp) fp.remove();
+  let mode = localStorage.getItem('ytMode') || 'mini', playing = true;
+  fp = h(`<div class="yt-float" role="dialog" aria-label="레퍼런스 영상">
+    <div class="yf-bar">
+      <span class="yf-grip" title="끌어서 옮기기"><i data-lucide="grip-vertical"></i></span>
+      <button class="yf-play" title="재생 / 일시정지"><i data-lucide="pause"></i></button>
+      <b class="yf-title">${esc(title || '레퍼런스 영상')}</b>
+      <div class="yf-modes">${FP_MODES.map(([m, l]) => `<button data-m="${m}" title="${l}">${l}</button>`).join('')}</div>
+      <a class="yf-ext" target="_blank" rel="noopener" href="${esc(ytOpenUrl(v))}" title="유튜브에서 열기"><i data-lucide="external-link"></i></a>
+      <button class="yf-x" title="닫기"><i data-lucide="x"></i></button>
+    </div>
+    <div class="yf-frame"><iframe src="${esc(src)}" title="${esc(title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
   </div>`);
-  modal({ title: '▶ ' + (title || '레퍼런스 영상'), body, wide: true, className: 'yt-modal' });
+  ($('#modalRoot') || document.body).appendChild(fp);
+  const el = fp, ifr = $('iframe', el);
+  const cmd = func => { try { ifr.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args: [] }), '*'); } catch {} };
+  const setMode = m => {
+    mode = m; localStorage.setItem('ytMode', m);
+    el.dataset.mode = m;
+    $$('.yf-modes button', el).forEach(b => b.classList.toggle('on', b.dataset.m === m));
+    keepIn();
+  };
+  const keepIn = () => {   // 화면 밖으로 나가지 않게
+    const r = el.getBoundingClientRect();
+    if (!el.style.left) return;
+    const x = Math.max(4, Math.min(r.left, innerWidth - r.width - 4)), y = Math.max(4, Math.min(r.top, innerHeight - r.height - 4));
+    el.style.left = x + 'px'; el.style.top = y + 'px';
+  };
+  el.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.m) setMode(b.dataset.m);
+    else if (b.classList.contains('yf-x')) { el.remove(); fp = null; }
+    else if (b.classList.contains('yf-play')) {
+      playing = !playing; cmd(playing ? 'playVideo' : 'pauseVideo');
+      b.innerHTML = `<i data-lucide="${playing ? 'pause' : 'play'}"></i>`; icons();
+    }
+  });
+  // 끌어서 옮기기(막대 아무 곳이나)
+  const bar = $('.yf-bar', el);
+  bar.addEventListener('pointerdown', e => {
+    if (e.target.closest('button, a')) return;
+    const r = el.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+    el.style.right = 'auto'; el.style.bottom = 'auto'; el.style.left = r.left + 'px'; el.style.top = r.top + 'px';
+    bar.setPointerCapture(e.pointerId); el.classList.add('dragging');
+    const mv = ev => { el.style.left = Math.max(4, Math.min(ev.clientX - dx, innerWidth - r.width - 4)) + 'px'; el.style.top = Math.max(4, Math.min(ev.clientY - dy, innerHeight - el.offsetHeight - 4)) + 'px'; };
+    const up = () => { bar.removeEventListener('pointermove', mv); bar.removeEventListener('pointerup', up); bar.removeEventListener('pointercancel', up); el.classList.remove('dragging'); };
+    bar.addEventListener('pointermove', mv); bar.addEventListener('pointerup', up); bar.addEventListener('pointercancel', up);
+  });
+  window.addEventListener('resize', keepIn);
+  setMode(mode);
   icons();
 }
 // 어디서 눌러도(카드 열기보다 먼저) 영상 창을 띄움
