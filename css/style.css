@@ -1440,6 +1440,10 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .present:has(.v-ctitle:not(:empty)) .v-stage, .presenter:has(.v-ctitle:not(:empty)) .pr-stage { top: calc(max(8px, env(safe-area-inset-top)) + 20px); }
 .present:not(.ui-hidden) .v-ctitle, .presenter.bars .v-ctitle { opacity: 0; }
 .present .v-live, .presenter .v-live { top: calc(max(8px, env(safe-area-inset-top)) + 22px); }
+/* 실시간(LIVE 따라보기 몇 명) 표시까지 있으면 그 줄 아래에서 악보 시작 — 송폼을 가리지 않게 */
+.present:has(.v-live):has(.v-ctitle:not(:empty)) .v-stage, .presenter:has(.v-live):has(.v-ctitle:not(:empty)) .pr-stage { top: calc(max(8px, env(safe-area-inset-top)) + 52px); }
+.present:has(.v-live):not(:has(.v-ctitle:not(:empty))) .v-stage, .presenter:has(.v-live):not(:has(.v-ctitle:not(:empty))) .pr-stage { top: calc(max(8px, env(safe-area-inset-top)) + 32px); }
+.present:has(.v-live):not(:has(.v-ctitle:not(:empty))) .v-live, .presenter:has(.v-live):not(:has(.v-ctitle:not(:empty))) .v-live { top: max(8px, env(safe-area-inset-top)); }
 
 .presenter.qm-on .pr-zone { display: none; }
 .presenter .qm-cv { z-index: 3; }
