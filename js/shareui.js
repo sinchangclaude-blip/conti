@@ -11,7 +11,8 @@ export async function shareDialog(c, { kind = 'conti', annoId = '' } = {}) {
     <div class="share-link"><span class="spinner"></span> 링크를 만드는 중…</div>
     <div class="btn-row share-btns" hidden>
       <button class="btn primary" data-s="copy"><i data-lucide="copy"></i>링크 복사</button>
-      ${navigator.share ? '<button class="btn ghost" data-s="send"><i data-lucide="send"></i>카톡 등으로 보내기</button>' : ''}
+      <button class="btn kakao-btn sm-k" data-s="kakao"><i data-lucide="message-circle"></i>카카오톡 공유</button>
+      ${navigator.share ? '<button class="btn ghost" data-s="send"><i data-lucide="send"></i>다른 앱으로</button>' : ''}
       <a class="btn ghost" data-s="open" target="_blank" rel="noopener"><i data-lucide="external-link"></i>열어 보기</a>
     </div>
     <div class="kakao-box" hidden>
@@ -23,7 +24,7 @@ export async function shareDialog(c, { kind = 'conti', annoId = '' } = {}) {
       <textarea class="input sm-text" rows="12"></textarea>
       <div class="btn-row">
         <button class="btn primary" data-s="copymsg"><i data-lucide="clipboard-copy"></i>메시지 복사</button>
-        ${navigator.share ? '<button class="btn ghost" data-s="sendmsg"><i data-lucide="send"></i>메시지 보내기(카톡 등)</button>' : ''}
+        ${navigator.share ? '<button class="btn ghost" data-s="sendmsg"><i data-lucide="send"></i>메시지 보내기(다른 앱)</button>' : ''}
       </div>
     </div>
     <p class="muted small" style="margin-top:14px">링크가 퍼져서 곤란하면 <button class="btn text sm" data-s="renew">새 링크 만들기</button>를 누르세요. 예전 링크는 더 이상 열리지 않아요.</p>
@@ -81,13 +82,17 @@ ${appBase}
     try {
       if (!window.Kakao) await loadScript('https://t1.kakaocdn.net/kakao_js_sdk/2.8.2/kakao.min.js');
       if (!window.Kakao.isInitialized()) window.Kakao.init(kkey);
-      const title = isSong ? `🎵 ${c.title || '악보'}` : `🎵 ${c.date ? fmtDate(c.date) + ' ' : ''}${c.service || ''} 찬양 콘티`.replace(/\s+/g, ' ').trim();
-      const desc = isSong ? '셀라찬양단 악보 · 앱 설치 없이 바로 보기' : ((c.title ? `「${c.title}」` : '') + (c.leader ? ` 인도 ${c.leader}` : '') + (order ? '\n' + order.split('\n').slice(0, 6).join('\n') : '')).trim();
+      const head = isSong ? `🎵 ${c.title || '악보'}` : `🎵 ${c.date ? fmtDate(c.date) + ' ' : ''}${c.service || ''} 찬양 콘티`.replace(/\s+/g, ' ').trim();
+      const sub = isSong ? '셀라찬양단 악보' : [c.title ? `「${c.title}」` : '', c.leader ? `인도 ${c.leader}` : ''].filter(Boolean).join(' · ');
+      // 카카오 글 메시지는 200자까지: 곡 목록이 들어가도록 줄이기
+      let text = [head, sub, order].filter(Boolean).join('\n');
+      if (text.length > 198) { const lines = text.split('\n'); while (lines.length > 3 && lines.join('\n').length > 190) lines.pop(); text = lines.join('\n') + '\n…'; }
       const link = { webUrl: url, mobileWebUrl: url };
       const liveUrl = url + '&live=1';
       window.Kakao.Share.sendDefault({
-        objectType: 'feed',
-        content: { title: title.slice(0, 200), description: desc.slice(0, 400), imageUrl: new URL('icons/icon-512.png', appBase).href, imageWidth: 512, imageHeight: 512, link },
+        objectType: 'text',
+        text,
+        link,
         buttons: isSong ? [{ title: '악보 보기', link }] : [{ title: '콘티·악보 보기', link }, { title: '실시간 따라가기', link: { webUrl: liveUrl, mobileWebUrl: liveUrl } }]
       });
     } catch (e) { toast('카카오톡 공유 실패: ' + e.message + ' (카카오 디벨로퍼스에 사이트 도메인이 등록됐는지 확인)', 'error'); }

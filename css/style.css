@@ -1457,3 +1457,5 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .kakao-btn small { font-weight: 600; opacity: .7; }
 .kakao-btn:hover { background: #f5dc00; }
 .kakao-hint { margin: 6px 0 0; }
+
+.kakao-btn.sm-k { width: auto; padding: 0 14px; display: inline-flex; flex-wrap: nowrap; }
