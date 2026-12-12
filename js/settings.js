@@ -67,10 +67,10 @@ export async function renderSettings() {
       <details class="ai-key"><summary><b>AI 인식 켜기 (무료·꼭 권장)</b> — 가사 정리·송폼·영상 송폼은 AI 키가 있어야 정확해요</summary>
         <ol class="small">
           <li><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> 에 교회 구글 계정으로 로그인</li>
-          <li><b>API 키 만들기</b> → 만들어진 키(AIza…로 시작)를 복사</li>
+          <li><b>API 키 만들기</b> → 만들어진 키(<b>AQ.…</b> 또는 AIza…로 시작)를 <b>키 복사</b> 버튼으로 복사</li>
           <li>아래 칸에 붙여넣고 <b>저장</b> — 키는 구글 시트 쪽 서버에만 저장되고 다른 기기엔 보이지 않아요</li>
         </ol>
-        <div class="row"><input id="aiKeyIn" type="password" placeholder="AIza… (지우려면 빈 칸으로 저장)" autocomplete="off"><button class="btn primary sm" id="aiKeySave">저장</button></div>
+        <div class="row"><input id="aiKeyIn" type="password" placeholder="AQ.… 또는 AIza… (지우려면 빈 칸으로 저장)" autocomplete="off"><button class="btn primary sm" id="aiKeySave">저장</button></div>
         <p class="muted small">무료 사용량 안에서는 비용이 들지 않아요. 악보 사진이 구글 AI로 보내져 읽혀요.</p>
       </details>
     </section>
@@ -181,7 +181,7 @@ export async function renderSettings() {
     if (!cfg.connected) return toast('먼저 구글 시트에 연결해 주세요');
     { const { requireAdmin } = await import('./admin.js'); if (!(await requireAdmin('AI 키 설정'))) return; }
     const v = $('#aiKeyIn').value.trim();
-    if (v && !/^AIza[\w-]{20,}$/.test(v)) return toast('키 모양이 달라요. AIza로 시작하는 키를 붙여넣어 주세요');
+    if (v && !/^(AIza[\w-]{20,}|AQ\.[\w.-]{20,})$/.test(v)) return toast('키 모양이 달라요. AQ. 또는 AIza로 시작하는 키를 그대로 붙여넣어 주세요');
     try { const r = await api('aiKey', { value: v }); $('#aiKeyIn').value = ''; toast(r.ai ? 'AI 키가 작동해요 — AI 인식을 켰어요' : 'AI 키를 지웠어요', 'ok'); afState(); }
     catch (e) { toast(/unknown|action/i.test(e.message) ? 'Apps Script 코드를 새 버전으로 바꿔 주세요' : '저장 안 됨: ' + e.message, 'error'); }
   };

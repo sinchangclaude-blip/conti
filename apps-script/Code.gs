@@ -288,7 +288,7 @@ function aiPing_(key) {
   try { const o = geminiJson_(key, [{ text: 'JSON으로만 답하세요: {"ok":true}' }]); return { ok: !!o, model: 'gemini' }; }
   catch (e) {
     const m = String(e.message || e);
-    return { ok: false, error: /API_KEY_INVALID|API key not valid|400/.test(m) ? 'AI 키가 맞지 않아요(키를 다시 복사해 주세요)' : /429|RESOURCE_EXHAUSTED|quota/i.test(m) ? 'AI 무료 사용량을 다 썼어요(내일 다시 되거나, 다른 키를 쓰세요)' : /403|PERMISSION/.test(m) ? 'AI 키에 권한이 없어요(Generative Language API 사용 설정 확인)' : 'AI 시험 실패: ' + m.slice(0, 120) };
+    return { ok: false, error: /API_KEY_INVALID|API key not valid|400|401|UNAUTHENTICATED/.test(m) ? 'AI 키가 맞지 않아요(키를 다시 복사해 주세요)' : /429|RESOURCE_EXHAUSTED|quota/i.test(m) ? 'AI 무료 사용량을 다 썼어요(내일 다시 되거나, 다른 키를 쓰세요)' : /403|PERMISSION/.test(m) ? 'AI 키에 권한이 없어요(Generative Language API 사용 설정 확인)' : 'AI 시험 실패: ' + m.slice(0, 120) };
   }
 }
 
@@ -344,8 +344,8 @@ function geminiJson_(key, parts) {
   const body = { contents: [{ parts: parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0.1 } };
   let last = '';
   for (const model of ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.0-flash']) {
-    const r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + encodeURIComponent(key),
-      { method: 'post', contentType: 'application/json', payload: JSON.stringify(body), muteHttpExceptions: true });
+    const r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent',
+      { method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, payload: JSON.stringify(body), muteHttpExceptions: true });
     const code = r.getResponseCode(), txt = r.getContentText();
     if (code === 200) {
       try {
@@ -367,8 +367,8 @@ function gemini_(key, b64, mime) {
   const body = { contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mime || 'image/jpeg', data: b64 } }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.1 } };
   let last = '';
   for (const model of ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.0-flash']) {
-    const r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + encodeURIComponent(key),
-      { method: 'post', contentType: 'application/json', payload: JSON.stringify(body), muteHttpExceptions: true });
+    const r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent',
+      { method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, payload: JSON.stringify(body), muteHttpExceptions: true });
     const code = r.getResponseCode(), txt = r.getContentText();
     if (code === 200) {
       const j = JSON.parse(txt);
@@ -399,8 +399,8 @@ function ytform_(video, title, lyrics, hint) {
     generationConfig: { responseMimeType: 'application/json', temperature: 0.1, mediaResolution: 'MEDIA_RESOLUTION_LOW' } };
   let last = '';
   for (const model of ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.0-flash']) {
-    const r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + encodeURIComponent(key),
-      { method: 'post', contentType: 'application/json', payload: JSON.stringify(body), muteHttpExceptions: true });
+    const r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent',
+      { method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, payload: JSON.stringify(body), muteHttpExceptions: true });
     const code = r.getResponseCode(), txt = r.getContentText();
     if (code === 200) {
       try {
