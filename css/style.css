@@ -1435,3 +1435,6 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .v-ctitle:empty { display: none; }
 .present:not(.ui-hidden) .v-ctitle, .presenter.bars .v-ctitle { opacity: 0; }
 .present .v-live, .presenter .v-live { top: calc(max(8px, env(safe-area-inset-top)) + 22px); }
+
+.presenter.qm-on .pr-zone { display: none; }
+.presenter .qm-cv { z-index: 3; }

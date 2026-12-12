@@ -92,8 +92,11 @@ function doPost(e) {
     catch (err) { return json_({ ok: false, error: String(err && err.message || err) }); }
   }
   // 실시간 예배: 인도자가 보고 있는 곡·쪽 위치 받기(보기 전용, 비밀번호 필요 없음)
+  if (req.action === 'liveMemo') {   // 실시간 메모(인도자·단원 누구나) — 공유 링크로 보는 단원도 보낼 수 있게 비밀번호 확인 전에
+    try { return json_(liveMemo_(req.c, req.v, req.memo)); } catch (err) { return json_({ ok: false, error: String(err && err.message || err) }); }
+  }
   if (req.action === 'liveGet') {
-    try { return json_(liveGet_(req.c, req.v)); } catch (err) { return json_({ ok: false, error: String(err && err.message || err) }); }
+    try { return json_(liveGet_(req.c, req.v, req.mv)); } catch (err) { return json_({ ok: false, error: String(err && err.message || err) }); }
   }
   if (!OPEN_ACCESS && String(req.key || '') !== TEAM_KEY) return json_({ ok: false, error: '팀 비밀번호가 맞지 않습니다.' });
   try {
@@ -144,12 +147,49 @@ function liveSet_(c, pos) {
   const v = { i: Number(pos.i) || 0, p: Number(pos.p) || 0, sid: String(pos.sid || '').slice(0, 60), lead: String(pos.lead || '').slice(0, 40),
     sess: String(pos.sess || '').slice(0, 40), end: !!pos.end, memo: String(pos.memo || '').slice(0, 60000), ts: Date.now() };
   cache.put('live_' + id, JSON.stringify(v), 21600);
+  if (v.end) liveMemoClear_(cache, id);
   return { ok: true, live: v, viewers: liveViewers_(cache, id, '') };
 }
-function liveGet_(c, viewer) {
+function liveGet_(c, viewer, mv) {
   const cache = CacheService.getScriptCache(), id = liveKey_(c);
   let live = null; try { live = JSON.parse(cache.get('live_' + id) || 'null'); } catch (e) {}
-  return { ok: true, live, now: Date.now(), viewers: liveViewers_(cache, id, viewer) };
+  const out = { ok: true, live, now: Date.now(), viewers: liveViewers_(cache, id, viewer) };
+  // 실시간 메모: 바뀌었을 때만 보냄
+  const mver = cache.get('lmver_' + id) || '';
+  out.mver = mver;
+  if (mver && String(mv || '') !== mver) out.memos = liveMemos_(cache, id);
+  return out;
+}
+// 실시간 메모: 사람마다(기기마다) 따로 보관, 모두가 함께 봄. 실시간을 끝내면 지워짐
+function liveMemo_(c, v, memo) {
+  const cache = CacheService.getScriptCache(), id = liveKey_(c);
+  v = String(v || '').replace(/[^\w-]/g, '').slice(0, 40);
+  if (!v) return { ok: false, error: '기기 표시가 없어요' };
+  memo = String(memo || '').slice(0, 60000);
+  const lock = LockService.getScriptLock();
+  try { lock.waitLock(5000); } catch (e) {}
+  try {
+    let idx = []; try { idx = JSON.parse(cache.get('lmidx_' + id) || '[]'); } catch (e) {}
+    if (memo) { cache.put('lmemo_' + id + '_' + v, memo, 21600); if (idx.indexOf(v) < 0) idx.push(v); }
+    else { cache.remove('lmemo_' + id + '_' + v); idx = idx.filter(x => x !== v); }
+    cache.put('lmidx_' + id, JSON.stringify(idx.slice(-60)), 21600);
+    const mver = String(Date.now());
+    cache.put('lmver_' + id, mver, 21600);
+    return { ok: true, mver: mver };
+  } finally { try { lock.releaseLock(); } catch (e) {} }
+}
+function liveMemos_(cache, id) {
+  let idx = []; try { idx = JSON.parse(cache.get('lmidx_' + id) || '[]'); } catch (e) {}
+  if (!idx.length) return {};
+  const got = cache.getAll(idx.map(v => 'lmemo_' + id + '_' + v));
+  const out = {};
+  idx.forEach(v => { const t = got['lmemo_' + id + '_' + v]; if (t) out[v] = t; });
+  return out;
+}
+function liveMemoClear_(cache, id) {
+  let idx = []; try { idx = JSON.parse(cache.get('lmidx_' + id) || '[]'); } catch (e) {}
+  cache.removeAll(idx.map(v => 'lmemo_' + id + '_' + v).concat(['lmidx_' + id]));
+  cache.put('lmver_' + id, String(Date.now()), 21600);
 }
 
 /* ---------- 레코드 ---------- */
@@ -269,9 +309,9 @@ function pinStr_(v) {
 /* ---------- 악보 자동 채우기: 글자 읽기(OCR)·유튜브 찾기 ---------- */
 
 // 어떤 인식 기능이 켜져 있는지(설정 화면에 표시)
-const SERVER_VER = '2026-12-12c';   // 서버 코드 버전(배포 확인용)
+const SERVER_VER = '2026-12-12d';   // 서버 코드 버전(배포 확인용)
 function features_() {
-  return { live: true, drive: typeof Drive !== 'undefined', youtube: typeof YouTube !== 'undefined', ai: !!PropertiesService.getScriptProperties().getProperty('GEMINI_KEY'), ytform: true, lyrics: true, sfmarks: true, ver: SERVER_VER, models: (function () { try { const k = PropertiesService.getScriptProperties().getProperty('GEMINI_KEY'); return k ? models_(k) : []; } catch (e) { return []; } })() };
+  return { live: true, drive: typeof Drive !== 'undefined', youtube: typeof YouTube !== 'undefined', ai: !!PropertiesService.getScriptProperties().getProperty('GEMINI_KEY'), ytform: true, lyrics: true, sfmarks: true, liveMemo: true, ver: SERVER_VER, models: (function () { try { const k = PropertiesService.getScriptProperties().getProperty('GEMINI_KEY'); return k ? models_(k) : []; } catch (e) { return []; } })() };
 }
 // Gemini API 키 저장(선택). 빈 값이면 지움. 키는 서버(스크립트 속성)에만 저장되고 앱에는 돌려주지 않음
 function setAiKey_(v) {

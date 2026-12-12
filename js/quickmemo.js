@@ -99,6 +99,8 @@ export function quickMemo(root, stage, { onChange = () => {}, canDraw = true, la
       (all[bd.key] = all[bd.key] || []).push(cur); cur = null; saveAll(); draw(bd);
     };
     cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+    // 메모 중엔 넘기기(누르기·밀기)가 일어나지 않게
+    ['click', 'touchstart', 'touchmove', 'touchend'].forEach(t => cv.addEventListener(t, e => { if (on) e.stopPropagation(); }, { passive: true }));
   }
   function eraseAt(bd, [x, y]) {
     const s = all[bd.key]; if (!s) return;
@@ -127,17 +129,28 @@ export function quickMemo(root, stage, { onChange = () => {}, canDraw = true, la
   stage.addEventListener('scroll', relayout, { passive: true });
   icons();
   // 실시간: 보이는 쪽의 메모를 짧게 묶어 보냄 / 받은 인도자 메모 그리기
+  const packAll = () => {
+    const o = {};
+    for (const [k, st] of Object.entries(all)) if (st && st.length) o[k] = st.map(x => ({ c: x.c, hl: x.hl ? 1 : 0, p: x.p.map(([a, b2]) => [Math.round(a * 1000) / 1000, Math.round(b2 * 1000) / 1000]) }));
+    const t = JSON.stringify(o);
+    return t === '{}' ? '' : t.length > 60000 ? '' : t;
+  };
   const pack = () => {
     const o = {};
     boards.forEach(b => { const st = all[b.key]; if (st && st.length) o[b.key] = st.map(x => ({ c: x.c, hl: x.hl ? 1 : 0, p: x.p.map(([a, b2]) => [Math.round(a * 1000) / 1000, Math.round(b2 * 1000) / 1000]) })); });
     const t = JSON.stringify(o);
     return t.length > 60000 ? '' : t === '{}' ? '' : t;
   };
-  const setRemote = text => {
-    let o = {}; try { o = text ? JSON.parse(text) : {}; } catch {}
+  const setRemote = text => setRemotes(text ? { lead: text } : {});
+  // 다른 사람들 메모 모두(사람id → 메모 글자). 자기 것은 빼고 넘겨 줌
+  const setRemotes = map => {
     Object.keys(remote).forEach(k => delete remote[k]);
-    Object.assign(remote, o);
+    for (const text of Object.values(map || {})) {
+      let o = {}; try { o = text ? JSON.parse(text) : {}; } catch {}
+      for (const [k, st] of Object.entries(o)) (remote[k] = remote[k] || []).push(...st);
+    }
     boards.forEach(draw);
   };
-  return { attach, relayout, pack, setRemote, get on() { return on; }, off: () => setOn(false), destroy: () => { window.removeEventListener('resize', relayout); btn.remove(); bar.remove(); } };
+  const setLabel = t => { const sp = btn.querySelector('span'); if (sp) sp.textContent = t; btn.title = '실시간 메모: 내가 쓴 표시를 함께 보는 모두에게 보여 줘요(저장되지 않아요)'; };
+  return { attach, relayout, pack, packAll, setRemote, setRemotes, setLabel, get on() { return on; }, off: () => setOn(false), destroy: () => { window.removeEventListener('resize', relayout); btn.remove(); bar.remove(); } };
 }

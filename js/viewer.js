@@ -6,7 +6,7 @@ import { pageObjects, loadPageImage, renderComposite } from './render.js';
 import { openListen, itemVideo } from './media.js';
 import { getLayers, layerPicker, viewLabel } from './parts.js';
 import { listAnnos, api } from './store.js';
-import { startLeader, startFollower } from './live.js';
+import { startLeader, startFollower, memoSender } from './live.js';
 import { quickMemo } from './quickmemo.js';
 
 export async function resolveItems(conti) {
@@ -64,7 +64,10 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
   const stage = $('.v-stage', el), pagesEl = $('.v-pages', el);
   // 빠른 메모(저장 안 됨). 실시간 인도자면 단원 화면에도 바로 보냄
   let lastPos = null;
-  const qm = quickMemo(el, stage, { onChange: () => { if (leader && lastPos) leader.update({ ...lastPos, memo: qm.pack() }); } });
+  // 실시간 예배면 '실시간 메모': 인도자·단원 누구의 메모든 모두에게 보임
+  let memoOut = null;
+  const qm = quickMemo(el, stage, { label: live ? '실시간 메모' : '메모', onChange: () => { if (memoOut) memoOut.send(qm.packAll()); } });
+  if (live) qm.setLabel('실시간 메모');
 
   // ---- 화면 꺼짐 방지 ----
   let wake = null;
@@ -122,7 +125,6 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
       $('.v-loading', el).style.display = 'none';
       const shown = [pg, show2 ? pages[i + 1] : null].filter(Boolean);
       qm.attach($$('.v-page img', pagesEl).map((img, n) => ({ img, key: shown[n].it.song.id + ':' + shown[n].p.id })));
-      if (leader) leader.update({ ...lastPos, memo: qm.pack() });
       stage.scrollTop = fromEnd && prefs.fit === 'width' ? stage.scrollHeight : 0;
     } catch (e) { toast(e.message, 'error'); $('.v-loading', el).style.display = 'none'; }
     for (const n of [i + 1, i + 2, i - 1]) if (n >= 0 && n < pages.length) render(n).catch(() => {});
@@ -216,6 +218,7 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
   window.addEventListener('resize', onResize);
 
   function close() {
+    if (follower && memoOut && qm.packAll()) memoOut.clear();   // 단원이 나가면 그 사람 메모도 사라짐
     if (leader) leader.stop();
     qm.destroy();
     if (follower) follower.stop();
@@ -233,6 +236,7 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
 
   // ---- 실시간 예배 ----
   let memoWarned = false;
+  const memoFail = e => { if (memoWarned) return; memoWarned = true; toast(/알 수 없는 요청/.test(e.message) ? '실시간 메모를 함께 보려면 Apps Script를 새 버전으로 배포해야 해요' : '실시간 메모를 보내지 못했어요: ' + e.message, 'error'); };
   let leader = null, follower = null, paused = false, lastLive = null, viewers = 0, liveErr = '';
   const lv = $('.v-live', el);
   const paintLive = () => {
@@ -259,11 +263,15 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
   if (live === 'lead') {
     leader = startLeader({ call: (a, p) => api(a, p, { timeout: 15000 }), contiId: conti.id, name: conti.leader || '인도자',
       onStatus: st => { liveErr = st.ok ? '' : errText(st); if (st.ok) viewers = st.viewers; paintLive();
-        if (st.memoOff && !memoWarned) { memoWarned = true; toast('인도자 메모를 단원에게 보내려면 Apps Script를 새 버전으로 배포해야 해요(설정 → 안내)', 'error'); } } });
+      },
+      onMemos: m => { const o = { ...m }; delete o[leader && leader.me]; qm.setRemotes(o); } });
+    memoOut = memoSender({ call: (a, p) => api(a, p, { timeout: 15000 }), contiId: conti.id, me: leader.me, onFail: memoFail });
   } else if (live === 'follow') {
     follower = startFollower({ call: (a, p) => api(a, p, { timeout: 15000 }), contiId: conti.id,
-      onLive: l => { lastLive = l; if (l && !l.end && !paused) followTo(l); qm.setRemote(l && !l.end ? l.memo : ''); paintLive(); },
+      onLive: l => { lastLive = l; if (l && !l.end && !paused) followTo(l); if (!l || l.end) qm.setRemotes({}); paintLive(); },
+      onMemos: m => { const o = { ...m }; delete o[follower && follower.me]; qm.setRemotes(o); },
       onStatus: st => { liveErr = st.ok ? '' : errText(st); paintLive(); } });
+    memoOut = memoSender({ call: (a, p) => api(a, p, { timeout: 15000 }), contiId: conti.id, me: follower.me, onFail: memoFail });
   }
   if (lv) $('.lv-back', lv).onclick = () => { paused = false; if (lastLive) followTo(lastLive); paintLive(); };
   paintLive();

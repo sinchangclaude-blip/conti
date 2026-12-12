@@ -3,7 +3,7 @@ import { $, $$, h, esc, icons, toast, keyName, tempoLabel, fmtDate, base64ToBlob
 import { renderComposite } from './compose.js';
 import { createRefPanel, itemVideo } from './media.js';
 import './tooltip.js';
-import { startFollower, liveActive } from './live.js';
+import { startFollower, liveActive, memoSender } from './live.js';
 import { quickMemo } from './quickmemo.js';
 
 const params = new URLSearchParams(location.hash.slice(1) || location.search.slice(1));
@@ -246,7 +246,8 @@ async function start() {
       <div class="pr-hint">${follow ? '인도자가 넘기면 자동으로 넘어가요 · 직접 넘겨 봐도 「인도자 화면으로」를 누르면 다시 따라가요' : '화면 오른쪽을 누르면 다음 쪽, 왼쪽은 이전 쪽 · 가운데를 누르면 메뉴'}</div>
     </div>`);
     document.body.appendChild(pv); document.body.classList.add('no-scroll'); icons();
-    const qm = quickMemo(pv, $('.pr-stage', pv), { canDraw: false });   // 인도자 빠른 메모 보기(실시간)
+    let memoOut = null;
+    const qm = quickMemo(pv, $('.pr-stage', pv), { canDraw: follow, label: '실시간 메모', onChange: () => { if (memoOut) memoOut.send(qm.packAll()); } });   // 실시간 메모: 모두의 표시를 함께 봄
     let wake = null;
     const lockWake = async () => { try { wake = await navigator.wakeLock?.request('screen'); } catch {} };
     lockWake();
@@ -285,6 +286,7 @@ async function start() {
     const close = fromPop => {
       pv.remove(); document.body.classList.remove('no-scroll');
       document.removeEventListener('keydown', onKey); window.removeEventListener('popstate', onPop); document.removeEventListener('visibilitychange', onVis);
+      if (memoOut && qm.packAll()) memoOut.clear();
       if (follower) follower.stop();
       qm.destroy();
       try { wake && wake.release(); } catch {}
@@ -330,8 +332,10 @@ async function start() {
     };
     if (follow) {
       follower = startFollower({ call: (a, p) => call(a, p), contiId: CID,
-        onLive: l => { lastLive = l; if (l && !l.end && !paused) followTo(l); qm.setRemote(l && !l.end ? l.memo : ''); paintLive(); },
+        onLive: l => { lastLive = l; if (l && !l.end && !paused) followTo(l); if (!l || l.end) qm.setRemotes({}); paintLive(); },
+        onMemos: m => { const o = { ...m }; delete o[follower && follower.me]; qm.setRemotes(o); },
         onStatus: st => { liveErr = st.ok ? '' : st.needUpdate ? '인도자 쪽 서버가 아직 실시간 기능을 지원하지 않아요' : '연결이 불안정해요 · 다시 연결하는 중…'; paintLive(); } });
+      memoOut = memoSender({ call: (a, p) => call(a, p), contiId: CID, me: follower.me, onFail: e => { if (!pv._mw) { pv._mw = 1; toast('실시간 메모를 보내지 못했어요', 'error'); } } });
       $('.lv-back', lv).onclick = e => { e.stopPropagation(); paused = false; if (lastLive) followTo(lastLive); paintLive(); };
       paintLive();
     }
