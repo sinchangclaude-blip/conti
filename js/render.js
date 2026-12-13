@@ -1,4 +1,5 @@
 // 악보 + 주석 합성 렌더링(보기 모드, 인쇄용 내보내기)
+import { withTempo } from './compose.js';
 import { getFile, getAnno, listAnnos, getAnnoContent, pageAnno } from './store.js';
 import { blobToImage } from './util.js';
 import { renderAnnoLayer, renderComposite } from './compose.js';
@@ -15,7 +16,7 @@ export async function pageObjects(song, annoId, pageIndex, { layers = null } = {
   const stack = layers ? visibleAnnos(list, song, layers, chosen && !chosen.owner ? chosen : null) : [chosen || findBase(list, song) || list[0]].filter(Boolean);
   const out = [];
   for (const a of stack) out.push(...pageAnno(await getAnnoContent(a), page));
-  return out;
+  return withTempo(out, song, pageIndex, page && page.w);
 }
 
 export async function loadPageImage(page) {

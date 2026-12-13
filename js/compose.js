@@ -77,3 +77,19 @@ export async function renderComposite(img, objects, w, h, scale, opts = {}) {
   sc.dispose();
   return out;
 }
+
+// 곡 정보에 템포가 있으면 첫 페이지 왼쪽 위에 「♩ = 67」 자동 주석(편집기·프레젠테이션·공유·인쇄 공통)
+//  · 주석에 이미 템포 표시(tempo)가 있으면 글자만 지금 템포로 맞춤 · song.tempoMark === false면(편집기에서 지움) 안 넣음
+export const tempoText = bpm => `♩=${Math.round(bpm)}`;
+export function tempoObject(song, w) {
+  return { type: 'i-text', version: '5.3.0', text: tempoText(song.bpm), left: w * 0.02, top: w * 0.012, originX: 'left', originY: 'top',
+    fontSize: w / 1000 * 34, fontWeight: '900', fontFamily: 'Pretendard Variable, Pretendard, sans-serif', fill: '#3b3790',
+    backgroundColor: 'rgba(255,255,255,0.88)', tempo: true };
+}
+export function withTempo(objs, song, pageIndex, w) {
+  if (!song || pageIndex !== 0 || !(+song.bpm > 0)) return objs;
+  let has = false;
+  const out = (objs || []).map(o => { if (o && o.tempo) { has = true; return o.text === tempoText(song.bpm) ? o : { ...o, text: tempoText(song.bpm) }; } return o; });
+  if (!has && song.tempoMark !== false && w) out.push(tempoObject(song, w));
+  return out;
+}

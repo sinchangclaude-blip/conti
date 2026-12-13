@@ -776,6 +776,7 @@ async function songForm(song, { isNew, step, lockPages = false }) {
       }
       if (sfSrc === 'video' || song.songFormSrc === 'video') delete song.vf;
       if (song.youtube && !parseYouTube(song.youtube)) { toast('유튜브 링크를 확인해 주세요', 'error'); $('[name=youtube]', body).focus(); return false; }
+      const nb = Number($('[name=bpm]', body).value) || null; if (nb !== song.bpm) delete song.tempoMark;   // 템포를 바꾸면 악보 자동 표시 다시 켬
       song.bpm = Number($('[name=bpm]', body).value) || null;
       song.lyrics = $('[name=lyrics]', body).value.trim();
       song.themes = [...themes];

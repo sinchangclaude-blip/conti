@@ -1,5 +1,6 @@
 // 프리젠테이션 모드: 예배 중 콘티를 곡 순서대로 전체화면에 한 장씩
 // 넘기기: 화면 오른쪽/왼쪽 누르기, 밀기(스와이프), 키보드, 블루투스 페이지 터너(화살표·PageUp/Down·스페이스 등)
+import { withTempo } from './compose.js';
 import { closeTools, setToolSong } from './tools.js';   // 🧰 도구 창
 import { $, $$, h, esc, icons, toast, keyName, canvasToBlob } from './util.js';
 import { getSong } from './store.js';
@@ -126,7 +127,7 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
       // 잘라 낸 부분(곡 믹스)은 그 부분이 화면에 크게 오도록
       const cw = pg.crop ? w * pg.crop.w : w, ch = pg.crop ? hh * pg.crop.h : hh;
       const scale = Math.min(pg.crop ? 1.6 : 1, target / Math.max(cw, ch));
-      const objs = prefs.anno ? await pageObjects(pg.it.song, pg.it.annoId, pg.pi, { layers: viewLayers() }) : [];
+      const objs = prefs.anno ? withTempo(await pageObjects(pg.it.song, pg.it.annoId, pg.pi, { layers: viewLayers() }), pg.it.song, pg.pi, w) : [];
       // 송폼 넣기로 들어간 글자는 악보 그림에서 빼고, 화면 위/아래 띠로 크게 따로 보여줌
       const all = await pageObjects(pg.it.song, pg.it.annoId, pg.pi, { layers: { mode: 'all', base: true, parts: [] } });
       const sfo = all.find(o => o.sf);

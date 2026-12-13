@@ -1,7 +1,7 @@
 // 공유 링크 보기 페이지: 앱 설치·비밀번호 없이 콘티 하나를 보기 전용으로 보여 줌
 import { closeTools } from './tools.js';   // 🧰 도구 창
 import { $, $$, h, esc, icons, toast, keyName, tempoLabel, fmtDate, base64ToBlob, blobToImage, canvasToBlob } from './util.js';
-import { renderComposite, sfColorOf } from './compose.js';
+import { renderComposite, sfColorOf, withTempo } from './compose.js';
 import { createRefPanel, itemVideo, playVideo, closeVideo } from './media.js';
 import './tooltip.js';
 import { startFollower, liveActive, memoSender } from './live.js';
@@ -184,7 +184,7 @@ async function start() {
         const blob = await getFile(p.id);
         const img = await blobToImage(blob);
         const w = p.w || img.naturalWidth, hh = p.h || img.naturalHeight;
-        const objs = showAnno ? (((await annoContent(annoFor(it))).pages || {})[p.id] || []) : [];
+        const objs = showAnno ? withTempo(((await annoContent(annoFor(it))).pages || {})[p.id] || [], mi != null ? null : s, pi, w) : [];
         const target = Math.min(2400, Math.max(1200, innerWidth * (devicePixelRatio || 1)));
         const sfo = objs.find(o => o.sf);
         const sfT = mi != null ? '' : it.flow || (sfo && sfo.text) || s.songForm || '';
@@ -258,7 +258,7 @@ async function start() {
       const crop = mx && mx.crop && mx.crop.w < 0.999 ? mx.crop : null;
       const img = await blobToImage(await getFile(p.id));
       const w = p.w || img.naturalWidth, hh = p.h || img.naturalHeight;
-      const all0 = ((await annoContent(annoFor(it))).pages || {})[p.id] || [];
+      const all0 = withTempo(((await annoContent(annoFor(it))).pages || {})[p.id] || [], mx ? null : s, b, w);
       const sfo = all0.find(o => o.sf);
       const objs = showAnno ? all0.filter(o => !o.sf) : [];
       if (sfo && !crop) objs.push(sfo);

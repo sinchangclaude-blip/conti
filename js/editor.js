@@ -1,5 +1,6 @@
 // 주석 편집기: 원본 악보 위 투명 레이어에 필기·형광펜·텍스트·도형 (Fabric.js)
 // 좌표는 '원본 사진 픽셀' 기준으로 저장 → 어떤 화면·인쇄 크기에서도 위치가 정확히 맞음
+import { withTempo } from './compose.js';
 import { setToolSong } from './tools.js';   // 🧰 도구 창
 import { ytButton } from './media.js';
 import { sfBuilder } from './sfbuilder.js';
@@ -298,7 +299,7 @@ export function openEditor(song, { annoId } = {}) {
     // ---- 저장 ----
     const setState = t => $('.save-state', el).textContent = t;
     const markDirty = () => { dirty = true; setState('저장 안 됨'); };
-    const snapshot = () => canvas.getObjects().filter(o => !o._temp && !o._ref).map(o => o.toObject(['hl', 'sf', 'sfPos', 'sfColorSet', 'sfMark', 'fillMode', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'note', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy']));
+    const snapshot = () => canvas.getObjects().filter(o => !o._temp && !o._ref).map(o => o.toObject(['hl', 'tempo', 'sf', 'sfPos', 'sfColorSet', 'sfMark', 'fillMode', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'note', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy']));
     async function save(silent) {
       if (viewOnlyFor(anno)) { dirty = false; return; }
       if (loadFailed) { if (!silent) toast('주석을 불러오지 못한 상태라 저장하지 않았어요. 인터넷 연결 후 다시 열어 주세요', 'error'); dirty = false; return; }
@@ -424,9 +425,11 @@ export function openEditor(song, { annoId } = {}) {
           const refs = await new Promise(r => fabric.util.enlivenObjects(pageAnno(rc, p), r));
           refs.forEach(o => { o._ref = true; o.opacity = (o.opacity ?? 1) * 0.55; o.visible = visible; applyToolToObj(o); canvas.add(o); });
         }
-        const objs = await new Promise(r => fabric.util.enlivenObjects(pageAnno(content, p), r));
         const baseLayer = anno && !anno.owner;
-        objs.forEach(o => { if (baseLayer) o._old = true; prepObj(o); canvas.add(o); });   // 저장돼 있던 기본 주석 표시
+        // 곡 템포가 있으면 첫 페이지 기본 주석에 「♩ = 67」 자동 추가(옮기기·고치기·지우기 가능)
+        const raw0 = pageAnno(content, p), raw = baseLayer && song.pages.indexOf(p) === 0 ? withTempo(raw0, song, 0, imgW) : raw0;
+        const objs = await new Promise(r => fabric.util.enlivenObjects(raw, r));
+        objs.forEach(o => { if (baseLayer && !(o.tempo && !raw0.some(x => x.tempo))) o._old = true; prepObj(o); canvas.add(o); });   // 저장돼 있던 기본 주석 표시
         canvas.getObjects().filter(o => o.sf).forEach(o => canvas.sendToBack(o));   // 송폼은 맨 아래
         // 예전 송폼(악보 그림 위에 겹쳐 있던 것)은 위·아래 여백 칸으로 옮기고, 색을 고른 적 없으면 파란 굵은 글씨로
         canvas.getObjects().forEach(o => { if (!o.sf) return; if (!o.sfColorSet) o.set({ fill: '#3b3790', fontWeight: '900' }); placeSongForm(o, o.sfPos || (o.top > imgH / 2 ? 'bottom' : 'top')); });
@@ -1523,6 +1526,8 @@ export function openEditor(song, { annoId } = {}) {
       prepObj(p);
     });
     canvas.on('object:added', e => { if (!restoring && !e.target._temp) pushHist(); });
+    // 템포 자동 주석을 지우면 이 곡은 다음부터 자동으로 넣지 않음(템포를 새로 저장하면 다시 넣음)
+    canvas.on('object:removed', e => { if (!restoring && e.target && e.target.tempo && song.tempoMark !== false) { song.tempoMark = false; getSong(song.id).then(s => { if (s) { s.tempoMark = false; return saveSong(s); } }).catch(() => {}); } });
     // 🧰 도구(코드 따기 등)에서 보낸 글자를 지금 보이는 자리 가운데에 주석으로
     const onToolText = ev => {
       const text = ev.detail && ev.detail.text; if (!text) return;
