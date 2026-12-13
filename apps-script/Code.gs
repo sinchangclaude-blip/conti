@@ -310,7 +310,7 @@ function pinStr_(v) {
 /* ---------- 악보 자동 채우기: 글자 읽기(OCR)·유튜브 찾기 ---------- */
 
 // 어떤 인식 기능이 켜져 있는지(설정 화면에 표시)
-const SERVER_VER = '2026-12-13f';   // 서버 코드 버전(배포 확인용)
+const SERVER_VER = '2026-12-13g';   // 서버 코드 버전(배포 확인용)
 function features_() {
   return { live: true, drive: typeof Drive !== 'undefined', youtube: typeof YouTube !== 'undefined', ai: !!PropertiesService.getScriptProperties().getProperty('GEMINI_KEY'), ytform: true, ytchords: true, lyrics: true, sfmarks: true, liveMemo: true, ver: SERVER_VER, models: (function () { try { const k = PropertiesService.getScriptProperties().getProperty('GEMINI_KEY'); return k ? models_(k) : []; } catch (e) { return []; } })() };
 }
@@ -449,7 +449,7 @@ function geminiJson_(key, parts) {
         return JSON.parse(raw);
       } catch (e) { last = 'parse ' + e.message; continue; }
     }
-    last = (last ? last + ' / ' : '') + model + ': ' + code + ' ' + txt.replace(/\s+/g, ' ').slice(0, 120); if (code === 404) dropModel_(model);
+    last = (last ? last + ' / ' : '') + model + ': ' + code + ' ' + txt.replace(/\s+/g, ' ').slice(0, code === 429 ? 3000 : 120); if (code === 404) dropModel_(model);
     if (code === 401 || code === 403 || (code === 400 && /API_KEY|API key/.test(txt))) break;
   }
   throw new Error(last);
@@ -471,7 +471,7 @@ function gemini_(key, b64, mime) {
       const raw = (t || []).map(x => x.text || '').join('').replace(/^```(?:json)?|```$/g, '').trim();
       return JSON.parse(raw);
     }
-    last = (last ? last + ' / ' : '') + model + ': ' + code + ' ' + txt.replace(/\s+/g, ' ').slice(0, 120); if (code === 404) dropModel_(model);
+    last = (last ? last + ' / ' : '') + model + ': ' + code + ' ' + txt.replace(/\s+/g, ' ').slice(0, code === 429 ? 3000 : 120); if (code === 404) dropModel_(model);
     if (code === 401 || code === 403 || (code === 400 && /API_KEY|API key/.test(txt))) break;   // 키 문제면 다른 모델도 같음
   }
   throw new Error(last);
@@ -490,7 +490,7 @@ function ytform_(video, title, lyrics, hint) {
     (lyrics ? '참고용 악보 가사(섹션 구분에 활용):\n' + String(lyrics).slice(0, 1500) + '\n' : '') +
     (hint ? '악보에 적힌 송폼(참고만, 영상과 다르면 영상 기준): ' + String(hint).slice(0, 120) + '\n' : '') +
     'JSON으로만 답하세요: {"songForm":"Intro - V1 - C - ...","confidence":0~1 사이 숫자(영상이 이 곡이 아니거나 확실하지 않으면 낮게),"sameSong":true/false}';
-  const body = { contents: [{ parts: [{ file_data: { file_uri: url } }, { text: prompt }] }],
+  const body = { contents: [{ parts: [{ file_data: { file_uri: url }, video_metadata: { fps: 0.2 } }, { text: prompt }] }],
     generationConfig: { responseMimeType: 'application/json', temperature: 0.1, mediaResolution: 'MEDIA_RESOLUTION_LOW' } };
   let last = '';
   for (const model of models_(key)) {
@@ -509,10 +509,21 @@ function ytform_(video, title, lyrics, hint) {
         return { ok: true, songForm: toks.join(' - '), confidence: Number(o.confidence) || 0, sameSong: o.sameSong !== false, model: model };
       } catch (e) { last = 'parse ' + String(e.message || e); continue; }
     }
-    last = (last ? last + ' / ' : '') + model + ': ' + code + ' ' + txt.replace(/\s+/g, ' ').slice(0, 120); if (code === 404) dropModel_(model);
-    if (code === 401 || code === 403 || (code === 400 && /API_KEY|API key/.test(txt))) break;
+    last = (last ? last + ' / ' : '') + model + ': ' + code + ' ' + txt.replace(/\s+/g, ' ').slice(0, code === 429 ? 3000 : 120); if (code === 404) dropModel_(model);
+    if (code === 401 || code === 403 || code === 429 || (code === 400 && /API_KEY|API key/.test(txt))) break;
   }
-  return { ok: false, error: '영상 분석 실패: ' + last };
+  return quotaErr_(last) || { ok: false, error: '영상 분석 실패: ' + last.slice(0, 300) };
+}
+
+// Gemini 사용량 초과(429)면 알아보기 쉬운 안내 + 몇 초 뒤 다시 할 수 있는지
+function quotaErr_(last) {
+  if (!/: 429 /.test(String(last))) return null;
+  const m = String(last).match(/retryDelay"?\s*:\s*"?(\d+)/);
+  const sec = m ? Number(m[1]) : 0;
+  const daily = /PerDay|per day|daily/i.test(last);
+  return { ok: false, code: 'QUOTA', retry: sec, daily: daily,
+    error: daily ? 'AI 무료 사용량을 오늘 다 썼어요. 내일 다시 해 주세요 (Google AI Studio에서 결제를 켜면 바로 쓸 수 있어요)'
+                 : 'AI 무료 사용량을 잠깐 넘었어요. ' + (sec ? sec + '초' : '1분쯤') + ' 뒤에 다시 눌러 주세요' };
 }
 
 // 유튜브 영상의 코드 진행을 마디별로(Gemini가 영상 소리를 듣고 추정)
@@ -527,7 +538,7 @@ function ytchords_(video, title, songKey, form) {
     (songKey ? '악보의 키: ' + String(songKey).slice(0, 6) + ' (영상이 다른 키면 영상 기준으로 적고 key에 그 키)\n' : '') +
     (form ? '악보의 송폼(참고): ' + String(form).slice(0, 120) + '\n' : '') +
     'JSON으로만 답하세요: {"key":"G","bpm":숫자,"sections":[{"name":"Intro","bars":["G","D/F#","Em7","C"],"repeat":1}],"confidence":0~1(확실하지 않으면 낮게),"sameSong":true/false}';
-  const body = { contents: [{ parts: [{ file_data: { file_uri: url } }, { text: prompt }] }],
+  const body = { contents: [{ parts: [{ file_data: { file_uri: url }, video_metadata: { fps: 0.2 } }, { text: prompt }] }],
     generationConfig: { responseMimeType: 'application/json', temperature: 0.1, mediaResolution: 'MEDIA_RESOLUTION_LOW' } };
   const CH = /^[A-G][#b]?[a-zA-Z0-9#b+()]*(\/[A-G][#b]?)?$/;
   let last = '';
@@ -549,10 +560,10 @@ function ytchords_(video, title, songKey, form) {
         return { ok: true, key: String(o.key || '').slice(0, 4), bpm: Number(o.bpm) || 0, sections: secs, confidence: Number(o.confidence) || 0, sameSong: o.sameSong !== false, model: model };
       } catch (e) { last = 'parse ' + String(e.message || e); continue; }
     }
-    last = (last ? last + ' / ' : '') + model + ': ' + code + ' ' + txt.replace(/\s+/g, ' ').slice(0, 120); if (code === 404) dropModel_(model);
-    if (code === 401 || code === 403 || (code === 400 && /API_KEY|API key/.test(txt))) break;
+    last = (last ? last + ' / ' : '') + model + ': ' + code + ' ' + txt.replace(/\s+/g, ' ').slice(0, code === 429 ? 3000 : 120); if (code === 404) dropModel_(model);
+    if (code === 401 || code === 403 || code === 429 || (code === 400 && /API_KEY|API key/.test(txt))) break;
   }
-  return { ok: false, error: '영상 분석 실패: ' + last };
+  return quotaErr_(last) || { ok: false, error: '영상 분석 실패: ' + last.slice(0, 300) };
 }
 
 // 유튜브에서 곡 찾기: YouTube 서비스가 있으면 그것으로, 없거나 실패하면 유튜브 검색 결과 페이지에서 직접 찾음

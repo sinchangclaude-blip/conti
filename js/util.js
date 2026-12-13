@@ -57,6 +57,9 @@ export function lyricSnippet(lyrics, q) {
 
 /* ---------- 알림·모달 ---------- */
 export function toast(msg, type = '') {
+  msg = String(msg ?? '');
+  if (/\b429\b|RESOURCE_EXHAUSTED|exceeded your current quota/i.test(msg)) msg = 'AI 무료 사용량을 넘었어요. 1분쯤 뒤에 다시 해 주세요 (계속 그러면 오늘 사용량을 다 쓴 거예요 — 내일 다시)';
+  else if (msg.length > 180) msg = msg.slice(0, 170) + '…';
   const el = h(`<div class="toast ${type}">${esc(msg)}</div>`);
   $('#toastRoot').appendChild(el);
   requestAnimationFrame(() => el.classList.add('show'));

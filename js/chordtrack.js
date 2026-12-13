@@ -68,19 +68,28 @@ registerTool('chords', body => {
   try { const id = vid(); const c = id && JSON.parse(localStorage.getItem(cacheKey(id)) || 'null'); if (c) render(c); } catch {}
   async function runAI() {
     const id = vid(); if (!id) { toast('유튜브 영상 링크를 넣어 주세요', 'error'); return; }
-    const btn = $('.ct-run', el); btn.disabled = true; btn.classList.add('busy'); $('span', btn).textContent = 'AI가 영상을 듣는 중… (1~3분)';
+    const btn = $('.ct-run', el); let waiting = false; btn.disabled = true; btn.classList.add('busy'); $('span', btn).textContent = 'AI가 영상을 듣는 중… (1~3분)';
     try {
       let api, cfg;
       try { ({ api, cfg } = await import('./store.js')); } catch { throw new Error('AI 분석은 콘티메이커 앱에서 쓸 수 있어요'); }
       if (!cfg.connected) throw new Error('팀 서버에 연결된 상태에서 쓸 수 있어요');
       const r = await api('ytchords', { video: id, title: song ? song.title : '', key: song ? song.key : '', form: song ? song.songForm : '' }, { timeout: 290000 });
+      if (r && r.code === 'QUOTA') {
+        toast(r.error, 'error');
+        if (r.retry && !r.daily) {   // 기다릴 시간 동안 버튼에 남은 초 표시
+          let left = r.retry; btn.disabled = true;
+          const iv = setInterval(() => { left--; $('span', btn).textContent = left > 0 ? `${left}초 뒤에 다시 할 수 있어요` : 'AI로 코드 진행 분석'; if (left <= 0) { clearInterval(iv); btn.disabled = false; } }, 1000);
+          btn.classList.remove('busy'); waiting = true; return;
+        }
+        return;
+      }
       if (!r || !r.ok) throw new Error(r && r.code === 'NO_AI' ? 'AI 키가 없어요 — 관리자가 설정 → AI 인식에서 Gemini 키를 넣어 주세요' : (r && r.error) || '분석하지 못했어요');
       if (r.sameSong === false) toast('영상이 이 곡과 다른 것 같아요. 결과를 꼭 확인해 주세요', 'error');
       localStorage.setItem(cacheKey(id), JSON.stringify(r)); render(r);
     } catch (e) {
       const msg = String(e.message || e);
       toast(/알 수 없는 요청|unknown/i.test(msg) ? '서버(Apps Script)를 새 버전으로 배포해야 써요' : msg, 'error');
-    } finally { btn.disabled = false; btn.classList.remove('busy'); $('span', btn).textContent = result ? 'AI로 다시 분석' : 'AI로 코드 진행 분석'; }
+    } finally { if (waiting) return; btn.disabled = false; btn.classList.remove('busy'); $('span', btn).textContent = result ? 'AI로 다시 분석' : 'AI로 코드 진행 분석'; }
   }
 
   // ---------- ② 실시간 마이크(크로마 템플릿 매칭) ----------
