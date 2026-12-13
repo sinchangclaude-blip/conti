@@ -11,5 +11,5 @@
 - [x] 2단계 — 도구 탭 틀 (v3.67.0, js/tools.js: registerTool(id, body=>cleanup)로 각 도구 연결. Canva 시안 이미지 MAHdmgjqlCA): 🧰 버튼(기본 화면·편집기·프레젠테이션·실시간) → 도구 목록 → 고른 도구가 하단 패널(유튜브 창처럼 떠 있고 닫으면 사라짐, 악보 안 가림, 끌어서 옮기기). js/tools.js 새로 만들고 media.js의 떠 있는 창 코드 재사용
 - [x] 3단계 — 메트로놈 (v3.68.0, js/metronome.js, 시안 MAHdm569ueQ, setToolSong으로 현재 곡) + 탭 템포 (Web Audio 스케줄러, BPM 40~240, 박자 2/3/4/6, 첫 박 강세, 탭 4번 평균 → BPM, 곡 템포에 저장 버튼)
 - [x] 4단계 — 튜너 (v3.69.0, js/tuner.js + js/vendor/pitchy.js esbuild 번들, 시안 MAHdm4xjsKI): pitchy(MIT, McLeod 피치 방식) npm 파일을 js/vendor에 넣어 사용, 마이크 권한, 기타·베이스·크로매틱, ±센트 바늘
-- [ ] 5단계 — 건반: 터치 2옥타브(옥타브 이동), Web Audio 합성음(외부 샘플 없이 오프라인 동작), 코드 누르면 구성음 표시
+- [x] 5단계 — 건반 (v3.70.0, js/piano.js, 시안 MAHdmzD4ZdA): 터치 2옥타브(옥타브 이동), Web Audio 합성음(외부 샘플 없이 오프라인 동작), 코드 누르면 구성음 표시
 - [ ] 6단계 — 코드 따기: 유튜브 소리는 브라우저에서 직접 분석 불가(저작권·보안 차단). 방법 A: Gemini에 유튜브 링크 전달(이미 ytform에서 쓰는 방식)로 코드 진행 추정 → 서버 Code.gs에 action 'ytchords' 추가. 방법 B: 마이크로 들으며 실시간 크로마 분석(정확도 낮음). A를 기본, B를 보조
