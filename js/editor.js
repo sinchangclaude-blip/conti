@@ -1523,6 +1523,19 @@ export function openEditor(song, { annoId } = {}) {
       prepObj(p);
     });
     canvas.on('object:added', e => { if (!restoring && !e.target._temp) pushHist(); });
+    // 🧰 도구(코드 따기 등)에서 보낸 글자를 지금 보이는 자리 가운데에 주석으로
+    const onToolText = ev => {
+      const text = ev.detail && ev.detail.text; if (!text) return;
+      const inv = fabric.util.invertTransform(canvas.viewportTransform);
+      const c = fabric.util.transformPoint({ x: canvas.getWidth() / 2, y: canvas.getHeight() * 0.35 }, inv);
+      const w = Math.min(canvas.getWidth() * 0.9 / canvas.getZoom(), unit() * 900);
+      const o = new fabric.Textbox(text, { left: c.x, top: c.y, originX: 'center', originY: 'top', width: w, fontSize: fontSize() * 0.95, lineHeight: 1.35,
+        fontFamily: 'Pretendard Variable, Pretendard, sans-serif', fontWeight: '800', fill: '#3b3790', backgroundColor: 'rgba(255,255,255,0.88)' });
+      prepObj(o); canvas.add(o); canvas.setActiveObject(o); canvas.requestRenderAll();
+      toast('코드 진행을 주석으로 넣었어요 — 끌어서 옮기고, 한 번 더 누르면 고칠 수 있어요', 'ok');
+    };
+    window.addEventListener('sela-insert-text', onToolText);
+    el.addEventListener('editor-closed', () => window.removeEventListener('sela-insert-text', onToolText));
     canvas.on('object:modified', () => pushHist());
     // 악보(그림) 밖은 밝은 파스텔 색(또는 회색)으로 칠해 구분
     const applyStageBg = () => { const b = edBg(); stage.style.background = b.id === 'gray' ? '' : b.c; };
@@ -2149,7 +2162,6 @@ export function openEditor(song, { annoId } = {}) {
     ro.observe(stage);
 
     async function close() {
-      setToolSong(null);
       if (dirty) {
         let ok;
         try { ok = await save(true); } catch (e) { if (!(await confirmDialog('저장에 실패했어요. 그래도 닫을까요?\n' + e.message, { ok: '닫기', danger: true }))) return; }
@@ -2158,6 +2170,7 @@ export function openEditor(song, { annoId } = {}) {
       clearInterval(autosave); ro.disconnect();
       window.removeEventListener('resize', onWinResize);
       document.removeEventListener('keydown', onKey);
+      setToolSong(null); el.dispatchEvent(new Event('editor-closed'));
       canvas.dispose(); el.remove();
       document.body.classList.remove('no-scroll');
       resolve();
