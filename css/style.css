@@ -1557,3 +1557,28 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 
 /* 도구 창이 열리면 프레젠테이션 악보를 창 위쪽 공간에 맞춰 줄여서 가리지 않게 */
 .present.tools-open .v-stage, .presenter.tools-open .pr-stage { bottom: var(--tools-h, 0px); transition: bottom .2s; }
+
+/* 소리만: 작은 동그라미 아이콘 하나만(누르면 조절 창이 잠깐 펼쳐짐) */
+.yf-bubble { display: none; }
+.yt-float[data-mode="audio"]:not(.peek) { width: 56px; height: 56px; border-radius: 50%; background: transparent; box-shadow: none; overflow: visible; }
+.yt-float[data-mode="audio"]:not(.peek) > :not(.yf-bubble):not(.yf-frame) { display: none; }
+.yt-float[data-mode="audio"]:not(.peek) .yf-bubble { display: flex; }
+.yt-float[data-mode="audio"].peek .yf-bubble { display: none; }
+.yt-float[data-mode="audio"].peek { border-radius: 18px; }
+.yf-bubble { width: 56px; height: 56px; border-radius: 50%; border: 0; cursor: pointer; align-items: center; justify-content: center; position: relative; touch-action: none;
+  background: linear-gradient(145deg, #ff4d5e, #c4162a); color: #fff; box-shadow: 0 8px 22px rgba(196,22,42,.45), 0 0 0 3px rgba(255,255,255,.85); }
+.yf-bubble svg { width: 24px; height: 24px; }
+.yf-eq { position: absolute; bottom: 9px; left: 50%; transform: translateX(-50%); display: flex; gap: 2px; align-items: flex-end; height: 8px; }
+.yf-eq i { width: 3px; height: 3px; background: #fff; border-radius: 1px; }
+.yt-float.is-playing .yf-eq i { animation: yfEq .9s infinite ease-in-out; }
+.yt-float.is-playing .yf-eq i:nth-child(2) { animation-delay: .2s; } .yt-float.is-playing .yf-eq i:nth-child(3) { animation-delay: .4s; }
+.yt-float.is-playing .yf-bubble svg { display: none; }
+.yt-float.is-playing .yf-eq { bottom: 50%; transform: translate(-50%, 50%); height: 18px; }
+.yt-float.is-playing .yf-eq i { width: 4px; }
+@keyframes yfEq { 0%, 100% { height: 4px; } 50% { height: 18px; } }
+.yf-prem { display: inline-flex; align-items: center; gap: 5px; border: 0; cursor: pointer; height: 32px; padding: 0 11px; border-radius: 9px; font-size: 12px; font-weight: 800; color: #fff; background: #e62117; }
+.yf-prem svg { width: 16px; height: 16px; }
+.yf-prem:hover { filter: brightness(1.1); }
+.yf-tools .yf-prem { background: #e62117; color: #fff; padding: 0 11px; }
+.yf-modes button { white-space: nowrap; }
+.yt-float[data-mode="mini"] .yf-rate { flex-wrap: wrap; }

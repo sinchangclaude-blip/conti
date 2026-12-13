@@ -260,9 +260,9 @@ export const ytEmbed = ({ id, list, ids }) => {
   if (id) return `https://www.youtube.com/embed/${id}?${q}${list ? '&list=' + list : ''}`;
   return `https://www.youtube.com/embed/videoseries?${q}&list=${list}`;
 };
-export const ytOpenUrl = ({ id, list, ids }) => {
+export const ytOpenUrl = ({ id, list, ids, t }) => {
   if (ids && ids.length) return `https://www.youtube.com/watch_videos?video_ids=${ids.join(',')}`;
-  if (id) return `https://www.youtube.com/watch?v=${id}${list ? '&list=' + list : ''}`;
+  if (id) return `https://www.youtube.com/watch?v=${id}${list ? '&list=' + list : ''}${t ? '&t=' + t + 's' : ''}`;
   return `https://www.youtube.com/playlist?list=${list}`;
 };
 

@@ -103,7 +103,6 @@ export async function renderSettings() {
       <div class="pen-test" id="penTest"><span>여기를 펜으로 문질러 보세요</span></div>
       <div class="muted small" id="penTestInfo">아직 신호 없음</div>
       <label class="mini" style="margin-top:10px"><input type="checkbox" id="penBtnToggle" ${localStorage.getItem('penBtnToggle') === '0' ? '' : 'checked'}> <b>펜 옆 버튼으로 지우개 켜고 끄기</b> — 펜을 화면에서 <b>살짝 띄운 채</b> 버튼을 딸깍 누르면 지우개, 한 번 더 누르면 펜</label>
-      <label class="mini" style="margin-top:6px"><input type="checkbox" id="ytApp" ${localStorage.getItem('ytApp') === '1' ? 'checked' : ''}> <b>유튜브는 유튜브 앱으로 듣기</b> — 앱 안 창은 브라우저가 로그인을 막아 <b>프리미엄이어도 광고</b>가 나올 수 있어요. 켜면 유튜브 앱(프리미엄 그대로, 광고 없음)으로 열어요. 대신 속도·구간 반복은 유튜브 앱 기능을 쓰세요</label>
       <label class="mini" style="margin-top:6px"><input type="checkbox" id="scribbleErase" ${localStorage.getItem('scribbleErase') === '0' ? '' : 'checked'}> <b>펜으로 문질러 지우기</b> — 펜 도구로 같은 자리를 <b>지그재그로 여러 번 문지르면</b> 그 아래 주석이 지워져요 (버튼 신호를 안 주는 갤럭시 태블릿용)</label>
       <p class="muted small" style="margin-top:6px">버튼을 누른 채 문질러도 <b>「✓ 지우기 인식됨」</b>이 안 나오면, 갤럭시 <b>설정 → 유용한 기능(고급 기능) → S펜 → Air command(에어 커맨드)</b>를 끄거나 <b>"S펜 버튼으로 열기"</b>를 꺼 주세요. 펜을 먼저 화면에 댄 뒤 버튼을 눌러도 돼요.</p>
       <div class="seg" id="inputSeg"><button data-v="pen">기본 그리기: ✍ 펜</button><button data-v="finger">☝ 손가락</button><button data-v="auto">자동(펜 감지)</button></div>
@@ -221,7 +220,6 @@ export async function renderSettings() {
     toast(v ? '카카오 키를 저장했어요. 공유 창에서 「카카오톡으로 보내기」를 쓸 수 있어요' : '카카오 키를 지웠어요', 'ok');
   };
   const pbt = $('#penBtnToggle'); if (pbt) pbt.onchange = () => { localStorage.setItem('penBtnToggle', pbt.checked ? '1' : '0'); toast(pbt.checked ? '펜 버튼으로 지우개를 켜고 꺼요' : '껐어요', 'ok'); };
-  const yta = $('#ytApp'); if (yta) yta.onchange = () => { localStorage.setItem('ytApp', yta.checked ? '1' : '0'); toast(yta.checked ? '유튜브 앱으로 열어요(프리미엄 광고 없음)' : '앱 안 창으로 들어요', 'ok'); };
   const se = $('#scribbleErase'); if (se) se.onchange = () => { localStorage.setItem('scribbleErase', se.checked ? '1' : '0'); toast(se.checked ? '펜으로 문질러 지우기를 켰어요' : '껐어요', 'ok'); };
   $('#aiKeySave').onclick = async () => {
     if (!cfg.connected) return toast('먼저 구글 시트에 연결해 주세요');

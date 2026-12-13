@@ -67,17 +67,17 @@ export function closeVideo() { if (fp) { fp.remove(); fp = null; } }
 export function playVideo(url, title = '') {
   const v = url && typeof url === 'object' ? url : parseYouTube(url);
   if (!v) { window.open('https://www.youtube.com/results?search_query=' + encodeURIComponent((title + ' 찬양').trim()), '_blank', 'noopener'); return; }
-  if (ytPrefApp()) { window.open(ytAppUrl(v), '_blank', 'noopener'); return; }   // 설정: 항상 유튜브 앱(프리미엄 광고 없음)
   const src = ytEmbed(v) + '&autoplay=1&enablejsapi=1&origin=' + encodeURIComponent(location.origin);
   if (fp) fp.remove();
   let mode = localStorage.getItem('ytMode') || 'mini', playing = true;
   fp = h(`<div class="yt-float" role="dialog" aria-label="레퍼런스 영상">
+    <button class="yf-bubble" title="소리만 듣는 중 · 누르면 조절 창"><i data-lucide="music-2"></i><span class="yf-eq"><i></i><i></i><i></i></span></button>
     <div class="yf-bar">
       <span class="yf-grip" title="끌어서 옮기기"><i data-lucide="grip-vertical"></i></span>
       <button class="yf-play" title="재생 / 일시정지"><i data-lucide="pause"></i></button>
       <b class="yf-title">${esc(title || '레퍼런스 영상')}</b>
       <div class="yf-modes">${FP_MODES.map(([m, l]) => `<button data-m="${m}" title="${l}">${l}</button>`).join('')}</div>
-      <a class="yf-ext" target="_blank" rel="noopener" href="${esc(ytAppUrl(v))}" title="유튜브 앱으로 열기 — 프리미엄 계정이면 광고 없이 들어요"><i data-lucide="youtube"></i><span>앱</span></a>
+      
       <button class="yf-x" title="닫기"><i data-lucide="x"></i></button>
     </div>
     <div class="yf-tools">
@@ -87,6 +87,7 @@ export function playVideo(url, title = '') {
         <button data-ab="loop" class="yf-loop">🔁 반복</button><button data-ab="clear" title="구간 지우기">✕</button>
         <span class="yf-abt"></span>
       </div>
+      <button class="yf-prem" title="유튜브 앱(프리미엄 계정)으로 열기 — 광고 없이 들어요. 앱 안 창은 닫혀요"><i data-lucide="youtube"></i><span>프리미엄으로 보기 (광고X)</span></button>
     </div>
     <div class="yf-frame"><iframe src="${esc(src)}" title="${esc(title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
   </div>`);
@@ -113,7 +114,7 @@ export function playVideo(url, title = '') {
       if (loop && A != null && B != null && B > A && (cur >= B - 0.05 || cur < A - 1)) cmd('seekTo', [A, true]);
     }
     if (typeof info.playerState === 'number') {
-      playing = info.playerState === 1 || info.playerState === 3;
+      playing = info.playerState === 1 || info.playerState === 3; el.classList.toggle('is-playing', playing);
       const pb = $('.yf-play', el); if (pb) { pb.innerHTML = `<i data-lucide="${playing ? 'pause' : 'play'}"></i>`; icons(); }
     }
   };
@@ -121,7 +122,8 @@ export function playVideo(url, title = '') {
   const tick = setInterval(() => { if (!document.contains(el)) { clearInterval(tick); window.removeEventListener('message', onMsg); return; } listen(); }, 4000);
   const setMode = m => {
     mode = m; localStorage.setItem('ytMode', m);
-    el.dataset.mode = m;
+    el.dataset.mode = m; el.classList.remove('peek');
+    if (m === 'audio') { el.style.left = el.style.top = ''; el.style.right = ''; el.style.bottom = ''; }
     $$('.yf-modes button', el).forEach(b => b.classList.toggle('on', b.dataset.m === m));
     keepIn();
   };
@@ -133,6 +135,14 @@ export function playVideo(url, title = '') {
   };
   el.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
+    if (b.classList.contains('yf-bubble')) { if (!bubbleDragged) el.classList.toggle('peek'); bubbleDragged = false; return; }
+    if (b.classList.contains('yf-prem')) {   // 유튜브 앱(프리미엄)으로 — 앱 안 창은 닫기
+      cmd('pauseVideo');
+      const t = Math.floor(cur || 0), url = ytAppUrl(t > 3 ? { ...v, t } : v);
+      const w = Math.min(720, screen.availWidth * 0.8), hh = Math.round(w * 0.62);
+      window.open(url, 'selaYT', `popup=yes,width=${Math.round(w)},height=${hh},left=${Math.round((screen.availWidth - w) / 2)},top=${Math.round((screen.availHeight - hh) / 3)}`);
+      el.remove(); fp = null; return;
+    }
     if (b.dataset.rate) {
       rate = +b.dataset.rate; cmd('setPlaybackRate', [rate]);
       $$('.yf-rate button', el).forEach(x => x.classList.toggle('on', x === b));
@@ -163,6 +173,19 @@ export function playVideo(url, title = '') {
     const mv = ev => { el.style.left = Math.max(4, Math.min(ev.clientX - dx, innerWidth - r.width - 4)) + 'px'; el.style.top = Math.max(4, Math.min(ev.clientY - dy, innerHeight - el.offsetHeight - 4)) + 'px'; };
     const up = () => { bar.removeEventListener('pointermove', mv); bar.removeEventListener('pointerup', up); bar.removeEventListener('pointercancel', up); el.classList.remove('dragging'); };
     bar.addEventListener('pointermove', mv); bar.addEventListener('pointerup', up); bar.addEventListener('pointercancel', up);
+  });
+  let bubbleDragged = false;
+  const bub = $('.yf-bubble', el);
+  bub.addEventListener('pointerdown', e => {
+    const r = el.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top, sx = e.clientX, sy = e.clientY;
+    bubbleDragged = false; bub.setPointerCapture(e.pointerId);
+    const mv = ev => {
+      if (!bubbleDragged && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 8) return;
+      bubbleDragged = true; el.style.right = 'auto'; el.style.bottom = 'auto';
+      el.style.left = Math.max(4, Math.min(ev.clientX - dx, innerWidth - r.width - 4)) + 'px'; el.style.top = Math.max(4, Math.min(ev.clientY - dy, innerHeight - r.height - 4)) + 'px';
+    };
+    const up = () => { bub.removeEventListener('pointermove', mv); bub.removeEventListener('pointerup', up); bub.removeEventListener('pointercancel', up); };
+    bub.addEventListener('pointermove', mv); bub.addEventListener('pointerup', up); bub.addEventListener('pointercancel', up);
   });
   window.addEventListener('resize', keepIn);
   setMode(mode);
