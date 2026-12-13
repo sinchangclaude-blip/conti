@@ -1,5 +1,5 @@
 // 레퍼런스 영상(유튜브): 콘티 옆 듣기 패널, 듣기 창
-import { $, $$, h, esc, icons, modal, keyName, parseYouTube, ytThumb, ytEmbed, ytOpenUrl } from './util.js';
+import { $, $$, h, esc, icons, modal, keyName, parseYouTube, ytThumb, ytEmbed, ytOpenUrl, toast } from './util.js';
 
 export function itemVideo(it, song) {
   return parseYouTube(it.youtube) || parseYouTube(song && song.youtube);
@@ -79,12 +79,45 @@ export function playVideo(url, title = '') {
       <a class="yf-ext" target="_blank" rel="noopener" href="${esc(ytOpenUrl(v))}" title="유튜브에서 열기"><i data-lucide="external-link"></i></a>
       <button class="yf-x" title="닫기"><i data-lucide="x"></i></button>
     </div>
+    <div class="yf-tools">
+      <div class="yf-rate" title="재생 속도">${[0.5, 0.75, 0.9, 1, 1.1, 1.25].map(r => `<button data-rate="${r}" class="${r === 1 ? 'on' : ''}">${r}×</button>`).join('')}</div>
+      <div class="yf-ab" title="구간 반복">
+        <button data-ab="a">A</button><button data-ab="b">B</button>
+        <button data-ab="loop" class="yf-loop">🔁 반복</button><button data-ab="clear" title="구간 지우기">✕</button>
+        <span class="yf-abt"></span>
+      </div>
+    </div>
     <div class="yf-frame"><iframe src="${esc(src)}" title="${esc(title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
   </div>`);
   (document.fullscreenElement || $('#modalRoot') || document.body).appendChild(fp);   // 전체 화면 프리젠테이션 위에도 보이게
   const el = fp, ifr = $('iframe', el);
   ['touchstart', 'touchend', 'pointerdown', 'pointerup', 'click'].forEach(t => el.addEventListener(t, e => e.stopPropagation()));   // 프리젠테이션 화면이 넘어가지 않게
-  const cmd = func => { try { ifr.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args: [] }), '*'); } catch {} };
+  const cmd = (func, args = []) => { try { ifr.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args }), '*'); } catch {} };
+  // ---- 속도 · 구간 반복(A/B): 유튜브 플레이어가 보내는 현재 시간으로 처리 ----
+  let cur = 0, A = null, B = null, loop = false, rate = 1;
+  const fmt = t => t == null ? '--:--' : `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+  const paintAB = () => {
+    $('.yf-abt', el).textContent = (A != null || B != null) ? `${fmt(A)} ~ ${fmt(B)}` : '';
+    $('[data-ab="a"]', el).classList.toggle('on', A != null); $('[data-ab="b"]', el).classList.toggle('on', B != null);
+    $('.yf-loop', el).classList.toggle('on', loop);
+  };
+  const listen = () => { try { ifr.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 'yf', channel: 'widget' }), '*'); } catch {} };
+  ifr.addEventListener('load', () => { listen(); setTimeout(listen, 800); setTimeout(() => rate !== 1 && cmd('setPlaybackRate', [rate]), 1200); });
+  const onMsg = ev => {
+    if (ev.source !== ifr.contentWindow) return;
+    let d; try { d = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data; } catch { return; }
+    const info = d && d.info; if (!info) return;
+    if (typeof info.currentTime === 'number') {
+      cur = info.currentTime;
+      if (loop && A != null && B != null && B > A && (cur >= B - 0.05 || cur < A - 1)) cmd('seekTo', [A, true]);
+    }
+    if (typeof info.playerState === 'number') {
+      playing = info.playerState === 1 || info.playerState === 3;
+      const pb = $('.yf-play', el); if (pb) { pb.innerHTML = `<i data-lucide="${playing ? 'pause' : 'play'}"></i>`; icons(); }
+    }
+  };
+  window.addEventListener('message', onMsg);
+  const tick = setInterval(() => { if (!document.contains(el)) { clearInterval(tick); window.removeEventListener('message', onMsg); return; } listen(); }, 4000);
   const setMode = m => {
     mode = m; localStorage.setItem('ytMode', m);
     el.dataset.mode = m;
@@ -99,6 +132,19 @@ export function playVideo(url, title = '') {
   };
   el.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.rate) {
+      rate = +b.dataset.rate; cmd('setPlaybackRate', [rate]);
+      $$('.yf-rate button', el).forEach(x => x.classList.toggle('on', x === b));
+      return;
+    }
+    if (b.dataset.ab) {
+      const k = b.dataset.ab;
+      if (k === 'a') { A = cur; if (B != null && B <= A) B = null; }
+      else if (k === 'b') { if (A == null) A = 0; if (cur > A + 0.5) { B = cur; loop = true; cmd('seekTo', [A, true]); } else toast('A 지점보다 뒤에서 B를 눌러 주세요'); }
+      else if (k === 'loop') { if (A == null || B == null) toast('먼저 A(시작)·B(끝)를 눌러 구간을 정해 주세요'); else { loop = !loop; if (loop) cmd('seekTo', [A, true]); } }
+      else { A = B = null; loop = false; }
+      paintAB(); return;
+    }
     if (b.dataset.m) setMode(b.dataset.m);
     else if (b.classList.contains('yf-x')) { el.remove(); fp = null; }
     else if (b.classList.contains('yf-play')) {

@@ -1512,3 +1512,12 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .editor .ed-stage::after { content: '🧽 펜 버튼 지우개'; position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 30; background: #e03131; color: #fff; font-weight: 800; font-size: 13px; padding: 5px 12px; border-radius: 999px; opacity: 0; pointer-events: none; transition: opacity .12s; }
 .editor.pen-erasing .ed-stage::after { opacity: 1; }
 .editor.pen-toggle .ed-stage::after { content: '🧽 지우개 모드 · 펜 버튼을 다시 누르면 펜'; }
+
+/* 유튜브 창: 속도 · 구간 반복(A/B) */
+.yf-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 0 6px 6px; }
+.yf-rate, .yf-ab { display: inline-flex; align-items: center; background: rgba(255,255,255,.1); border-radius: 9px; padding: 2px; gap: 1px; }
+.yf-tools button { border: 0; background: transparent; color: #fff; height: 28px; min-width: 30px; padding: 0 7px; border-radius: 7px; font-size: 12px; font-weight: 800; cursor: pointer; }
+.yf-tools button.on { background: #fff; color: #15132b; }
+.yf-ab .yf-loop.on { background: #ffd43b; color: #15132b; }
+.yf-abt { color: #fff; font-size: 11.5px; font-weight: 700; padding: 0 6px; opacity: .85; font-variant-numeric: tabular-nums; }
+.yt-float[data-mode="audio"] { border-radius: 18px; }
