@@ -1,6 +1,6 @@
 // 프리젠테이션 모드: 예배 중 콘티를 곡 순서대로 전체화면에 한 장씩
 // 넘기기: 화면 오른쪽/왼쪽 누르기, 밀기(스와이프), 키보드, 블루투스 페이지 터너(화살표·PageUp/Down·스페이스 등)
-import { closeTools } from './tools.js';   // 🧰 도구 창
+import { closeTools, setToolSong } from './tools.js';   // 🧰 도구 창
 import { $, $$, h, esc, icons, toast, keyName, canvasToBlob } from './util.js';
 import { getSong } from './store.js';
 import { pageObjects, loadPageImage, renderComposite } from './render.js';
@@ -146,6 +146,7 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
   async function show(k, { fromEnd = false } = {}) {
     i = Math.max(0, Math.min(pages.length - 1, k));
     const pg = pages[i], it = pg.it, s = it.song;
+    setToolSong(s);
     lastPos = { i: pg.idx, p: pg.mx ? -pg.mx : pg.pi, sid: s.id };   // 믹스 쪽은 p 를 -2, -3 … 으로
     if (leader) leader.update({ ...lastPos });
     const pk = keyName(it.key || s.key, s.mode);
@@ -273,7 +274,7 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
     if (follower && memoOut && qm.packAll()) memoOut.clear();   // 단원이 나가면 그 사람 메모도 사라짐
     if (leader) leader.stop();
     qm.destroy();
-    closeVideo(); closeTools();
+    closeVideo(); closeTools(); setToolSong(null);
     if (follower) follower.stop();
     document.removeEventListener('keydown', onKey);
     document.removeEventListener('visibilitychange', onVis);

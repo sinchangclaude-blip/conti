@@ -1,6 +1,6 @@
 // 주석 편집기: 원본 악보 위 투명 레이어에 필기·형광펜·텍스트·도형 (Fabric.js)
 // 좌표는 '원본 사진 픽셀' 기준으로 저장 → 어떤 화면·인쇄 크기에서도 위치가 정확히 맞음
-import './tools.js';   // 🧰 도구 창
+import { setToolSong } from './tools.js';   // 🧰 도구 창
 import { ytButton } from './media.js';
 import { sfBuilder } from './sfbuilder.js';
 import { DRUMS, DRUM_RHYTHMS, DRUM_MARKS, NOTE_TYPES, NOTE_GROUPS, buildNote, noteIconSVG, isRest, hasStem, FIGS, FIG_ORDER, figLayout } from './notes.js';
@@ -60,6 +60,7 @@ function rememberMyOwner(label) {
   try { const a = JSON.parse(localStorage.getItem('myOwners') || '[]'); if (!a.includes(label)) { a.push(label); localStorage.setItem('myOwners', JSON.stringify(a)); } } catch {}
 }
 export function openEditor(song, { annoId } = {}) {
+  setToolSong(song);
   return new Promise(async resolve => {
     const el = h(`<div class="editor">
       <header class="ed-top">
@@ -2148,6 +2149,7 @@ export function openEditor(song, { annoId } = {}) {
     ro.observe(stage);
 
     async function close() {
+      setToolSong(null);
       if (dirty) {
         let ok;
         try { ok = await save(true); } catch (e) { if (!(await confirmDialog('저장에 실패했어요. 그래도 닫을까요?\n' + e.message, { ok: '닫기', danger: true }))) return; }

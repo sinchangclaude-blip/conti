@@ -10,6 +10,10 @@ export const TOOLS = [
 // 각 도구가 준비되면 여기에 (body 요소, 닫기 정리 함수 등록) 형태로 연결
 const RUNNERS = {};
 export function registerTool(id, run) { RUNNERS[id] = run; }
+// 지금 보고 있는 곡(편집기·프레젠테이션이 알려 줌) — 「곡 템포로 저장」 등에 사용
+let curSong = null;
+export function setToolSong(s) { curSong = s || null; }
+export function toolSong() { return curSong; }
 
 let tp = null, cleanup = null;
 export function closeTools() { if (cleanup) { try { cleanup(); } catch {} cleanup = null; } if (ro) { ro.disconnect(); ro = null; } if (tp) { tp.remove(); tp = null; } fitStage(); }
@@ -91,6 +95,8 @@ function showTool(id) {
 
 // 전체 화면(프레젠테이션)이 켜지고 꺼질 때 창을 따라 옮김
 document.addEventListener('fullscreenchange', () => { if (tp && document.contains(tp)) host().appendChild(tp); });
+// 도구들 불러오기(서로 순환 참조라 맨 끝에서)
+import('./metronome.js');
 // 어디서 눌러도 🧰 버튼이면 도구 창
 document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('.tools-btn');
