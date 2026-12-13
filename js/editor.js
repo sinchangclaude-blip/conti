@@ -1,5 +1,6 @@
 // 주석 편집기: 원본 악보 위 투명 레이어에 필기·형광펜·텍스트·도형 (Fabric.js)
 // 좌표는 '원본 사진 픽셀' 기준으로 저장 → 어떤 화면·인쇄 크기에서도 위치가 정확히 맞음
+import './tools.js';   // 🧰 도구 창
 import { ytButton } from './media.js';
 import { sfBuilder } from './sfbuilder.js';
 import { DRUMS, DRUM_RHYTHMS, DRUM_MARKS, NOTE_TYPES, NOTE_GROUPS, buildNote, noteIconSVG, isRest, hasStem, FIGS, FIG_ORDER, figLayout } from './notes.js';
@@ -69,6 +70,7 @@ export function openEditor(song, { annoId } = {}) {
           <select class="ver-select" title="주석 버전"></select>
           <button class="icon-btn ver-menu" title="버전 관리"><i data-lucide="more-vertical"></i></button>
         </div>
+        <button class="btn ghost sm tools-btn" title="도구: 메트로놈·튜너·건반·코드 따기"><i data-lucide="wrench"></i><span>도구</span></button>
         <button class="btn ghost sm song-info" title="곡 정보 수정: 제목·키·유튜브 링크·송폼·가사·폴더"><i data-lucide="info"></i><span>곡 정보</span></button>
         <button class="memo-add" title="개인메모: 악기(피아노·드럼 등)를 고르고 내 메모를 따로 써요. 기본 주석은 바뀌지 않아요">✏️ 개인메모</button>
         <button class="btn ghost sm songform-btn" title="송폼을 악보 위나 아래에 글자로 넣기"><i data-lucide="list-ordered"></i><span>송폼</span></button>

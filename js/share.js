@@ -1,4 +1,5 @@
 // 공유 링크 보기 페이지: 앱 설치·비밀번호 없이 콘티 하나를 보기 전용으로 보여 줌
+import { closeTools } from './tools.js';   // 🧰 도구 창
 import { $, $$, h, esc, icons, toast, keyName, tempoLabel, fmtDate, base64ToBlob, blobToImage, canvasToBlob } from './util.js';
 import { renderComposite, sfColorOf } from './compose.js';
 import { createRefPanel, itemVideo, playVideo, closeVideo } from './media.js';
@@ -287,6 +288,7 @@ async function start() {
         <button class="pr-btn pr-close" title="닫기"><i data-lucide="x"></i></button>
         <div class="pr-info"></div>
         <button class="pr-btn pr-list" title="곡 목록"><i data-lucide="list-music"></i><span>곡 목록</span></button>
+        <button class="pr-btn tools-btn" title="도구: 메트로놈·튜너·건반·코드 따기"><i data-lucide="wrench"></i><span>도구</span></button>
         ${items.some(it => itemVideo(it, songsById.get(it.songId))) ? '<button class="pr-btn pr-listen" title="이 곡 레퍼런스 듣기(크게·작게·소리만)"><i data-lucide="headphones"></i><span>듣기</span></button>' : ''}
         <button class="pr-btn pr-anno" title="주석 켜기/끄기"><i data-lucide="pen-line"></i><span></span></button>
         <button class="pr-btn pr-two" title="가로 화면에서 두 쪽씩 보기"><i data-lucide="book-open"></i><span>두 쪽</span></button>
@@ -341,7 +343,7 @@ async function start() {
       document.removeEventListener('keydown', onKey); window.removeEventListener('popstate', onPop); document.removeEventListener('visibilitychange', onVis);
       if (memoOut && qm.packAll()) memoOut.clear();
       if (follower) follower.stop();
-      qm.destroy(); closeVideo();
+      qm.destroy(); closeVideo(); closeTools();
       try { wake && wake.release(); } catch {}
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
       if (fromPop !== true) history.back();

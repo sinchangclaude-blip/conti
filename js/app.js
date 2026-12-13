@@ -1,4 +1,5 @@
 // 앱 시작: 탭 이동, 동기화 표시, 각 화면 연결
+import './tools.js';   // 🧰 도구 창
 import { $, $$, h, icons, toast, modal, confirmDialog, applyUiScale } from './util.js';
 import './tooltip.js';
 import { on, sync, cfg, state, pendingCount } from './store.js';

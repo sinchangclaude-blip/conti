@@ -1521,3 +1521,39 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .yf-ab .yf-loop.on { background: #ffd43b; color: #15132b; }
 .yf-abt { color: #fff; font-size: 11.5px; font-weight: 700; padding: 0 6px; opacity: .85; font-variant-numeric: tabular-nums; }
 .yt-float[data-mode="audio"] { border-radius: 18px; }
+
+/* 🧰 도구 창: 아래쪽에 떠 있는 패널(유튜브 창과 같은 방식) */
+.topbar-tools { border: 0; background: rgba(255,255,255,.14); color: inherit; height: 38px; padding: 0 12px; border-radius: 12px; display: inline-flex; align-items: center; gap: 6px; font-weight: 800; font-size: 14px; cursor: pointer; margin-left: 8px; flex: none; }
+.topbar-tools svg { width: 18px; height: 18px; }
+@media (max-width: 700px) { .topbar-tools span { display: none; } .topbar-tools { padding: 0 10px; } }
+.tool-float { position: fixed; z-index: 9500; left: 50%; transform: translateX(-50%); bottom: max(12px, env(safe-area-inset-bottom)); width: min(460px, calc(100vw - 20px)); max-height: 46vh; display: flex; flex-direction: column;
+  background: linear-gradient(180deg, #1d1a3a, #15132b); color: #fff; border-radius: 22px; box-shadow: 0 18px 50px rgba(10,8,30,.45), 0 0 0 1px rgba(255,255,255,.07) inset; overflow: hidden; animation: tfIn .22s ease-out; }
+.tool-float.moved { transform: none; bottom: auto; }
+@keyframes tfIn { from { opacity: 0; translate: 0 24px; } }
+.tf-bar { display: flex; align-items: center; gap: 4px; padding: 6px 8px 4px; cursor: grab; user-select: none; touch-action: none; }
+.tool-float.dragging .tf-bar { cursor: grabbing; }
+.tf-grip { position: absolute; left: 50%; top: 2px; transform: translateX(-50%); opacity: .35; display: inline-flex; }
+.tf-grip svg { width: 22px; height: 14px; }
+.tf-title { flex: 1; font-size: 16px; font-weight: 900; padding: 6px 6px 0; letter-spacing: -.2px; }
+.tf-bar button { border: 0; background: rgba(255,255,255,.09); color: #fff; width: 38px; height: 38px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; margin-top: 4px; }
+.tf-bar button:hover { background: rgba(255,255,255,.18); }
+.tf-bar svg { width: 20px; height: 20px; }
+.tf-body { padding: 6px 12px 14px; overflow: auto; }
+.tf-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tf-tile { border: 0; cursor: pointer; text-align: left; color: #fff; border-radius: 18px; padding: 14px 14px 13px; min-height: 104px; display: flex; flex-direction: column; gap: 3px;
+  background: linear-gradient(145deg, #5b55c9 0%, #3b3790 55%, #2a2668 100%); box-shadow: 0 6px 16px rgba(0,0,0,.25), 0 0 0 1px rgba(255,255,255,.1) inset; transition: transform .12s, filter .12s; }
+.tf-tile:active { transform: scale(.97); }
+.tf-tile:hover { filter: brightness(1.08); }
+.tf-tile svg { width: 30px; height: 30px; margin-bottom: auto; opacity: .95; }
+.tf-tile b { font-size: 17px; font-weight: 900; margin-top: 8px; }
+.tf-tile small { font-size: 12px; color: rgba(255,255,255,.82); font-weight: 600; }
+.tf-tile[data-tool="tuner"] { background: linear-gradient(145deg, #3f7fd6 0%, #2d4fa3 55%, #24307a 100%); }
+.tf-tile[data-tool="piano"] { background: linear-gradient(145deg, #8a56d1 0%, #5e3a9e 55%, #3c2672 100%); }
+.tf-tile[data-tool="chords"] { background: linear-gradient(145deg, #c2477e 0%, #8a3170 55%, #4d225f 100%); }
+.tf-soon { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 22px 10px 26px; text-align: center; }
+.tf-soon svg { width: 44px; height: 44px; opacity: .8; }
+.tf-soon b { font-size: 18px; }
+.tf-soon span { opacity: .7; font-size: 13.5px; }
+
+/* 도구 창이 열리면 프레젠테이션 악보를 창 위쪽 공간에 맞춰 줄여서 가리지 않게 */
+.present.tools-open .v-stage, .presenter.tools-open .pr-stage { bottom: var(--tools-h, 0px); transition: bottom .2s; }

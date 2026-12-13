@@ -1,5 +1,6 @@
 // 프리젠테이션 모드: 예배 중 콘티를 곡 순서대로 전체화면에 한 장씩
 // 넘기기: 화면 오른쪽/왼쪽 누르기, 밀기(스와이프), 키보드, 블루투스 페이지 터너(화살표·PageUp/Down·스페이스 등)
+import { closeTools } from './tools.js';   // 🧰 도구 창
 import { $, $$, h, esc, icons, toast, keyName, canvasToBlob } from './util.js';
 import { getSong } from './store.js';
 import { pageObjects, loadPageImage, renderComposite } from './render.js';
@@ -70,6 +71,7 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
       <button class="icon-btn v-close" title="끝내기 (Esc)"><i data-lucide="x"></i></button>
       <div class="v-info"></div>
       <div class="v-tools">
+        <button class="v-btn tools-btn" title="도구: 메트로놈·튜너·건반·코드 따기"><i data-lucide="wrench"></i><span>도구</span></button>
         <button class="v-btn v-fit" title="화면 맞춤 / 너비 맞춤"><i data-lucide="maximize-2"></i><span></span></button>
         <button class="v-btn v-two" title="두 쪽씩 보기(가로 화면)"><i data-lucide="book-open"></i><span>두 쪽</span></button>
         <button class="v-btn v-sfb" title="송폼 띠 보기/숨기기"><i data-lucide="list-ordered"></i><span>송폼</span></button>
@@ -271,7 +273,7 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
     if (follower && memoOut && qm.packAll()) memoOut.clear();   // 단원이 나가면 그 사람 메모도 사라짐
     if (leader) leader.stop();
     qm.destroy();
-    closeVideo();
+    closeVideo(); closeTools();
     if (follower) follower.stop();
     document.removeEventListener('keydown', onKey);
     document.removeEventListener('visibilitychange', onVis);
