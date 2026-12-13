@@ -1617,40 +1617,54 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .mt-hint { text-align: center; font-size: 12.5px; opacity: .7; }
 .tool-float[data-view="metro"] { max-height: 70vh; }
 
-/* 🧰 튜너 */
-.tn { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
-.tn-modes { display: flex; background: rgba(255,255,255,.08); border-radius: 12px; padding: 3px; }
-.tn-modes button { flex: 1; border: 0; background: transparent; color: #fff; height: 36px; border-radius: 9px; font-weight: 800; font-size: 14px; cursor: pointer; opacity: .75; }
-.tn-modes button.on { background: #fff; color: #15132b; opacity: 1; }
-.tn-gauge svg { width: 100%; max-width: 330px; display: block; margin: 2px auto 0; overflow: visible; }
-.tn-gauge .arc { fill: none; stroke: rgba(255,255,255,.12); stroke-width: 10; stroke-linecap: round; }
-.tn-gauge .ok { fill: none; stroke: #2fbf71; stroke-width: 10; stroke-linecap: round; opacity: .55; }
-.tn-gauge line { stroke: rgba(255,255,255,.35); stroke-width: 1.5; }
-.tn-gauge line.big { stroke: rgba(255,255,255,.6); stroke-width: 2; }
-.tn-gauge line.zero { stroke: #2fbf71; stroke-width: 3; }
-.tn-gauge text { fill: rgba(255,255,255,.5); font-size: 9px; font-weight: 700; }
-.tn-gauge .needle { transform-origin: 110px 112px; transition: transform .12s ease-out; opacity: .35; }
-.tn-gauge .needle line { stroke: #ff6b6b; stroke-width: 3; stroke-linecap: round; }
-.tn-gauge .needle circle { fill: #ff6b6b; }
+/* 🧰 튜너 — Canva 시안(MAHdm4xjsKI) 스타일 */
+.tool-float[data-view="tuner"] { max-height: 80vh; background: radial-gradient(120% 70% at 50% 30%, #2a2558 0%, #17143a 55%, #120f2c 100%); }
+.tn { display: flex; flex-direction: column; gap: 10px; align-items: stretch; padding-bottom: 2px; }
+.tn-modes { display: flex; background: rgba(0,0,0,.28); border-radius: 999px; padding: 4px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); }
+.tn-modes button { flex: 1; border: 0; background: transparent; color: rgba(255,255,255,.62); height: 34px; border-radius: 999px; font-weight: 800; font-size: 13.5px; cursor: pointer; transition: background .15s, color .15s; }
+.tn-modes button.on { background: linear-gradient(180deg, #4b4592, #3a357a); color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.3), inset 0 1px 0 rgba(255,255,255,.12); }
+.tn-gauge { position: relative; max-width: 340px; width: 100%; margin: 4px auto 0; }
+.tn-gauge svg { width: 100%; display: block; overflow: visible; }
+.tn-gauge .arc { fill: none; stroke: url(#tnGrad); stroke-width: 14; stroke-linecap: round; opacity: .9; }
+.tn-gauge .ok { fill: none; stroke: #34e08a; stroke-width: 14; stroke-linecap: round; opacity: .55; transition: opacity .15s; }
+.tn-gauge line { stroke: rgba(255,255,255,.22); stroke-width: 1.2; stroke-linecap: round; }
+.tn-gauge line.big { stroke: rgba(255,255,255,.5); stroke-width: 1.8; }
+.tn-gauge text { fill: rgba(255,255,255,.55); font-size: 10px; font-weight: 700; }
+.tn-gauge text.zero { fill: rgba(255,255,255,.85); font-size: 11px; }
+.tn-gauge .needle { transform-origin: 120px 128px; transition: transform .12s ease-out; opacity: .3; }
+.tn-gauge .needle line { stroke: #ffffff; stroke-width: 3.2; }
 .tn.live .needle { opacity: 1; }
-.tn.in-tune .needle line { stroke: #2fbf71; } .tn.in-tune .needle circle { fill: #2fbf71; }
-.tn.in-tune .ok { opacity: 1; filter: drop-shadow(0 0 6px #2fbf71); }
-.tn-note { text-align: center; line-height: 1; margin-top: -6px; }
-.tn-name { font-size: 64px; font-weight: 900; letter-spacing: -1px; opacity: .35; }
-.tn.live .tn-name { opacity: 1; }
-.tn.in-tune .tn-name { color: #4ade80; text-shadow: 0 0 18px rgba(74,222,128,.5); }
-.tn-oct { font-size: 20px; font-weight: 800; opacity: .6; margin-left: 2px; vertical-align: baseline; }
-.tn-info { text-align: center; font-size: 13px; opacity: .75; min-height: 18px; font-variant-numeric: tabular-nums; }
-.tn-strings { display: flex; justify-content: center; gap: 8px; }
+.tn.live .needle line { stroke: #ffb35c; }
+.tn.in-tune .needle line { stroke: #34e08a; }
+.tn.in-tune .ok { opacity: 1; }
+.tn-note { position: absolute; left: 0; right: 0; bottom: -4px; text-align: center; line-height: 1; pointer-events: none; }
+.tn-name { font-size: 76px; font-weight: 900; letter-spacing: -2px; color: rgba(255,255,255,.3); transition: color .15s, text-shadow .15s; }
+.tn.live .tn-name { color: #fff; }
+.tn.in-tune .tn-name { color: #fff; text-shadow: 0 0 24px rgba(52,224,138,.55); }
+.tn-oct { font-size: 22px; font-weight: 800; color: rgba(255,255,255,.75); margin-left: 2px; vertical-align: baseline; }
+.tn-info { text-align: center; font-size: 13.5px; color: rgba(255,255,255,.62); min-height: 19px; font-variant-numeric: tabular-nums; margin-top: 6px; }
+.tn-info em { font-style: normal; font-weight: 800; color: #ffb35c; margin-left: 4px; }
+.tn.in-tune .tn-info em { color: #34e08a; }
+.tn-strings { display: flex; justify-content: center; gap: 10px; }
 .tn-strings:empty { display: none; }
-.tn-strings span { width: 42px; height: 42px; border-radius: 50%; background: rgba(255,255,255,.1); display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 16px; transition: background .12s; }
-.tn-strings small { font-size: 9px; opacity: .6; margin: 6px 0 0 1px; }
-.tn-strings span.on { background: #5b55c9; }
-.tn-strings span.ok { background: #2fbf71; box-shadow: 0 0 12px rgba(47,191,113,.6); }
-.tn-row { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
-.tn-row > button:not(.tn-mic) { width: 34px; height: 34px; border-radius: 50%; border: 0; background: rgba(255,255,255,.1); color: #fff; font-size: 18px; font-weight: 800; cursor: pointer; }
-.tn-a4 { font-size: 12.5px; font-weight: 800; opacity: .8; min-width: 82px; text-align: center; }
-.tn-mic { margin-left: auto; height: 48px; padding: 0 18px; border: 0; border-radius: 999px; color: #fff; font-weight: 900; font-size: 15px; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; background: linear-gradient(145deg, #7b74ff, #3b3790); box-shadow: 0 6px 18px rgba(91,85,201,.45); }
+.tn-strings span { width: 40px; height: 40px; border-radius: 50%; background: rgba(255,255,255,.06); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.16); color: rgba(255,255,255,.8); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; transition: all .15s; }
+.tn-strings small { font-size: 8.5px; opacity: .55; margin: 7px 0 0 1px; }
+.tn-strings span.on { color: #fff; box-shadow: inset 0 0 0 2px #ffb35c, 0 0 12px rgba(255,179,92,.35); }
+.tn-strings span.ok { color: #fff; background: rgba(52,224,138,.14); box-shadow: inset 0 0 0 2px #34e08a, 0 0 16px rgba(52,224,138,.55); }
+.tn-mic { height: 54px; width: 100%; border: 0; border-radius: 999px; color: #fff; font-weight: 800; font-size: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 9px; margin-top: 4px;
+  background: linear-gradient(180deg, #3d3683, #2c2766); box-shadow: inset 0 0 0 2px rgba(52,224,138,.75), 0 0 18px rgba(52,224,138,.28), 0 8px 20px rgba(0,0,0,.3); }
 .tn-mic svg { width: 20px; height: 20px; }
-.tn-mic.on { background: linear-gradient(145deg, #ff6b6b, #c4162a); }
-.tool-float[data-view="tuner"] { max-height: 74vh; }
+.tn-mic.on { background: linear-gradient(180deg, #4a2340, #351a33); box-shadow: inset 0 0 0 2px rgba(255,107,107,.8), 0 0 18px rgba(255,107,107,.3), 0 8px 20px rgba(0,0,0,.3); }
+.tn-a4row { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.tn-a4row button { width: 28px; height: 28px; border-radius: 50%; border: 0; background: rgba(255,255,255,.08); color: rgba(255,255,255,.8); font-size: 16px; font-weight: 800; cursor: pointer; }
+.tn-a4 { font-size: 12px; font-weight: 700; color: rgba(255,255,255,.55); min-width: 120px; text-align: center; }
+
+/* 도구 창 머리 — Canva 시안처럼 가운데 제목 · 테두리 없는 아이콘 */
+.tf-bar { position: relative; justify-content: space-between; padding: 8px 8px 2px; }
+.tf-title { position: absolute; left: 56px; right: 56px; text-align: center; padding: 8px 0 0; pointer-events: none; font-size: 16.5px; }
+.tool-float[data-view="list"] .tf-title { text-align: left; left: 16px; }
+.tf-bar button { background: transparent; }
+.tf-bar button:hover { background: rgba(255,255,255,.1); }
+.tf-x { margin-left: auto; }
+.tn-gauge .needle line { filter: drop-shadow(0 0 3px currentColor); }
+.tn.live .needle { color: #ffb35c; } .tn.in-tune .needle { color: #34e08a; }

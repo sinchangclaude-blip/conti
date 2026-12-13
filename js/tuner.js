@@ -16,30 +16,40 @@ registerTool('tuner', body => {
   let stream = null, ac = null, an = null, det = null, buf = null, raf = 0, hist = [], lastSeen = 0;
   const hz = m => a4 * Math.pow(2, (m - 69) / 12);
 
-  // 반원 눈금(−50 ~ +50 센트)
-  const ticks = Array.from({ length: 21 }, (_, i) => {
-    const c = -50 + i * 5, a = (c / 50) * 60 * Math.PI / 180, big = c % 25 === 0;
-    const r1 = 92, r2 = big ? 78 : 84;
-    return `<line x1="${110 + r1 * Math.sin(a)}" y1="${112 - r1 * Math.cos(a)}" x2="${110 + r2 * Math.sin(a)}" y2="${112 - r2 * Math.cos(a)}" class="${c === 0 ? 'zero' : big ? 'big' : ''}"/>`;
+  // 반원 눈금(−50 ~ +50 센트) — 촘촘한 안쪽 눈금 + 가운데 초록으로 빛나는 굵은 호
+  const CX = 120, CY = 128, R = 100, deg = c => (c / 50) * 62 * Math.PI / 180;
+  const pt = (r, c) => [CX + r * Math.sin(deg(c)), CY - r * Math.cos(deg(c))];
+  const arc = (r, c1, c2) => { const [x1, y1] = pt(r, c1), [x2, y2] = pt(r, c2); return `M ${x1} ${y1} A ${r} ${r} 0 0 1 ${x2} ${y2}`; };
+  const ticks = Array.from({ length: 41 }, (_, i) => {
+    const c = -50 + i * 2.5, big = c % 25 === 0, [x1, y1] = pt(R - 12, c), [x2, y2] = pt(R - (big ? 24 : 18), c);
+    return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="${big ? 'big' : ''}"/>`;
   }).join('');
   body.innerHTML = `<div class="tn">
     <div class="tn-modes">${Object.entries(MODES).map(([k, m]) => `<button data-mode="${k}">${m.label}</button>`).join('')}</div>
     <div class="tn-gauge">
-      <svg viewBox="0 0 220 124">
-        <path d="M ${110 - 92 * Math.sin(Math.PI / 3)} ${112 - 92 * Math.cos(Math.PI / 3)} A 92 92 0 0 1 ${110 + 92 * Math.sin(Math.PI / 3)} ${112 - 92 * Math.cos(Math.PI / 3)}" class="arc"/>
-        <path d="M ${110 - 92 * Math.sin(Math.PI / 30)} ${112 - 92 * Math.cos(Math.PI / 30)} A 92 92 0 0 1 ${110 + 92 * Math.sin(Math.PI / 30)} ${112 - 92 * Math.cos(Math.PI / 30)}" class="ok"/>
+      <svg viewBox="0 0 240 138">
+        <defs>
+          <linearGradient id="tnGrad" x1="0" x2="1" y1="0" y2="0">
+            <stop offset="0" stop-color="#3a3566"/><stop offset=".36" stop-color="#3a3566"/>
+            <stop offset=".5" stop-color="#34e08a"/>
+            <stop offset=".64" stop-color="#3a3566"/><stop offset="1" stop-color="#3a3566"/>
+          </linearGradient>
+          <filter id="tnGlow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+        </defs>
+        <path d="${arc(R, -50, 50)}" class="arc"/>
+        <path d="${arc(R, -9, 9)}" class="ok" filter="url(#tnGlow)"/>
         ${ticks}
-        <text x="22" y="120">−50</text><text x="198" y="120" text-anchor="end">+50</text>
-        <g class="needle"><line x1="110" y1="112" x2="110" y2="24"/><circle cx="110" cy="112" r="6"/></g>
+        <text x="${CX}" y="${CY - R - 9}" text-anchor="middle" class="zero">0</text>
+        <text x="${pt(R + 12, -50)[0]}" y="${pt(R + 12, -50)[1] + 14}" text-anchor="middle">−50</text>
+        <text x="${pt(R + 12, 50)[0]}" y="${pt(R + 12, 50)[1] + 14}" text-anchor="middle">+50</text>
+        <g class="needle"><line x1="${CX}" y1="${CY - R + 30}" x2="${CX}" y2="${CY - R - 7}"/></g>
       </svg>
+      <div class="tn-note"><b class="tn-name">–</b><sub class="tn-oct"></sub></div>
     </div>
-    <div class="tn-note"><b class="tn-name">—</b><sub class="tn-oct"></sub></div>
     <div class="tn-info">마이크를 켜고 한 음씩 소리를 내 주세요</div>
     <div class="tn-strings"></div>
-    <div class="tn-row">
-      <button class="tn-a4m" title="기준음 내리기">−</button><span class="tn-a4">A4 = ${a4}Hz</span><button class="tn-a4p" title="기준음 올리기">+</button>
-      <button class="tn-mic"><i data-lucide="mic"></i><span>마이크 켜기</span></button>
-    </div>
+    <button class="tn-mic"><i data-lucide="mic"></i><span>마이크 켜기</span></button>
+    <div class="tn-a4row"><button class="tn-a4m" title="기준음 내리기">−</button><span class="tn-a4">기준음 A4 = ${a4}Hz</span><button class="tn-a4p" title="기준음 올리기">+</button></div>
   </div>`;
   const el = body.firstElementChild, needle = $('.needle', el);
   const paintMode = () => {
@@ -60,10 +70,10 @@ registerTool('tuner', body => {
     const cents = Math.max(-50, Math.min(50, (m - target) * 100));
     const name = NAMES[((target % 12) + 12) % 12], oct = Math.floor(target / 12) - 1;
     const ok = Math.abs(cents) < 5;
-    needle.style.transform = `rotate(${cents / 50 * 60}deg)`;
+    needle.style.transform = `rotate(${cents / 50 * 62}deg)`;
     el.classList.toggle('in-tune', ok); el.classList.add('live');
     $('.tn-name', el).textContent = name; $('.tn-oct', el).textContent = oct;
-    $('.tn-info', el).textContent = `${freq.toFixed(1)} Hz · ${cents >= 0 ? '+' : ''}${cents.toFixed(0)} cent ${ok ? '✓ 맞았어요' : cents < 0 ? '↑ 조금 올리세요' : '↓ 조금 내리세요'}`;
+    $('.tn-info', el).innerHTML = `${freq.toFixed(1)} Hz · ${cents >= 0 ? '+' : ''}${cents.toFixed(0)} cents <em>${ok ? '✓ 맞았어요' : cents < 0 ? '↑ 조금 올리세요' : '↓ 조금 내리세요'}</em>`;
     $$('.tn-strings span', el).forEach((s, i) => { s.classList.toggle('on', i === si); s.classList.toggle('ok', i === si && ok); });
   }
   function loop() {
@@ -109,7 +119,7 @@ registerTool('tuner', body => {
     else if (b.classList.contains('tn-mic')) stream ? micOff() : micOn();
     else if (b.classList.contains('tn-a4m') || b.classList.contains('tn-a4p')) {
       a4 = Math.max(430, Math.min(450, a4 + (b.classList.contains('tn-a4p') ? 1 : -1)));
-      localStorage.setItem('tunerA4', a4); $('.tn-a4', el).textContent = `A4 = ${a4}Hz`;
+      localStorage.setItem('tunerA4', a4); $('.tn-a4', el).textContent = `기준음 A4 = ${a4}Hz`;
     }
   });
   return micOff;
