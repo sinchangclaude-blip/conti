@@ -1,5 +1,5 @@
 // 레퍼런스 영상(유튜브): 콘티 옆 듣기 패널, 듣기 창
-import { $, $$, h, esc, icons, modal, keyName, parseYouTube, ytThumb, ytEmbed, ytOpenUrl, toast } from './util.js';
+import { $, $$, h, esc, icons, modal, keyName, parseYouTube, ytThumb, ytEmbed, ytOpenUrl, ytAppUrl, ytPrefApp, toast } from './util.js';
 
 export function itemVideo(it, song) {
   return parseYouTube(it.youtube) || parseYouTube(song && song.youtube);
@@ -36,7 +36,7 @@ export function createRefPanel(root) {
     $('.ref-btns', root).innerHTML = [
       ids.length ? `<button class="btn primary sm" data-play="all"><i data-lucide="list-video"></i>순서대로 이어 듣기 (${ids.length})</button>` : '',
       state.playlist ? `<button class="btn ghost sm" data-play="playlist"><i data-lucide="list-music"></i>재생목록 듣기</button>` : '',
-      ids.length ? `<a class="btn text sm" target="_blank" rel="noopener" href="${ytOpenUrl({ ids })}"><i data-lucide="external-link"></i>유튜브 앱에서 열기</a>` : '',
+      ids.length ? `<a class="btn text sm" target="_blank" rel="noopener" href="${ytAppUrl({ ids })}"><i data-lucide="external-link"></i>유튜브 앱에서 열기(프리미엄 광고 없음)</a>` : '',
       state.playlist ? `<a class="btn text sm" target="_blank" rel="noopener" href="${ytOpenUrl(state.playlist)}"><i data-lucide="external-link"></i>재생목록 열기</a>` : ''
     ].join('') || '<p class="muted small">곡마다 유튜브 링크를 넣거나, 콘티에 재생목록 링크를 넣으면 단원들이 함께 들을 수 있어요.</p>';
     $('.ref-list', root).innerHTML = list.map(x => x.v && x.v.id
@@ -67,6 +67,7 @@ export function closeVideo() { if (fp) { fp.remove(); fp = null; } }
 export function playVideo(url, title = '') {
   const v = url && typeof url === 'object' ? url : parseYouTube(url);
   if (!v) { window.open('https://www.youtube.com/results?search_query=' + encodeURIComponent((title + ' 찬양').trim()), '_blank', 'noopener'); return; }
+  if (ytPrefApp()) { window.open(ytAppUrl(v), '_blank', 'noopener'); return; }   // 설정: 항상 유튜브 앱(프리미엄 광고 없음)
   const src = ytEmbed(v) + '&autoplay=1&enablejsapi=1&origin=' + encodeURIComponent(location.origin);
   if (fp) fp.remove();
   let mode = localStorage.getItem('ytMode') || 'mini', playing = true;
@@ -76,7 +77,7 @@ export function playVideo(url, title = '') {
       <button class="yf-play" title="재생 / 일시정지"><i data-lucide="pause"></i></button>
       <b class="yf-title">${esc(title || '레퍼런스 영상')}</b>
       <div class="yf-modes">${FP_MODES.map(([m, l]) => `<button data-m="${m}" title="${l}">${l}</button>`).join('')}</div>
-      <a class="yf-ext" target="_blank" rel="noopener" href="${esc(ytOpenUrl(v))}" title="유튜브에서 열기"><i data-lucide="external-link"></i></a>
+      <a class="yf-ext" target="_blank" rel="noopener" href="${esc(ytAppUrl(v))}" title="유튜브 앱으로 열기 — 프리미엄 계정이면 광고 없이 들어요"><i data-lucide="youtube"></i><span>앱</span></a>
       <button class="yf-x" title="닫기"><i data-lucide="x"></i></button>
     </div>
     <div class="yf-tools">

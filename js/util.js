@@ -266,6 +266,18 @@ export const ytOpenUrl = ({ id, list, ids }) => {
   return `https://www.youtube.com/playlist?list=${list}`;
 };
 
+// 유튜브 '앱'으로 열기 — 앱 안 창(퍼가기)은 브라우저가 유튜브 로그인 쿠키를 막아서 프리미엄이어도 광고가 나올 수 있음.
+// 유튜브 앱은 프리미엄 계정 그대로라 광고 없음(안드로이드는 앱을 바로 띄움)
+export const ytAppUrl = v => {
+  const web = ytOpenUrl(v);
+  if (/Android/i.test(navigator.userAgent)) {
+    const path = web.replace(/^https:\/\//, '');
+    return `intent://${path}#Intent;scheme=https;package=com.google.android.youtube;S.browser_fallback_url=${encodeURIComponent(web)};end`;
+  }
+  return web;
+};
+export const ytPrefApp = () => localStorage.getItem('ytApp') === '1';
+
 /* ---------- 펜 지우개 버튼 ---------- */
 // S펜 버튼(buttons 2), 펜 지우개 끝(buttons 32 / button 5), PC 마우스 오른쪽 버튼
 // 펜 옆 버튼·지우개 끝 인식. 기기마다 다르게 알려 줌: 오른쪽 버튼(2) · 지우개(32·5) · 일부 펜은 가운데 버튼(4·1)
