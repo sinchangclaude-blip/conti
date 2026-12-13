@@ -1754,3 +1754,8 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .ct-meter em { position: absolute; bottom: 0; font-style: normal; font-size: 9px; font-weight: 800; color: rgba(255,255,255,.55); }
 .ct-mic { background: linear-gradient(180deg, #3d3683, #2c2766); box-shadow: inset 0 0 0 2px rgba(52,224,138,.75), 0 0 16px rgba(52,224,138,.25); }
 .ct-mic.on { box-shadow: inset 0 0 0 2px rgba(255,107,107,.8), 0 0 16px rgba(255,107,107,.3); }
+#modalRoot .modal-back { z-index: 9700; }
+.mt-pick .mt-list { display: flex; flex-direction: column; gap: 4px; max-height: 52vh; overflow: auto; margin-top: 8px; }
+.mt-pick .mt-list button { display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: left; border: 0; background: var(--bg2, #f3f2fb); border-radius: 10px; padding: 11px 12px; cursor: pointer; font-size: 15px; }
+.mt-pick .mt-list button:hover { background: #e6e3fb; }
+.mt-pick .mt-list small { color: #777; font-weight: 700; flex: none; }

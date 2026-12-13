@@ -1,5 +1,5 @@
 // 🧰 도구 · 메트로놈 + 탭 템포 (Web Audio 정밀 스케줄러, 인터넷 없이 동작)
-import { $, $$, esc, toast, tempoFromBpm } from './util.js';
+import { $, $$, esc, toast, tempoFromBpm, modal } from './util.js';
 import { registerTool, toolSong } from './tools.js';
 
 const SIGS = [[2, '2/4'], [3, '3/4'], [4, '4/4'], [6, '6/8']];
@@ -24,7 +24,7 @@ registerTool('metro', body => {
     <div class="mt-row">
       <button class="mt-tap">TAP<small>박자에 맞춰 4번</small></button>
       <button class="mt-play" title="시작 / 멈춤"><i data-lucide="play"></i></button>
-      <button class="mt-save" ${song ? '' : 'disabled'} title="${song ? esc(song.title) + ' 템포로 저장' : '악보를 열어 둔 상태에서 저장할 수 있어요'}"><i data-lucide="save"></i>곡 템포로 저장</button>
+      <button class="mt-save" title="${song ? esc(song.title) + ' 템포로 저장' : '저장할 곡을 골라 템포를 저장해요'}"><i data-lucide="save"></i>곡 템포로 저장</button>
     </div>
     <div class="mt-hint">${song ? `<b>${esc(song.title)}</b> ${song.bpm ? '저장된 템포 ' + song.bpm : '저장된 템포 없음'}` : '유튜브를 틀어 놓고 박자에 맞춰 TAP을 누르면 템포가 나와요'}</div>
   </div>`;
@@ -89,16 +89,34 @@ registerTool('metro', body => {
     if (b.dataset.d) setBpm(bpm + +b.dataset.d);
     else if (b.dataset.sig) { beats = +b.dataset.sig; localStorage.setItem('metroSig', beats); beat = 0; paintDots(); }
     else if (b.classList.contains('mt-play')) running ? stop() : start();
-    else if (b.classList.contains('mt-save') && song) {
-      try {
-        const st = await import('./store.js');
-        const s = await st.getSong(song.id); if (!s) throw new Error('곡을 찾지 못했어요');
-        s.bpm = bpm; s.tempo = tempoFromBpm(bpm) || s.tempo; await st.saveSong(s);
-        song.bpm = bpm; $('.mt-hint', el).innerHTML = `<b>${esc(song.title)}</b> 저장된 템포 ${bpm}`;
-        toast(`「${song.title}」 템포를 ${bpm}으로 저장했어요`, 'ok');
-      } catch (err) { toast('저장하지 못했어요: ' + (err.message || err), 'error'); }
+    else if (b.classList.contains('mt-save')) {
+      const target = toolSong() || song;
+      if (target) saveTo(target); else pickSong();
     }
   });
+  async function saveTo(t) {
+    try {
+      const st = await import('./store.js');
+      const s = await st.getSong(t.id); if (!s) throw new Error('곡을 찾지 못했어요');
+      s.bpm = bpm; s.tempo = tempoFromBpm(bpm) || s.tempo; await st.saveSong(s);
+      t.bpm = bpm; $('.mt-hint', el).innerHTML = `<b>${esc(t.title)}</b> 저장된 템포 ${bpm}`;
+      toast(`「${t.title}」 템포를 ${bpm}으로 저장했어요`, 'ok');
+    } catch (err) { toast(/Dexie/.test(String(err)) ? '템포 저장은 콘티메이커 앱에서 할 수 있어요' : '저장하지 못했어요: ' + (err.message || err), 'error'); }
+  }
+  // 열린 곡이 없으면(기본 화면) 저장할 곡 고르기
+  async function pickSong() {
+    let songs;
+    try { songs = await (await import('./store.js')).listSongs(); } catch { toast('템포 저장은 콘티메이커 앱에서 할 수 있어요', 'error'); return; }
+    songs.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    const m = modal({ title: `템포 ${bpm} — 어느 곡에 저장할까요?`, className: 'mt-pick',
+      body: `<input class="input mt-q" placeholder="곡 제목 검색" autocomplete="off"><div class="mt-list"></div>` });
+    const list = $('.mt-list', m.body), q = $('.mt-q', m.body);
+    const draw = () => { const k = q.value.trim().toLowerCase();
+      list.innerHTML = songs.filter(s => !k || String(s.title).toLowerCase().includes(k)).slice(0, 60).map(s =>
+        `<button data-id="${esc(s.id)}"><b>${esc(s.title)}</b><small>${esc(s.key || '')}${s.bpm ? ' · 지금 ' + s.bpm : ''}</small></button>`).join('') || '<p>곡이 없어요</p>'; };
+    draw(); q.oninput = draw; setTimeout(() => q.focus(), 50);
+    list.onclick = e => { const x = e.target.closest('button[data-id]'); if (!x) return; const s = songs.find(y => y.id === x.dataset.id); m.close(); saveTo(s); };
+  }
   // TAP은 누르는 순간 바로(클릭보다 빠르게)
   $('.mt-tap', el).addEventListener('pointerdown', e => { e.preventDefault(); tap(); });
   // +/− 길게 누르면 계속 변경
