@@ -10,10 +10,44 @@ const MODES = {
 };
 const midiOf = (n, o) => NAMES.indexOf(n) + (o + 1) * 12;
 
+// 정밀 튜너(크로매틱)와 같은 12음 원판: 맨 위 C, 시계 방향으로 C# D … B. 음 하나 30°, 1센트 0.3°
+function wheelSvg() {
+  const C = 200, polar = (deg, r) => { const a = deg * Math.PI / 180; return [C + r * Math.sin(a), C - r * Math.cos(a)]; };
+  let s = `<defs>
+    <linearGradient id="twBezel" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8f89ff" stop-opacity=".6"/><stop offset=".3" stop-color="#77738f" stop-opacity=".9"/><stop offset=".62" stop-color="#1d1a38"/><stop offset="1" stop-color="#8f89ff" stop-opacity=".4"/></linearGradient>
+    <radialGradient id="twFace" cx=".5" cy=".42" r=".6"><stop offset="0" stop-color="#26224a"/><stop offset="1" stop-color="#0f0d24"/></radialGradient></defs>
+    <path class="tw-bezel" fill-rule="evenodd" d="M${C} 2A198 198 0 1 1 ${C - 0.01} 2ZM${C} 40A160 160 0 1 0 ${C + 0.01} 40Z"/>
+    <circle cx="${C}" cy="${C}" r="197" class="tw-line"/><circle cx="${C}" cy="${C}" r="160" class="tw-face"/><circle cx="${C}" cy="${C}" r="160" class="tw-line"/>`;
+  for (let i = 0; i < 120; i++) {   // 10센트마다 눈금(음 가운데는 길게, 50센트는 중간)
+    const deg = i * 3, major = i % 10 === 0, half = i % 10 === 5, len = major ? 20 : half ? 12 : 7, w = major ? 3.2 : half ? 2 : 1.3;
+    const [x, y] = polar(deg, 154);
+    s += `<rect x="${x - w / 2}" y="${y}" width="${w}" height="${len}" rx="${w / 2}" class="tw-tick${major ? ' major' : ''}" transform="rotate(${deg} ${x} ${y})"/>`;
+  }
+  NAMES.forEach((n, i) => {
+    const [x, y] = polar(i * 30, 179);
+    const t = cls => `<text x="${x}" y="${y}" class="tw-label ${cls}" data-pc="${i}">${n[0]}${n[1] ? '<tspan font-size="16" dy="-7">#</tspan>' : ''}</text>`;
+    s += t('dim') + t('lit');
+  });
+  return s;
+}
+
 registerTool('tuner', body => {
   let mode = localStorage.getItem('tunerMode') || 'chrom';
   let a4 = +localStorage.getItem('tunerA4') || 440;
   let stream = null, ac = null, an = null, det = null, buf = null, raf = 0, hist = [], lastSeen = 0;
+  // 원판 바늘: 스프링처럼 부드럽게(정밀 튜너와 같은 방식) — 힘 = k×남은 거리 − c×빠르기
+  let wheelTarget = null, ang = 0, vel = 0, lastT = 0, wasOk = false;
+  const K = 150, D = 2 * 0.7 * Math.sqrt(K);
+  function spring() {
+    const now = performance.now(), dt = Math.min(0.05, lastT ? (now - lastT) / 1000 : 0.016); lastT = now;
+    if (wheelTarget != null) {
+      let tgt = (((wheelTarget % 12) + 12) % 12) * 30, diff = tgt - ang;
+      diff = ((diff + 180) % 360 + 360) % 360 - 180; tgt = ang + diff;   // B→C로 넘어갈 때 거꾸로 한 바퀴 돌지 않게
+      const n = Math.ceil(dt / (1 / 240)), h = dt / n;
+      for (let i = 0; i < n; i++) { vel += (K * (tgt - ang) - D * vel) * h; ang += vel * h; }
+    } else vel *= Math.exp(-6 * dt);
+    const nd = $('.tw-needle', el); if (nd) nd.style.transform = `rotate(${ang.toFixed(2)}deg)`;
+  }
   const hz = m => a4 * Math.pow(2, (m - 69) / 12);
 
   // 반원 눈금(−50 ~ +50 센트) — 촘촘한 안쪽 눈금 + 가운데 초록으로 빛나는 굵은 호
@@ -46,6 +80,15 @@ registerTool('tuner', body => {
       </svg>
       <div class="tn-note"><b class="tn-name">–</b><sub class="tn-oct"></sub></div>
     </div>
+    <div class="tn-wheel">
+      <div class="tw-glow"></div>
+      <svg viewBox="0 0 400 400">${wheelSvg()}</svg>
+      <div class="tw-needle"><svg viewBox="0 0 400 400">
+        <defs><radialGradient id="twHub" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#f1eefc"/><stop offset=".55" stop-color="#8a86a8"/><stop offset="1" stop-color="#24203f"/></radialGradient></defs>
+        ${['body', 'flat', 'sharp', 'ok'].map(c => `<path class="twn-${c}" d="M193 200L198.4 50H201.6L207 200Z"/>`).join('')}
+        <circle cx="200" cy="200" r="20" class="twn-hub"/></svg></div>
+      <div class="tw-center"><b class="tw-name">–</b><sub class="tw-oct"></sub><span class="tw-hz">— Hz</span></div>
+    </div>
     <div class="tn-info">마이크를 켜고 한 음씩 소리를 내 주세요</div>
     <div class="tn-strings"></div>
     <button class="tn-mic"><i data-lucide="mic"></i><span>마이크 켜기</span></button>
@@ -53,6 +96,7 @@ registerTool('tuner', body => {
   </div>`;
   const el = body.firstElementChild, needle = $('.needle', el);
   const paintMode = () => {
+    el.dataset.mode = mode;
     $$('.tn-modes button', el).forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
     const st = MODES[mode].strings;
     $('.tn-strings', el).innerHTML = st ? st.map(([n, o], i) => `<span data-i="${i}">${n}<small>${o}</small></span>`).join('') : '';
@@ -71,6 +115,13 @@ registerTool('tuner', body => {
     const name = NAMES[((target % 12) + 12) % 12], oct = Math.floor(target / 12) - 1;
     const ok = Math.abs(cents) < 5;
     needle.style.transform = `rotate(${cents / 50 * 62}deg)`;
+    // 원판(크로매틱): 들어온 음의 정확한 높이를 각도로
+    wheelTarget = m; el.dataset.state = ok ? 'tuned' : cents < 0 ? 'flat' : 'sharp';
+    if (ok && !wasOk) { const g = $('.tw-glow', el); g.classList.remove('go'); void g.offsetWidth; g.classList.add('go'); }
+    wasOk = ok;
+    const pc = ((target % 12) + 12) % 12;
+    $$('.tw-label.lit', el).forEach(t => t.classList.toggle('on', +t.dataset.pc === pc));
+    $('.tw-name', el).textContent = name; $('.tw-oct', el).textContent = oct; $('.tw-hz', el).textContent = freq.toFixed(1) + ' Hz';
     el.classList.toggle('in-tune', ok); el.classList.add('live');
     $('.tn-name', el).textContent = name; $('.tn-oct', el).textContent = oct;
     $('.tn-info', el).innerHTML = `${freq.toFixed(1)} Hz · ${cents >= 0 ? '+' : ''}${cents.toFixed(0)} cents <em>${ok ? '✓ 맞았어요' : cents < 0 ? '↑ 조금 올리세요' : '↓ 조금 내리세요'}</em>`;
@@ -87,7 +138,8 @@ registerTool('tuner', body => {
         show(med); lastSeen = performance.now();
       }
     }
-    if (performance.now() - lastSeen > 1200) { el.classList.remove('live', 'in-tune'); hist = []; }
+    if (performance.now() - lastSeen > 1200) { el.classList.remove('live', 'in-tune'); el.dataset.state = 'idle'; hist = []; wheelTarget = null; wasOk = false; }
+    spring();
     raf = requestAnimationFrame(loop);
   }
   async function micOn() {
@@ -110,7 +162,7 @@ registerTool('tuner', body => {
     cancelAnimationFrame(raf); raf = 0;
     if (stream) stream.getTracks().forEach(t => t.stop()); stream = null;
     if (ac) ac.close().catch(() => {}); ac = null;
-    el.classList.remove('live', 'in-tune');
+    el.classList.remove('live', 'in-tune'); el.dataset.state = 'idle'; wheelTarget = null;
     const mb = $('.tn-mic', el); if (mb) { mb.classList.remove('on'); mb.innerHTML = '<i data-lucide="mic"></i><span>마이크 켜기</span>'; window.lucide && lucide.createIcons(); }
   }
   el.addEventListener('click', e => {
