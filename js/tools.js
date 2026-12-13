@@ -96,7 +96,7 @@ function showTool(id) {
 // 전체 화면(프레젠테이션)이 켜지고 꺼질 때 창을 따라 옮김
 document.addEventListener('fullscreenchange', () => { if (tp && document.contains(tp)) host().appendChild(tp); });
 // 도구들 불러오기(서로 순환 참조라 맨 끝에서)
-import('./metronome.js');
+import('./metronome.js'); import('./tuner.js');
 // 어디서 눌러도 🧰 버튼이면 도구 창
 document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('.tools-btn');
