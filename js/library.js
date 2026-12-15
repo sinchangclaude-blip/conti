@@ -118,7 +118,7 @@ const activeCount = f => f.keys.size + f.tempos.size + f.themes.size + (f.mode ?
 function filterBar(f, allThemes, onChange, { compact = false, songs = [], onNewFolder, onManageFolder } = {}) {
   const el = h(`<div class="filters ${compact ? 'compact' : ''}">
     <div class="filter-top">
-      <div class="search-box"><i data-lucide="search"></i><input type="search" placeholder="${esc(PH[f.scope] || PH.all)}" value="${esc(f.q)}"></div>
+      <div class="search-box"><i data-lucide="search"></i><input type="search" enterkeyhint="search" placeholder="${esc(PH[f.scope] || PH.all)}" value="${esc(f.q)}"></div>
       <div class="seg scope">
         <button data-scope="all">전체</button><button data-scope="key">코드</button><button data-scope="title">제목</button><button data-scope="lyrics">가사</button>
       </div>
@@ -163,6 +163,12 @@ function filterBar(f, allThemes, onChange, { compact = false, songs = [], onNewF
   const toggle = (set, v) => set.has(v) ? set.delete(v) : set.add(v);
   let t;
   $('input', el).addEventListener('input', e => { f.q = e.target.value; clearTimeout(t); t = setTimeout(onChange, 150); });
+  // 자판의 「검색」(엔터)을 누르면 자판을 내리고 결과 목록이 보이게
+  $('input', el).addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault(); clearTimeout(t); f.q = e.target.value; onChange(); e.target.blur();
+    setTimeout(() => el.dispatchEvent(new CustomEvent('search-submit', { bubbles: true })), 120);
+  });
   el.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.folder !== undefined) { f.folder = f.folder === b.dataset.folder ? '' : b.dataset.folder; el.setFolders(); onChange(); return; }
