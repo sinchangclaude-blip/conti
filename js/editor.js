@@ -441,7 +441,7 @@ export function openEditor(song, { annoId } = {}) {
         pageLoaded = true;
       } catch (e) {
         restoring = false;
-        toast(e.message, 'error');
+        console.error('페이지 불러오기 오류', e); toast(e.message, 'error');
       }
       $('.ed-loading', el).style.display = 'none';
     }
