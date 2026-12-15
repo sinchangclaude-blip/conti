@@ -81,7 +81,10 @@ export function playVideo(url, title = '') {
       <button class="yf-x" title="닫기"><i data-lucide="x"></i></button>
     </div>
     <div class="yf-tools">
-      <div class="yf-rate" title="재생 속도">${[0.5, 0.75, 0.9, 1, 1.1, 1.25].map(r => `<button data-rate="${r}" class="${r === 1 ? 'on' : ''}">${r}×</button>`).join('')}</div>
+      <div class="yf-speed" title="재생 속도 (유튜브는 0.25~2배까지)">
+        <button data-step="-1" title="조금 느리게(0.05)">−</button><b class="yf-rv">1.00×</b><button data-step="1" title="조금 빠르게(0.05)">+</button>
+      </div>
+      <div class="yf-rate">${[0.25, 0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2].map(r => `<button data-rate="${r}" class="${r === 1 ? 'on' : ''}">${r}</button>`).join('')}</div>
       <div class="yf-ab" title="구간 반복">
         <button data-ab="a">A</button><button data-ab="b">B</button>
         <button data-ab="loop" class="yf-loop">🔁 반복</button><button data-ab="clear" title="구간 지우기">✕</button>
@@ -105,10 +108,20 @@ export function playVideo(url, title = '') {
   };
   const listen = () => { try { ifr.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 'yf', channel: 'widget' }), '*'); } catch {} };
   ifr.addEventListener('load', () => { listen(); setTimeout(listen, 800); setTimeout(() => rate !== 1 && cmd('setPlaybackRate', [rate]), 1200); });
+  // 속도: 유튜브 플레이어가 받는 범위 0.25~2배, 0.05씩
+  function setRate(r) {
+    r = Math.round(Math.max(0.25, Math.min(2, r)) * 20) / 20;
+    rate = r; cmd('setPlaybackRate', [r]);
+    $('.yf-rv', el).textContent = r.toFixed(2) + '×';
+    $$('.yf-rate button', el).forEach(x => x.classList.toggle('on', Math.abs(+x.dataset.rate - r) < 0.001));
+  }
   const onMsg = ev => {
     if (ev.source !== ifr.contentWindow) return;
     let d; try { d = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data; } catch { return; }
     const info = d && d.info; if (!info) return;
+    if (typeof info.playbackRate === 'number' && Math.abs(info.playbackRate - rate) > 0.001 && document.contains(el)) {   // 유튜브가 실제로 맞춘 속도 표시
+      $('.yf-rv', el).textContent = info.playbackRate.toFixed(2) + '×';
+    }
     if (typeof info.currentTime === 'number') {
       cur = info.currentTime;
       if (loop && A != null && B != null && B > A && (cur >= B - 0.05 || cur < A - 1)) cmd('seekTo', [A, true]);
@@ -143,9 +156,9 @@ export function playVideo(url, title = '') {
       window.open(url, 'selaYT', `popup=yes,width=${Math.round(w)},height=${hh},left=${Math.round((screen.availWidth - w) / 2)},top=${Math.round((screen.availHeight - hh) / 3)}`);
       el.remove(); fp = null; return;
     }
+    if (b.dataset.step) { setRate(rate + 0.05 * +b.dataset.step); return; }
     if (b.dataset.rate) {
-      rate = +b.dataset.rate; cmd('setPlaybackRate', [rate]);
-      $$('.yf-rate button', el).forEach(x => x.classList.toggle('on', x === b));
+      setRate(+b.dataset.rate);
       return;
     }
     if (b.dataset.ab) {
