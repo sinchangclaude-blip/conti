@@ -299,7 +299,17 @@ export function openEditor(song, { annoId } = {}) {
     // ---- 저장 ----
     const setState = t => $('.save-state', el).textContent = t;
     const markDirty = () => { dirty = true; setState('저장 안 됨'); };
-    const snapshot = () => canvas.getObjects().filter(o => !o._temp && !o._ref).map(o => o.toObject(['hl', 'tempo', 'sf', 'sfPos', 'sfColorSet', 'sfMark', 'fillMode', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'note', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy']));
+    // 글자 주석의 글자별 꾸밈(styles)이 글자와 어긋나 있으면(예전 버전·다른 기기에서 저장) 저장하다 멈추지 않게 꾸밈만 비우고 다시
+    const SNAP_PROPS = ['hl', 'tempo', 'sf', 'sfPos', 'sfColorSet', 'sfMark', 'fillMode', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'note', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy'];
+    const objJson = o => {
+      try { return o.toObject(SNAP_PROPS); }
+      catch (e) {
+        const fix = x => { if (x && 'styles' in x) x.styles = {}; (x && x._objects || []).forEach(fix); };
+        fix(o); console.warn('글자 꾸밈을 초기화했어요', o.type, o.text);
+        return o.toObject(SNAP_PROPS);
+      }
+    };
+    const snapshot = () => canvas.getObjects().filter(o => !o._temp && !o._ref).map(objJson);
     async function save(silent) {
       if (viewOnlyFor(anno)) { dirty = false; return; }
       if (loadFailed) { if (!silent) toast('주석을 불러오지 못한 상태라 저장하지 않았어요. 인터넷 연결 후 다시 열어 주세요', 'error'); dirty = false; return; }

@@ -89,7 +89,7 @@ export function tempoObject(song, w) {
 export function withTempo(objs, song, pageIndex, w) {
   if (!song || pageIndex !== 0 || !(+song.bpm > 0)) return objs;
   let has = false;
-  const out = (objs || []).map(o => { if (o && o.tempo) { has = true; return o.text === tempoText(song.bpm) ? o : { ...o, text: tempoText(song.bpm), styles: [] }; } return o; });
+  const out = (objs || []).map(o => { if (o && o.tempo) { has = true; return { ...o, text: tempoText(song.bpm), styles: [] }; } return o; });
   if (!has && song.tempoMark !== false && w) out.push(tempoObject(song, w));
   return out;
 }
