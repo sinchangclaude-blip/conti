@@ -250,7 +250,7 @@ function songRow(s, f, { pick, inConti }) {
     </div>
     <span class="c-meta">${esc(meta)}</span>
     <span class="c-yt">${ytButton(s)}</span>
-    <span class="c-act">${pick ? `<button class="btn primary sm pick-btn"><i data-lucide="plus"></i>추가</button>` : `<button class="icon-btn more" aria-label="곡 정보 수정" title="곡 정보 수정"><i data-lucide="pencil"></i></button>`}</span>
+    <span class="c-act">${pick ? `<button class="btn primary sm pick-btn"><i data-lucide="plus"></i>추가</button>` : `<button class="icon-btn more" aria-label="곡 정보 수정" title="곡 정보 수정"><i data-lucide="pencil"></i></button><button class="icon-btn present-one" aria-label="프레젠테이션 보기" title="이 곡만 프레젠테이션 보기"><i data-lucide="presentation"></i></button>`}</span>
   </div>`;
 }
 export const listHead = () => libView() === 'list' ? `<div class="list-head"><span class="c-star"></span><span class="c-key">코드</span><span class="c-main">제목 · 첫 가사 · 아티스트</span><span class="c-meta">빠르기</span><span class="c-yt">영상</span><span class="c-act"></span></div>` : '';
@@ -268,7 +268,7 @@ export function songCard(s, f, { pick = false, inConti = false } = {}) {
       ${snip ? `<div class="snippet">♪ ${snip}</div>` : ''}
       ${inConti ? '<div class="in-conti">콘티에 있음</div>' : ''}
     </div>
-    ${pick ? `<button class="btn primary pick-btn"><i data-lucide="plus"></i>추가</button>` : `<button class="icon-btn more" aria-label="곡 정보 수정"><i data-lucide="pencil"></i></button>`}
+    ${pick ? `<button class="btn primary pick-btn"><i data-lucide="plus"></i>추가</button>` : `<span class="c-acts"><button class="icon-btn more" aria-label="곡 정보 수정"><i data-lucide="pencil"></i></button><button class="icon-btn present-one" aria-label="프레젠테이션 보기" title="이 곡만 프레젠테이션 보기"><i data-lucide="presentation"></i></button></span>`}
   </div>`;
 }
 
@@ -293,6 +293,12 @@ export async function allThemesOf(songs) {
   const set = new Set(THEMES);
   songs.forEach(s => (s.themes || []).forEach(t => set.add(t)));
   return [...set];
+}
+
+// 한 곡만 프레젠테이션(콘티처럼 큰 화면·넘기기·메모·유튜브)
+export async function presentSong(s) {
+  const { openViewer } = await import('./viewer.js');
+  openViewer({ id: 'one_' + s.id, title: s.title, date: '', items: [{ id: 'one', songId: s.id, title: s.title, key: '', flow: '', memo: '', annoId: '', youtube: '' }] });
 }
 
 /* ---------- 곡 미리 보기(기본 주석까지 들어간 악보를 작은 창으로) ---------- */
@@ -403,10 +409,12 @@ export function createLibrary({ onOpen }) {
       toast(fs.has(FAV) ? `★ 즐겨찾기에 넣었어요: ${s.title}` : '즐겨찾기에서 뺐어요');
       render(); return;
     }
+    if (e.target.closest('.present-one')) { presentSong(s); return; }
     if (e.target.closest('.more')) { await editSongInfo(s); render(); }
     else previewSongModal(s, { actions: [   // 먼저 미리 보기 → 고르면 편집
       { label: '닫기', cls: 'ghost' },
       { label: '곡 정보', cls: 'ghost', icon: 'info', onClick: async () => { await editSongInfo(s); render(); } },
+      { label: '프레젠테이션', cls: 'ghost', icon: 'presentation', onClick: () => { presentSong(s); } },
       { label: '악보 편집 · 주석', cls: 'primary', icon: 'pencil', onClick: () => { onOpen(s); } }] });
   });
   // ---- 폴더 만들기·관리 ----
