@@ -96,7 +96,7 @@ async function start() {
       <div class="present-row">
         <button class="btn primary present-big" id="btnPresent"><i data-lucide="monitor-play"></i>예배용 전자악보로 보기<small>전체 화면 · 화면 터치나 페달로 넘기기</small></button>
         <button class="btn present-big dl-big ${savedRec ? 'saved' : ''}" id="btnSaveOffline"><i data-lucide="${savedRec ? 'circle-check' : 'download'}"></i><span class="dl-t">${savedRec ? '이 기기에 다운받음' : '이 기기에 다운받기'}</span><small class="dl-sub">${savedRec ? '눌러서 최신 주석으로 다시 받기' : '인터넷이 안 될 때도 주석 있는 악보 보기'}</small></button>
-        <button class="btn present-big live-big" id="btnFollow"><span class="lv-dot"></span>실시간 따라가기<small class="lf-sub">인도자가 넘기는 화면을 함께 봐요</small></button>
+        <button class="btn present-big live-big" id="btnFollow"><span class="lv-dot"></span>${isSong ? '함께 보기' : '실시간 따라가기'}<small class="lf-sub">인도자가 넘기는 화면을 함께 봐요</small></button>
       </div>
     </section>
     <div class="share-layout">

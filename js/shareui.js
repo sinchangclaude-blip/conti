@@ -19,9 +19,11 @@ async function cardImage(head, sub, list) {
     try { const ic = await loadImg('icons/icon-512.png'); x.drawImage(ic, 40, 40, 72, 72); } catch {}
     x.fillStyle = '#ffd43b'; x.font = F0(800, 26); x.textBaseline = 'middle'; x.fillText('창녕중앙교회 셀라찬양단', 128, 77);
     const t = head.replace(/^🎵\s*/, ''), maxW = W - 80;
-    let sz = 92, lines;
+    let sz = 84, lines;
+    x.font = F0(900, sz); while (x.measureText(t).width > maxW && sz > 56) { sz -= 2; x.font = F0(900, sz); }   // 한 줄에 맞게 줄이기
     const wrap = () => { x.font = F0(900, sz); const out = []; let cur = ''; for (const ch of t) { if (x.measureText(cur + ch).width > maxW && cur) { const sp = cur.lastIndexOf(' '); if (sp > 0) { out.push(cur.slice(0, sp)); cur = cur.slice(sp + 1) + ch; } else { out.push(cur); cur = ch; } } else cur += ch; } out.push(cur); return out; };
-    while ((lines = wrap()).length > 2 && sz > 40) sz -= 4;
+    while ((lines = wrap()).length > 2 && sz > 36) sz -= 3;
+    if (lines.length > 2) { lines = lines.slice(0, 2); lines[1] = lines[1].replace(/.$/, '…'); }
     x.fillStyle = '#fff'; const lh = sz * 1.18, y0 = 150 + (cv.height - 150 - 30) / 2 - (lines.length - 1) * lh / 2;
     lines.slice(0, 2).forEach((ln, i) => x.fillText(ln.trim(), 40, y0 + i * lh));
     x.textBaseline = 'alphabetic'; return cv;
@@ -58,6 +60,11 @@ export async function shareDialog(c, { kind = 'conti', annoId = '' } = {}) {
   if (!cfg.connected) return toast('설정에서 구글 시트를 연결해야 공유 링크를 만들 수 있어요', 'error');
   const body = h(`<div class="share-box">
     <p class="confirm-msg"><b>${esc(c.title || (isSong ? '악보' : '콘티'))}</b><br>링크를 받은 사람은 <b>앱 설치나 비밀번호 없이</b> ${isSong ? '이 곡의 악보와 주석(필기·메모), 송폼, 레퍼런스 영상' : '이 콘티의 순서·악보·주석·레퍼런스 영상'}을 볼 수 있어요. 예배용 전자악보·실시간 따라가기·실시간 메모·다운받기도 돼요. (악보와 주석은 고칠 수 없어요)</p>
+    ${isSong ? `<div class="ss-mode" role="radiogroup" aria-label="공유 방식">
+      <button class="ld-opt" data-mode="view"><span class="ld-ic">📖</span><b>악보만 공유</b><small>받은 사람이 악보·곡 정보를 각자 봐요</small></button>
+      <button class="ld-opt" data-mode="lead"><span class="ld-ic">🎤</span><b>인도자로 함께 보기</b><small>보낸 뒤 내 화면이 열리고, 내가 넘기면<br>「함께 보기」 누른 사람 화면도 넘어가요</small></button>
+    </div>
+    <button class="btn primary lead-go" hidden><i data-lucide="radio"></i>함께 보기 시작 (인도자 화면 열기)</button>` : ''}
     <div class="share-link"><span class="spinner"></span> 링크를 만드는 중…</div>
     <div class="btn-row share-btns" hidden>
       <button class="btn primary" data-s="copy"><i data-lucide="copy"></i>링크 복사</button>
@@ -66,7 +73,7 @@ export async function shareDialog(c, { kind = 'conti', annoId = '' } = {}) {
       <a class="btn ghost" data-s="open" target="_blank" rel="noopener"><i data-lucide="external-link"></i>열어 보기</a>
     </div>
     <div class="kakao-box" hidden>
-      <button class="btn kakao-btn" data-s="kakao"><i data-lucide="message-circle"></i>카카오톡으로 보내기 <small>「콘티·악보 보기」 버튼 카드</small></button>
+      <button class="btn kakao-btn" data-s="kakao"><i data-lucide="message-circle"></i>카카오톡으로 보내기 <small>${isSong ? '「악보·곡 정보」·「함께 보기」' : '「콘티·악보 보기」'} 버튼 카드</small></button>
       <p class="muted small kakao-hint"></p>
     </div>
     <div class="share-msg" hidden>
@@ -79,8 +86,20 @@ export async function shareDialog(c, { kind = 'conti', annoId = '' } = {}) {
     </div>
     <p class="muted small" style="margin-top:14px">링크가 퍼져서 곤란하면 <button class="btn text sm" data-s="renew">새 링크 만들기</button>를 누르세요. 예전 링크는 더 이상 열리지 않아요.</p>
   </div>`);
-  modal({ title: isSong ? '악보 공유 링크' : '콘티 공유 링크', body });
+  const dlg = modal({ title: isSong ? '악보 공유' : '콘티 공유 링크', body });
   icons();
+  // 곡 공유 방식: 악보만 / 인도자로 함께 보기
+  let mode = localStorage.getItem('songShareMode') || 'view';
+  const paintMode = () => {
+    body.querySelectorAll('[data-mode]').forEach(b => { b.classList.toggle('rec', b.dataset.mode === mode); b.setAttribute('aria-checked', b.dataset.mode === mode); });
+    const g = $('.lead-go', body); if (g) g.hidden = mode !== 'lead';
+  };
+  const startLead = async () => { dlg.close && dlg.close(); const { presentSong } = await import('./library.js'); presentSong(c, { live: 'lead' }); };
+  if (isSong) {
+    paintMode();
+    body.addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (!b) return; mode = b.dataset.mode; localStorage.setItem('songShareMode', mode); paintMode(); if (url) fillMsg(); });
+    $('.lead-go', body).onclick = startLead;
+  }
   let url = '';
   const dep = (cfg.url.match(/\/macros\/s\/([^/]+)\/exec/) || [])[1] || '';
   const appBase = location.href.split('#')[0].split('?')[0].replace(/[^/]*$/, '');
@@ -111,7 +130,10 @@ ${order}` : ''}
 📖 ${isSong ? '악보' : '콘티·악보'} 보기 (앱 설치·로그인 없이 바로)
 ${url}${isSong ? `
 
-🎹 「예배용 전자악보로 보기」를 누르면 악보만 크게 보여요 (오른쪽·왼쪽 터치로 넘기기)` : `
+🎹 「예배용 전자악보로 보기」를 누르면 악보만 크게 보여요 (오른쪽·왼쪽 터치로 넘기기)${mode === 'lead' ? `
+
+👥 함께 보기 (인도자가 넘기는 화면을 같이 봐요)
+${url}&live=1` : ''}` : `
 
 🔴 예배 시간엔 「실시간 따라가기」를 눌러 주세요
 · 인도자가 넘기면 내 화면도 자동으로 넘어가요
@@ -128,7 +150,7 @@ ${appBase}
   };
   // ---- 카카오톡 공유: 링크 주소 대신 「콘티·악보 보기」 버튼이 달린 카드로 보냄 ----
   const kkey = (localStorage.getItem('kakaoKey') || '37d57d7fb451ec90795cb91bde1c710a').trim();   // 셀라찬양단 카카오 JavaScript 키(웹페이지에 공개되는 키 · 등록한 도메인에서만 동작)
-  $('.kakao-hint', body).innerHTML = kkey ? '받는 사람은 카드의 <b>「콘티·악보 보기」</b>나 <b>「실시간 따라가기」</b> 버튼만 누르면 바로 열려요.' : '카카오 키를 한 번 넣으면 링크 대신 <b>「콘티·악보 보기」 버튼 카드</b>로 보낼 수 있어요 (설정 → 공유 · 카카오톡).';
+  $('.kakao-hint', body).innerHTML = kkey ? (isSong ? '받는 사람은 카드의 <b>「악보·곡 정보」</b>나 <b>「함께 보기」</b> 버튼만 누르면 바로 열려요.' : '받는 사람은 카드의 <b>「콘티·악보 보기」</b>나 <b>「실시간 따라가기」</b> 버튼만 누르면 바로 열려요.') : '카카오 키를 한 번 넣으면 링크 대신 <b>「콘티·악보 보기」 버튼 카드</b>로 보낼 수 있어요 (설정 → 공유 · 카카오톡).';
   async function sendKakao() {
     if (!kkey) { toast('설정 → 「공유 · 카카오톡」에서 카카오 JavaScript 키를 먼저 넣어 주세요', 'error'); return; }
     try {
@@ -159,8 +181,9 @@ ${appBase}
         // 그림을 누르면 셀라콘티 앱이 열림
         // 날짜·제목·인도자는 그림 위쪽에 이미 있으니 글은 빼고 그림 + 버튼만 (그림을 못 올렸을 때만 글을 붙임)
         content: imageUrl.includes('kakao-banner') ? { title: head.slice(0, 100), description: [sub, order].filter(Boolean).join('\n').slice(0, 300) || '셀라찬양단', imageUrl, imageWidth, imageHeight, link: L(appBase) } : { imageUrl, imageWidth, imageHeight, link: L(appBase) },
-        buttons: [{ title: isSong ? '악보 보기' : '콘티·악보 보기', link: L(url) }, { title: '실시간 따라가기', link: L(liveUrl) }]
+        buttons: isSong ? [{ title: '악보·곡 정보', link: L(url) }, { title: '함께 보기', link: L(liveUrl) }] : [{ title: '콘티·악보 보기', link: L(url) }, { title: '실시간 따라가기', link: L(liveUrl) }]
       });
+      if (isSong && mode === 'lead') setTimeout(startLead, 400);   // 보낸 뒤 바로 인도자 화면
     } catch (e) { toast('카카오톡 공유 실패: ' + e.message + ' (카카오 디벨로퍼스에 사이트 도메인이 등록됐는지 확인)', 'error'); }
   }
   body.addEventListener('change', e => { if (e.target.closest('.sm-guide')) fillMsg(); });

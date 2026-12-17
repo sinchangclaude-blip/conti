@@ -296,9 +296,9 @@ export async function allThemesOf(songs) {
 }
 
 // 한 곡만 프레젠테이션(콘티처럼 큰 화면·넘기기·메모·유튜브)
-export async function presentSong(s) {
+export async function presentSong(s, { live = '' } = {}) {
   const { openViewer } = await import('./viewer.js');
-  openViewer({ id: 'one_' + s.id, title: s.title, date: '', items: [{ id: 'one', songId: s.id, title: s.title, key: '', flow: '', memo: '', annoId: '', youtube: '' }] });
+  openViewer({ id: 'one_' + s.id, title: s.title, date: '', leader: localStorage.getItem('leadName') || '', items: [{ id: 'one', songId: s.id, title: s.title, key: '', flow: '', memo: '', annoId: '', youtube: '' }] }, { live });
 }
 
 /* ---------- 곡 미리 보기(기본 주석까지 들어간 악보를 작은 창으로) ---------- */
