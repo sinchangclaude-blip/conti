@@ -245,7 +245,12 @@ async function push() {
   }
 }
 
+// 「바뀐 것만 받기」 기준 시각이 남아 있는데 기기 자료가 비거나 빠진 경우(저장공간 정리·백업 바꾸기 등)를 막으려고
+// 하루에 한 번(그리고 새 버전마다 한 번)은 처음부터 전부 받음 — 받기만 하고 지우지는 않음
+const FULL_PULL_TAG = '3.75.4';
 async function pull() {
+  const lastFull = +(localStorage.getItem('lastFullPull') || 0);
+  if (localStorage.getItem('fullPullTag') !== FULL_PULL_TAG || Date.now() - lastFull > 86400000) await db.meta.delete('pullSince');
   const since = Number((await db.meta.get('pullSince'))?.v || 0);
   const r = await api('pull', { since: Math.max(0, since - 5000) });
   const pending = new Set((await db.outbox.toArray()).map(o => o.k));
@@ -260,6 +265,7 @@ async function pull() {
     }
   }
   await db.meta.put({ k: 'pullSince', v: r.now });
+  if (!since) { localStorage.setItem('lastFullPull', Date.now()); localStorage.setItem('fullPullTag', FULL_PULL_TAG); }
   if (changed) emit('changed', { remote: true, count: changed });
 }
 
@@ -306,7 +312,7 @@ export async function importBackup(file, mode = 'merge') {
   const data = JSON.parse(await zip.file('data.json').async('string'));
   if (data.app !== 'conti-maker') throw new Error('셀라 콘티 백업 파일이 아니에요');
   const vers = JSON.parse(await zip.file('files.json').async('string'));
-  if (mode === 'replace') { await db.songs.clear(); await db.annos.clear(); await db.contis.clear(); }
+  if (mode === 'replace') { await db.songs.clear(); await db.annos.clear(); await db.contis.clear(); await db.meta.delete('pullSince'); }
   let n = 0;
   for (const id of Object.keys(vers)) {
     const local = await db.files.get(id);
