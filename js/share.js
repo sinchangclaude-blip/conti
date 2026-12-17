@@ -86,6 +86,16 @@ async function start() {
   if (isSong) { document.body.classList.add('song-share'); LIVE_C = 'one_' + CID; }
   const s0 = isSong ? songsById.get(conti.items[0].songId) : null;
   main.innerHTML = `
+    ${isSong ? `<nav class="song-tabs" role="tablist"><button role="tab" data-st="info" class="on"><i data-lucide="music"></i>곡 정보</button><button role="tab" data-st="live"><span class="lv-dot"></span>함께 보기</button></nav>
+    <section class="card live-tab">
+      <h1>${esc(conti.title || '')}</h1>
+      <button class="btn present-big live-big" id="btnFollow"><span class="lv-dot"></span>함께 보기 시작<small class="lf-sub">인도자가 넘기는 화면을 함께 봐요</small></button>
+      <ul class="jg-merits">
+        <li><b>📄 악보가 저절로 넘어가요</b>인도자가 넘기는 대로 내 화면도 함께 넘어가요.</li>
+        <li><b>✏️ 실시간 메모</b>인도자가 표시한 것이 내 화면에도 바로 보여요.</li>
+        <li><b>↩️ 잠깐 다른 곳을 봐도 괜찮아요</b>「인도자 화면으로」를 누르면 다시 따라가요.</li>
+      </ul>
+    </section>` : ''}
     <section class="share-head card">
       <div class="sc-date">${isSong ? '악보 공유' + (s0 && s0.artist ? ' · ' + esc(s0.artist) : '') : esc(fmtDate(conti.date)) + (conti.service ? ' · ' + esc(conti.service) : '')}</div>
       <h1>${esc(conti.title || '찬양 콘티')}</h1>
@@ -96,7 +106,7 @@ async function start() {
       <div class="present-row">
         <button class="btn primary present-big" id="btnPresent"><i data-lucide="monitor-play"></i>예배용 전자악보로 보기<small>전체 화면 · 화면 터치나 페달로 넘기기</small></button>
         <button class="btn present-big dl-big ${savedRec ? 'saved' : ''}" id="btnSaveOffline"><i data-lucide="${savedRec ? 'circle-check' : 'download'}"></i><span class="dl-t">${savedRec ? '이 기기에 다운받음' : '이 기기에 다운받기'}</span><small class="dl-sub">${savedRec ? '눌러서 최신 주석으로 다시 받기' : '인터넷이 안 될 때도 주석 있는 악보 보기'}</small></button>
-        <button class="btn present-big live-big" id="btnFollow"><span class="lv-dot"></span>${isSong ? '함께 보기' : '실시간 따라가기'}<small class="lf-sub">인도자가 넘기는 화면을 함께 봐요</small></button>
+        ${isSong ? '' : `<button class="btn present-big live-big" id="btnFollow"><span class="lv-dot"></span>실시간 따라가기<small class="lf-sub">인도자가 넘기는 화면을 함께 봐요</small></button>`}
       </div>
     </section>
     <div class="share-layout">
@@ -206,6 +216,9 @@ async function start() {
   $$('.ss-page').forEach(el => io.observe(el));
 
   $('#btnPresent').onclick = () => openPresenter(0);
+  // 곡 공유: 「곡 정보」 / 「함께 보기」 탭
+  const setTab = t => { document.body.classList.toggle('st-live', t === 'live'); $$('.song-tabs [data-st]').forEach(b => b.classList.toggle('on', b.dataset.st === t)); scrollTo(0, 0); };
+  if (isSong) { $$('.song-tabs [data-st]').forEach(b => b.onclick = () => setTab(b.dataset.st)); setTab(params.get('live') === '1' ? 'live' : 'info'); }
   if (params.get('live') === '1') setTimeout(() => openPresenter(0, { follow: true }), 300);   // 카톡 카드의 「실시간 따라가기」
   else if (params.get('present') === '1') setTimeout(() => openPresenter(0), 300);   // 카톡 카드의 「콘티·악보 보기」: 바로 전자악보(프리젠테이션)
   // 이 기기에 다운받기: 콘티 정보 + 악보 사진 + 주석 파일을 브라우저 저장소에

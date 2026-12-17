@@ -1892,3 +1892,30 @@ mark, .song-card.row mark { background: #ffd43b; color: #1a1530 !important; font
 .share-box .ss-mode .ld-opt small { color: var(--muted); font-size: 12px; line-height: 1.4; }
 .share-box .ss-mode .ld-opt.rec { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 10%, var(--surface)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent); }
 .share-box .lead-go { width: 100%; justify-content: center; margin-bottom: 12px; background: #d61f33; border-color: #d61f33; }
+/* 곡 공유 페이지: 곡 정보 / 함께 보기 탭 */
+.song-tabs { position: sticky; top: 0; z-index: 30; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 6px; margin: 0 0 12px; border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
+.song-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 46px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font: inherit; font-weight: 800; font-size: 16px; cursor: pointer; }
+.song-tabs button svg { width: 18px; height: 18px; }
+.song-tabs button.on { background: var(--primary); color: #fff; }
+.song-tabs button.on .lv-dot { background: #fff; }
+.live-tab { display: none; }
+body.st-live .live-tab { display: block; }
+body.st-live main > :not(.song-tabs):not(.live-tab) { display: none !important; }
+.live-tab h1 { font-size: 22px; margin: 0 0 12px; }
+.live-tab #btnFollow { width: 100%; }
+.live-tab .jg-merits { margin-top: 14px; }
+.song-card .live-one { color: #d61f33; }
+.song-card:not(.row) .live-one { position: absolute; top: 8px; right: 140px; width: 38px; height: 38px; background: color-mix(in srgb, var(--surface) 92%, transparent); box-shadow: var(--shadow); }
+/* 사진 보기 카드: 오른쪽 위 버튼 4개(연필·프레젠테이션·공유·함께 보기)를 작게 */
+.song-card:not(.row) .c-acts .icon-btn { width: 34px !important; height: 34px !important; min-width: 0; top: 8px; }
+.song-card:not(.row) .c-acts .icon-btn svg { width: 17px; height: 17px; }
+.song-card:not(.row) .c-acts .more { right: 8px; }
+.song-card:not(.row) .present-one { right: 46px; }
+.song-card:not(.row) .share-one { right: 84px; }
+.song-card:not(.row) .live-one { right: 122px; }
+.song-card:not(.row) { container-type: inline-size; }
+.song-card:not(.row) .c-acts .icon-btn.live-one { right: auto; left: 60px; top: calc(82.5cqw - 42px); }
+.song-card:not(.row):not(:has(.yt-btn.on-thumb)) .c-acts .icon-btn.live-one { left: 8px; }
+.share-box .card-top-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 13px; color: var(--muted); }
+.share-box .card-top-row span { flex: none; font-weight: 700; }
+.share-box .card-top-row input { flex: 1; min-width: 0; height: 38px; font-size: 14px; }
