@@ -273,31 +273,12 @@ async function openPicker() {
 }
 
 // 곡 미리 보기: 기본 주석까지 들어간 악보를 작은 창으로 보고 추가
+// 곡 미리 보기 → 「콘티에 추가」 (미리 보기 창은 라이브러리와 같이 씀)
 async function previewSong(s, onAdd) {
-  const n = (s.pages || []).length;
+  const { previewSongModal } = await import('./library.js');
   const already = cur.items.filter(x => x.songId === s.id).length;
-  const body = h(`<div class="pv">
-    <div class="pv-meta">${s.key ? `<span class="badge key">${esc(keyName(s.key, s.mode))}</span>` : ''}${s.bpm ? `<span class="badge">♩=${s.bpm}</span>` : ''}${s.songForm ? `<span class="pv-form">${esc(s.songForm)}</span>` : ''}</div>
-    <div class="pv-pages">${(s.pages || []).map((p, i) => `<div class="pv-page" data-i="${i}"><div class="pv-load">불러오는 중…</div>${n > 1 ? `<span class="pv-no">${i + 1}/${n}</span>` : ''}</div>`).join('') || '<p class="muted">악보 사진이 없어요</p>'}</div>
-    ${already ? `<p class="pv-warn">이미 콘티에 ${already}번 들어 있어요</p>` : ''}
-  </div>`);
-  const urls = [];
-  const m = modal({ title: s.title, body, className: 'pv-modal', onClose: () => urls.forEach(u => URL.revokeObjectURL(u)),
+  previewSongModal(s, { note: already ? `이미 콘티에 ${already}번 들어 있어요` : '',
     actions: [{ label: '닫기', cls: 'ghost' }, { label: already ? '한 번 더 추가' : '콘티에 추가', cls: 'primary', icon: 'plus', onClick: () => { onAdd(s); } }] });
-  // 페이지마다 기본 주석을 입힌 그림(가볍게 폭 900px)
-  const { pageObjects, loadPageImage, renderComposite } = await import('./render.js');
-  for (const [i, p] of (s.pages || []).entries()) {
-    if (!document.contains(m.el)) break;
-    const box = $(`.pv-page[data-i="${i}"]`, body);
-    try {
-      const { img } = await loadPageImage(p);
-      const w = p.w || img.naturalWidth, hh = p.h || img.naturalHeight;
-      const objs = await pageObjects(s, '', i).catch(() => []);
-      const c = await renderComposite(img, objs, w, hh, Math.min(1, 900 / w), { sf: false });
-      const url = URL.createObjectURL(await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85))); urls.push(url);
-      $('.pv-load', box).outerHTML = `<img src="${url}" alt="${esc(s.title)} ${i + 1}쪽">`;
-    } catch (e) { $('.pv-load', box).textContent = '악보를 불러오지 못했어요'; }
-  }
 }
 
 /* ---------- 수정 비밀번호 ---------- */

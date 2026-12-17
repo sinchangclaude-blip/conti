@@ -295,6 +295,31 @@ export async function allThemesOf(songs) {
   return [...set];
 }
 
+/* ---------- 곡 미리 보기(기본 주석까지 들어간 악보를 작은 창으로) ---------- */
+export async function previewSongModal(s, { actions, note = '' } = {}) {
+  const n = (s.pages || []).length;
+  const body = h(`<div class="pv">
+    <div class="pv-meta">${s.key ? `<span class="badge key">${esc(keyName(s.key, s.mode))}</span>` : ''}${s.bpm ? `<span class="badge">♩=${s.bpm}</span>` : ''}${s.artist ? `<span class="badge">${esc(s.artist)}</span>` : ''}${s.songForm ? `<span class="pv-form">${esc(s.songForm)}</span>` : ''}</div>
+    <div class="pv-pages">${(s.pages || []).map((p, i) => `<div class="pv-page" data-i="${i}"><div class="pv-load">불러오는 중…</div>${n > 1 ? `<span class="pv-no">${i + 1}/${n}</span>` : ''}</div>`).join('') || '<p class="muted">악보 사진이 없어요</p>'}</div>
+    ${note ? `<p class="pv-warn">${esc(note)}</p>` : ''}
+  </div>`);
+  const urls = [];
+  const m = modal({ title: s.title, body, className: 'pv-modal', onClose: () => urls.forEach(u => URL.revokeObjectURL(u)), actions });
+  const { pageObjects, loadPageImage, renderComposite } = await import('./render.js');
+  for (const [i, p] of (s.pages || []).entries()) {
+    if (!document.contains(m.el)) break;
+    const box = $(`.pv-page[data-i="${i}"]`, body);
+    try {
+      const { img } = await loadPageImage(p);
+      const w = p.w || img.naturalWidth, hh = p.h || img.naturalHeight;
+      const objs = await pageObjects(s, '', i).catch(() => []);
+      const c = await renderComposite(img, objs, w, hh, Math.min(1, 900 / w), { sf: false });
+      const url = URL.createObjectURL(await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85))); urls.push(url);
+      $('.pv-load', box).outerHTML = `<img src="${url}" alt="${esc(s.title)} ${i + 1}쪽">`;
+    } catch (e) { const l = $('.pv-load', box); if (l) l.textContent = '악보를 불러오지 못했어요'; }
+  }
+}
+
 /* ---------- 라이브러리 화면 ---------- */
 export function createLibrary({ onOpen }) {
   const f = newFilter();
@@ -378,7 +403,10 @@ export function createLibrary({ onOpen }) {
       render(); return;
     }
     if (e.target.closest('.more')) { await editSongInfo(s); render(); }
-    else onOpen(s);
+    else previewSongModal(s, { actions: [   // 먼저 미리 보기 → 고르면 편집
+      { label: '닫기', cls: 'ghost' },
+      { label: '곡 정보', cls: 'ghost', icon: 'info', onClick: async () => { await editSongInfo(s); render(); } },
+      { label: '악보 편집 · 주석', cls: 'primary', icon: 'pencil', onClick: () => { onOpen(s); } }] });
   });
   // ---- 폴더 만들기·관리 ----
   async function newFolder() {
