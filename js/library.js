@@ -299,6 +299,15 @@ export async function allThemesOf(songs) {
 export function createLibrary({ onOpen }) {
   const f = newFilter();
   const listEl = $('#libraryList');
+  // 검색창 고정: 위 막대 높이·검색창 높이를 재서 CSS에 알려 줌 + 붙어 있을 때 그림자
+  (() => {
+    const tb = $('.topbar'), fw = $('#libraryFilters'), root = document.documentElement;
+    const measure = () => { if (tb) root.style.setProperty('--topbar-h', tb.offsetHeight + 'px'); if (fw) root.style.setProperty('--lf-h', fw.offsetHeight + 'px'); };
+    measure(); if (window.ResizeObserver) { const ro = new ResizeObserver(measure); tb && ro.observe(tb); fw && ro.observe(fw); }
+    addEventListener('scroll', () => { if (fw) fw.classList.toggle('stuck', fw.getBoundingClientRect().top <= (tb ? tb.offsetHeight : 0) + 1 && scrollY > 10); }, { passive: true });
+    // 자판의 「검색」을 누르면 결과 맨 위로(검색창 바로 아래)
+    fw && fw.addEventListener('search-submit', () => listEl.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  })();
   let songs = [];
   async function render() {
     songs = await listSongs();

@@ -1813,3 +1813,16 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 .yf-rate::-webkit-scrollbar { display: none; }
 .yf-rate button { flex: none; }
 .yt-float .yf-rate, .yt-float[data-mode="mini"] .yf-rate { flex-wrap: nowrap; }
+
+/* 악보 라이브러리 · 콘티 곡 추가: 검색창은 스크롤해도 위에 붙어 있게 */
+#libraryFilters { position: sticky; top: var(--topbar-h, 64px); z-index: 15; margin: 0 -4px 14px; padding: 8px 4px 8px;
+  background: color-mix(in srgb, var(--bg, #f6f5fb) 92%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+#libraryFilters .filters { margin-bottom: 0; }
+#libraryFilters.stuck { box-shadow: 0 8px 14px -10px rgba(20,18,50,.25); }
+#libraryFilters .filters.open .filter-panel, .picker .pf .filters.open .filter-panel { max-height: 46vh; overflow: auto; }
+#libraryList { scroll-margin-top: calc(var(--topbar-h, 64px) + var(--lf-h, 70px) + 8px); }
+.picker .pf { position: sticky; top: -1px; z-index: 5; background: var(--surface, #fff); padding: 6px 0 8px; }
+.picker .plist { scroll-margin-top: var(--pf-h, 120px); }
+/* 스크롤해서 검색창이 붙어 있을 때는 폴더 줄을 접어 악보가 더 보이게 */
+#libraryFilters.stuck .folder-row { display: none; }
+.picker .pf { top: -18px; margin-top: -18px; padding-top: 18px; }

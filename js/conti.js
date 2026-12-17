@@ -256,7 +256,7 @@ async function openPicker() {
   $('.pf', body).appendChild(filterBarFor(f, themes, draw, songs));
   draw();
   // 검색하면 자판이 내려가고 결과 목록 맨 위가 보이게
-  body.addEventListener('search-submit', () => { const pl = $('.plist', body); if (pl) pl.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  body.addEventListener('search-submit', () => { const pl = $('.plist', body), pf = $('.pf', body); if (pf) body.style.setProperty('--pf-h', pf.offsetHeight + 'px'); if (pl) pl.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   const addSong = s => {
     cur.items.push({ id: uid(), songId: s.id, title: s.title, key: '', flow: '', memo: '', annoId: '', youtube: '' });
     touch(); renderItems();
