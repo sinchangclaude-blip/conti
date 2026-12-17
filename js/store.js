@@ -25,7 +25,17 @@ export const cfg = {
 };
 
 /* ---------- 서버 호출 ---------- */
-export async function api(action, payload = {}, { url = cfg.url, key = cfg.key, timeout = 120000 } = {}) {
+// 구글 서버의 일시 오류(「서버 오류가 발생했습니다. 잠시 기다린 후…」)는 조금 쉬었다가 두 번까지 다시
+export async function api(action, payload = {}, opts = {}) {
+  for (let i = 0; ; i++) {
+    try { return await apiOnce(action, payload, opts); }
+    catch (e) {
+      if (i >= 2 || e.code || !/서버 오류가 발생|server error occurred|try again later|잠시 기다린 후/i.test(e.message || '')) throw e;
+      await new Promise(ok => setTimeout(ok, 1200 * (i + 1) + Math.random() * 800));
+    }
+  }
+}
+async function apiOnce(action, payload = {}, { url = cfg.url, key = cfg.key, timeout = 120000 } = {}) {
   if (!url) throw new Error('구글 시트가 연결되지 않았어요');
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeout);
@@ -196,7 +206,19 @@ export function sync() {
 
 async function push() {
   const items = await db.outbox.orderBy('seq').toArray();
+  let firstErr = null;
   for (const it of items) {
+    try { await pushOne(it); }
+    catch (e) {
+      // 구글 서버의 일시 오류 등으로 한 항목이 실패해도 나머지는 계속 올림(실패한 것은 다음 동기화 때 다시)
+      if (!firstErr) firstErr = e;
+      if (e.name === 'AbortError' || /인터넷 연결/.test(e.message)) break;
+    }
+  }
+  if (firstErr) throw firstErr;
+}
+async function pushOne(it) {
+  {
     if (it.kind === 'file') {
       const f = await db.files.get(it.id);
       if (f) {
@@ -223,7 +245,7 @@ async function push() {
             await db[it.table].update(it.id, { updatedAt: 0, deleted: false });
             await db.meta.delete('pullSince');
             emit('adminRejected', rec);
-            continue;
+            return;
           }
           if (e.code !== 'PIN') throw e;
           // 비밀번호가 맞지 않음: 이 기기의 변경을 버리고 서버 내용으로 되돌림
@@ -233,7 +255,7 @@ async function push() {
           pins.remove(it.id);
           pins.clearPending(it.id);
           emit('pinRejected', rec);
-          continue;
+          return;
         }
       }
     } else if (it.kind === 'trash') {
@@ -244,6 +266,7 @@ async function push() {
     emit('pending', await db.outbox.count());
   }
 }
+const transient = e => /서버 오류|server error|잠시 (기다린|후)|try again|Service invoked too many|timed out|Lock/i.test(e && e.message || '');
 
 // 「바뀐 것만 받기」 기준 시각이 남아 있는데 기기 자료가 비거나 빠진 경우(저장공간 정리·백업 바꾸기 등)를 막으려고
 // 하루에 한 번(그리고 새 버전마다 한 번)은 처음부터 전부 받음 — 받기만 하고 지우지는 않음
@@ -377,10 +400,19 @@ export async function makeShareLink(target, renew = false, kind = 'conti', annoI
   if (!cfg.connected) throw new Error('구글 시트에 연결해야 공유 링크를 만들 수 있어요');
   const m = cfg.url.match(/\/macros\/s\/([^/]+)\/exec/);
   if (!m) throw new Error('웹 앱 주소 형식을 확인해 주세요');
-  await sync();
-  const table = kind === 'song' ? 'songs' : 'contis';
-  if (await db.outbox.count()) await sync(); // 방금 고친 곡·주석·콘티를 먼저 올림
-  const r = await api('makeShare', { id: target.id, renew, k: kind === 'song' ? 'song' : '' });
+  // 방금 고친 곡·주석·콘티를 먼저 올림 — 다른 항목 때문에 동기화가 실패해도 링크 만들기는 계속
+  let syncErr = null;
+  try { await sync(); if (await db.outbox.count()) await sync(); } catch (e) { syncErr = e; }
+  let r;
+  for (let i = 0; ; i++) {
+    try { r = await api('makeShare', { id: target.id, renew, k: kind === 'song' ? 'song' : '' }); break; }
+    catch (e) {
+      if (i < 2 && transient(e)) { await new Promise(ok => setTimeout(ok, 1500 * (i + 1))); continue; }   // 구글 서버 일시 오류: 조금 뒤 다시
+      if (transient(e)) throw new Error('구글 서버가 잠시 응답하지 않아요. 1~2분 뒤 다시 눌러 주세요.');
+      if (syncErr && /올라가지 않았/.test(e.message)) throw new Error(e.message + ' (동기화 오류: ' + syncErr.message + ')');
+      throw e;
+    }
+  }
   const base = location.href.split('#')[0].split('?')[0].replace(/[^/]*$/, '');
   // 우리 팀 기본 서버면 서버 주소(s=)는 빼서 링크를 짧게
   const sPart = m[1] === 'AKfycbwHOLKGkWo_qeHH8pbK66S5bIkETsMD5_46DlpMZIKf9pD-9MO1ZjtZKrTpaxzfk8L3Lw' ? '' : `s=${m[1]}&`;
