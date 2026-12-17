@@ -1534,6 +1534,11 @@ export function openEditor(song, { annoId } = {}) {
       const oldYt = $('.ed-top .yt-btn', el);
       if (oldYt) { const nb = h(ytButton(song, { cls: 'ed-yt' })); oldYt.replaceWith(nb); }
       if (!applySongMeta(true)) toast('곡 정보를 바꿨어요', 'ok'); else toast('곡 정보를 바꾸고 송폼·템포를 악보에 넣었어요', 'ok');
+      // 「악보에서 자동 채우기」를 했으면 섹션 표시도 이어서(아직 없을 때)
+      if (window.__selaAutoFilled === song.id) {
+        window.__selaAutoFilled = null;
+        if (song.songForm && !canvas.getObjects().some(o => o.sfMark)) { if (await aiSectionMarks(song.songForm)) { markDirty(); save(true); } }
+      }
     };
     $('.song-info', el).onclick = openSongInfo;
     $('.ed-title', el).onclick = openSongInfo;

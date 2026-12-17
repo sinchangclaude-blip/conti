@@ -4,7 +4,7 @@ import { listSongs, saveSong, deleteSong, getFile, addFile, trashFiles, getSong,
 import { shareDialog } from './shareui.js';
 import { ytButton } from './media.js';
 import { sfBuilder } from './sfbuilder.js';
-import { analyzeScore, findYouTube, ytSearchUrl, cleanVideoTitle, videoSongForm, pageJpeg, aiReady, AI_HINT } from './autofill.js';
+import { analyzeScore, findYouTube, ytSearchUrl, cleanVideoTitle, videoSongForm, pageJpeg, aiReady, AI_HINT, lastVideoMeta } from './autofill.js';
 import { polishLyrics, aiLyricsFromImages } from './lyrics.js';
 
 /* ---------- 썸네일 ---------- */
@@ -582,7 +582,7 @@ async function songForm(song, { isNew, step, lockPages = false }) {
   const body = h(`<form class="song-form" onsubmit="return false">
     <div class="sf-pages"></div>
     <div class="sf-fields">
-      <div class="af-bar full"><button type="button" class="btn primary-soft sm af-run"><i data-lucide="sparkles"></i>악보에서 자동 채우기</button><span class="af-msg muted small">제목·아티스트·키·빠르기·가사·송폼·영상을 악보에서 찾아 채워요</span></div>
+      <div class="af-bar full"><button type="button" class="btn primary-soft sm af-run"><i data-lucide="sparkles"></i>악보에서 자동 채우기</button><span class="af-msg muted small">제목·주제·아티스트·영상을 찾고, 영상을 들어 키·빠르기·송폼까지 — 저장하면 악보에 송폼·템포·섹션 표시도 넣어요</span></div>
       <label class="field full"><span>곡 제목 *</span><input name="title" required value="${esc(song.title)}"></label>
       <label class="field full"><span>아티스트 / 출처</span><input name="artist" value="${esc(song.artist || '')}" placeholder="예) 마커스워십, 어노인팅"></label>
       <div class="field full sf-field"><span class="row-between">송폼 (진행 순서) <button type="button" class="btn text vf-run" title="레퍼런스 영상을 AI가 듣고 실제 연주 순서를 적어요"><i data-lucide="clapperboard"></i>영상에서 송폼 가져오기</button></span>
@@ -652,16 +652,22 @@ async function songForm(song, { isNew, step, lockPages = false }) {
     btn.disabled = true; msg.innerHTML = '<span class="spinner"></span> 영상을 듣고 송폼을 찾는 중… 1~2분 걸릴 수 있어요';
     const f = await videoSongForm(v, { title: $('[name=title]', body).value, lyrics: $('[name=lyrics]', body).value, hint: sfIn.value });
     btn.disabled = false;
-    if (!f) { msg.textContent = '영상에서 송폼을 확실히 알아내지 못했어요. 다른 영상이거나 AI 키 설정을 확인해 주세요.'; return; }
+    // 영상에서 들은 템포·키로 빈칸 채우기
+    const vgot = [];
+    if (lastVideoMeta.bpm && !$('[name=bpm]', body).value) { $('[name=bpm]', body).value = lastVideoMeta.bpm; markAuto('bpm'); vgot.push('템포 ' + lastVideoMeta.bpm); }
+    if (lastVideoMeta.key && !song.key) { const { keyFromName } = await import('./autocomplete.js'); const k = keyFromName(lastVideoMeta.key); if (k) { song.key = k.key; song.mode = k.mode; paint(); $('.keypick', body).closest('.field').classList.add('auto'); vgot.push('키 ' + lastVideoMeta.key); } }
+    if (!f) { msg.textContent = vgot.length ? `🎬 영상에서 ${vgot.join(' · ')}을 채웠어요 (송폼은 확실하지 않아 그대로 둠)` : '영상에서 송폼을 확실히 알아내지 못했어요. 다른 영상이거나 AI 키 설정을 확인해 주세요.'; return; }
     if (sfIn.value.trim() && sfIn.value.trim() !== f) song.songFormScore = sfIn.value.trim();
     sfIn._vf = true; sfIn.value = f; sfIn.dispatchEvent(new Event('input', { bubbles: true })); sfIn._vf = false;
     sfSrc = 'video'; markAuto('songForm');
-    msg.textContent = '🎬 영상에서 가져왔어요 — 칩을 끌어서 고칠 수 있어요';
+    msg.textContent = '🎬 영상에서 가져왔어요' + (vgot.length ? ` (${vgot.join(' · ')}도)` : '') + ' — 칩을 끌어서 고칠 수 있어요';
   };
   // ---- 악보에서 자동 채우기 ----
   const initTitle = song.title;
   const markAuto = name => { const f = $(`[name=${name}]`, body)?.closest('.field'); if (f) f.classList.add('auto'); };
+  let autoRan = false;
   async function autoFill() {
+    autoRan = true;
     const btn = $('.af-run', body), msg = $('.af-msg', body);
     btn.disabled = true;
     const step = t => msg.innerHTML = `<span class="spinner"></span> ${esc(t)}`;
@@ -802,6 +808,11 @@ async function songForm(song, { isNew, step, lockPages = false }) {
       if (removed.length) trashFiles(removed);
       await saveSong(song);
       toast(isNew ? `"${title}" 등록 완료` : '저장했어요', 'ok');
+      // ✨ 등록하거나 「자동 채우기」를 했으면: 영상에서 송폼·템포·키 → 악보에 송폼·템포·섹션 표시까지 백그라운드로 완성
+      if ((isNew || autoRan) && localStorage.getItem('autoFinish') !== '0') {
+        if (lockPages) window.__selaAutoFilled = song.id;   // 편집기에서 연 경우는 편집기가 직접 넣음
+        else import('./autocomplete.js').then(m => m.finishSongInBackground(song.id, title));
+      }
       res('saved');
     } });
     modal({ title: (isNew ? '새 악보 등록' : '곡 정보 수정') + (step ? ` (${step})` : ''), body, actions, wide: true, onClose: v => { pageUrls.forEach(u => URL.revokeObjectURL(u)); res(v); } });

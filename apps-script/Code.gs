@@ -310,7 +310,7 @@ function pinStr_(v) {
 /* ---------- 악보 자동 채우기: 글자 읽기(OCR)·유튜브 찾기 ---------- */
 
 // 어떤 인식 기능이 켜져 있는지(설정 화면에 표시)
-const SERVER_VER = '2026-12-13g';   // 서버 코드 버전(배포 확인용)
+const SERVER_VER = '2026-12-17a';   // 서버 코드 버전(배포 확인용)
 function features_() {
   return { live: true, drive: typeof Drive !== 'undefined', youtube: typeof YouTube !== 'undefined', ai: !!PropertiesService.getScriptProperties().getProperty('GEMINI_KEY'), ytform: true, ytchords: true, lyrics: true, sfmarks: true, liveMemo: true, ver: SERVER_VER, models: (function () { try { const k = PropertiesService.getScriptProperties().getProperty('GEMINI_KEY'); return k ? models_(k) : []; } catch (e) { return []; } })() };
 }
@@ -489,7 +489,8 @@ function ytform_(video, title, lyrics, hint) {
     '규칙: 섹션 이름은 ' + SF_LABELS.join(', ') + ' 중에서만 쓰고 " - "로 이으세요. 같은 섹션이 연달아 반복되면 "C ×2"처럼 쓰세요. 가사가 같은 부분은 같은 이름(1절 V1, 2절 V2, 후렴 C, 브릿지 B, 프리코러스 Pre). 조가 바뀌면 그 자리에 "전조". 기도·멘트만 있는 부분은 빼세요.\n' +
     (lyrics ? '참고용 악보 가사(섹션 구분에 활용):\n' + String(lyrics).slice(0, 1500) + '\n' : '') +
     (hint ? '악보에 적힌 송폼(참고만, 영상과 다르면 영상 기준): ' + String(hint).slice(0, 120) + '\n' : '') +
-    'JSON으로만 답하세요: {"songForm":"Intro - V1 - C - ...","confidence":0~1 사이 숫자(영상이 이 곡이 아니거나 확실하지 않으면 낮게),"sameSong":true/false}';
+    '함께: 영상에서 연주된 템포(BPM, 4분음표 기준 정수)와 키(예: G, Eb, F#m — 마이너면 m)를 들리는 대로.\n' +
+    'JSON으로만 답하세요: {"songForm":"Intro - V1 - C - ...","bpm":숫자 또는 0,"key":"G","confidence":0~1 사이 숫자(영상이 이 곡이 아니거나 확실하지 않으면 낮게),"sameSong":true/false}';
   const body = { contents: [{ parts: [{ file_data: { file_uri: url }, video_metadata: { fps: 0.2 } }, { text: prompt }] }],
     generationConfig: { responseMimeType: 'application/json', temperature: 0.1, mediaResolution: 'MEDIA_RESOLUTION_LOW' } };
   let last = '';
@@ -506,7 +507,8 @@ function ytform_(video, title, lyrics, hint) {
         const toks = String(o.songForm || '').split(/\s*-\s*|\s*→\s*/).map(t => t.trim()).filter(t => {
           const b = t.replace(/\s*[×x]\s*\d+$/, '').trim(); return SF_LABELS.indexOf(b) >= 0;
         }).map(t => t.replace(/\s*[x×]\s*(\d+)$/, ' ×$1'));
-        return { ok: true, songForm: toks.join(' - '), confidence: Number(o.confidence) || 0, sameSong: o.sameSong !== false, model: model };
+        const bpm = Math.round(Number(o.bpm) || 0), vk = String(o.key || '').trim().match(/^([A-G][#b]?)(m)?$/);
+        return { ok: true, songForm: toks.join(' - '), bpm: bpm >= 40 && bpm <= 220 ? bpm : 0, key: vk ? vk[0] : '', confidence: Number(o.confidence) || 0, sameSong: o.sameSong !== false, model: model };
       } catch (e) { last = 'parse ' + String(e.message || e); continue; }
     }
     last = (last ? last + ' / ' : '') + model + ': ' + code + ' ' + txt.replace(/\s+/g, ' ').slice(0, code === 429 ? 3000 : 120); if (code === 404) dropModel_(model);
