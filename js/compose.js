@@ -84,7 +84,7 @@ export const tempoText = bpm => `♩=${Math.round(bpm)}`;
 export function tempoObject(song, w) {
   return { type: 'i-text', version: '5.3.0', text: tempoText(song.bpm), left: w * 0.02, top: w * 0.012, originX: 'left', originY: 'top',
     fontSize: w / 1000 * 34, fontWeight: '900', fontFamily: 'Pretendard Variable, Pretendard, sans-serif', fill: '#3b3790',
-    backgroundColor: 'rgba(255,255,255,0.88)', tempo: true };
+    backgroundColor: 'rgba(255,255,255,0.88)', styles: [], tempo: true };
 }
 export function withTempo(objs, song, pageIndex, w) {
   if (!song || pageIndex !== 0 || !(+song.bpm > 0)) return objs;

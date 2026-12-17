@@ -1,6 +1,6 @@
 // 주석 편집기: 원본 악보 위 투명 레이어에 필기·형광펜·텍스트·도형 (Fabric.js)
 // 좌표는 '원본 사진 픽셀' 기준으로 저장 → 어떤 화면·인쇄 크기에서도 위치가 정확히 맞음
-import { withTempo } from './compose.js';
+import { withTempo, tempoText, tempoObject } from './compose.js';
 import { setToolSong } from './tools.js';   // 🧰 도구 창
 import { ytButton } from './media.js';
 import { sfBuilder } from './sfbuilder.js';
@@ -9,7 +9,7 @@ import { $, $$, h, esc, icons, toast, modal, confirmDialog, promptDialog, keyNam
 import { listAnnos, saveAnnoMeta, saveAnnoContent, getAnnoContent, deleteAnno, saveSong, getSong, pageAnno } from './store.js';
 import { loadPageImage } from './render.js';
 import { api } from './store.js';
-import { pageJpeg, aiReady, AI_HINT } from './autofill.js';
+import { pageJpeg, aiReady, AI_HINT, videoSongForm } from './autofill.js';
 import { blobToBase64 } from './util.js';
 import { shareDialog } from './shareui.js';
 import { pretty, diatonic, openChordBuilder } from './chords.js';
@@ -343,6 +343,15 @@ export function openEditor(song, { annoId } = {}) {
       if (isNew) { annos.push(anno); drawVersions(); }
       const fresh = await getSong(song.id);
       if (!anno.owner && leader && fresh && fresh.activeAnnoId !== anno.id) { fresh.activeAnnoId = anno.id; await saveSong(fresh); song.activeAnnoId = anno.id; }
+      // 악보에서 송폼 글자·템포 숫자를 직접 고쳤으면 곡 정보에도 똑같이(곡 정보가 기준)
+      if (!anno.owner && fresh && page === 0) {
+        const sfo = canvas.getObjects().find(o => o.sf), tmp = canvas.getObjects().find(o => o.tempo);
+        const nf = sfo ? String(sfo.text || '').trim() : null, nb = tmp ? +(String(tmp.text).match(/(\d{2,3})/) || [])[1] : null;
+        let ch = false;
+        if (nf && nf !== (fresh.songForm || '')) { fresh.songForm = nf; ch = true; }
+        if (nb && nb >= 30 && nb <= 300 && nb !== +fresh.bpm) { fresh.bpm = nb; ch = true; }
+        if (ch) { await saveSong(fresh); song.songForm = fresh.songForm; song.bpm = fresh.bpm; }
+      }
       dirty = false;
       setState('저장됨 ' + new Date().toTimeString().slice(0, 5));
       if (!silent) toast('주석을 저장했어요', 'ok');
@@ -447,8 +456,9 @@ export function openEditor(song, { annoId } = {}) {
         if (viewMode === 'free') viewMode = 'width';
         canvas.setViewportTransform(modeVpt()); paintView();
         canvas.requestRenderAll();
-        hist = [JSON.stringify(snapshot())]; histPos = 0; updateBtns();
         pageLoaded = true;
+        if (i === 0 && applySongMeta(false)) { /* 곡 정보에 맞춰 송폼·템포를 넣음 */ }
+        hist = [JSON.stringify(snapshot())]; histPos = 0; updateBtns();
       } catch (e) {
         restoring = false;
         console.error('페이지 불러오기 오류', e); toast(e.message, 'error');
@@ -970,11 +980,13 @@ export function openEditor(song, { annoId } = {}) {
       const body = h(`<div class="sf-dialog">
         <p class="muted small" style="margin:0 0 8px">곡의 진행 순서를 적으면 악보 위나 아래에 글자로 들어가요. 넣은 뒤에도 <b>선택·이동</b> 도구로 옮기거나 크기를 바꿀 수 있어요.</p>
         <textarea class="input sf-text" rows="2" placeholder="예) Intro - V1 - C - V2 - C - B - C ×2 - Outro">${esc(cur)}</textarea>
+        <div class="row-between" style="margin-top:6px"><small class="muted sf-vmsg">${fresh && fresh.youtube ? '' : '곡 정보에 레퍼런스 영상 링크가 있으면 영상에서 가져올 수 있어요'}</small>
+          <button type="button" class="btn ghost sm sf-video" ${fresh && fresh.youtube ? '' : 'disabled'}><i data-lucide="clapperboard"></i>영상에서 송폼 가져오기</button></div>
         <div class="sf-builder-slot" style="margin:8px 0 12px"></div>
         <div class="field"><span>위치</span><div class="seg sf-pos"><button type="button" data-v="top">악보 위(상단)</button><button type="button" data-v="bottom">악보 아래(하단)</button></div></div>
         <div class="field" style="margin-top:10px"><span>글자 색</span><div class="chips sf-color">${['#3b3790', '#e03131', '#1c64f2', '#2b8a3e', '#1d1b4f'].map(c => `<button type="button" class="swatch" data-c="${c}" style="--c:${c}"></button>`).join('')}</div></div>
         <div class="field" style="margin-top:10px"><span>글자 크기</span><select class="input sf-size">${FONT_SIZES.map((v, i) => `<option value="${i}">${['아주 작게', '작게', '보통', '크게', '아주 크게', '제목'][i]}</option>`).join('')}</select></div>
-        <label class="mini" style="margin-top:10px"><input type="checkbox" class="sf-save" checked> 이 곡의 기본 송폼으로도 저장(콘티 '진행' 칸에 자동 표시)</label>
+        <input type="checkbox" class="sf-save" checked hidden>
         <div class="sf-ai-box">
           <label class="mini"><input type="checkbox" class="sf-ai" ${localStorage.getItem('sfAi') === '0' ? '' : 'checked'}> <b>✨ 악보에도 섹션 표시 넣기 (AI)</b></label>
           <p class="muted small">AI가 악보를 보고 Intro · Verse 1 · Chorus · Bridge 가 시작하는 자리에 <b>섹션 네모</b>를 주석으로 넣어요(지금 보는 쪽). 넣은 뒤 옮기거나 지울 수 있어요.</p>
@@ -985,8 +997,19 @@ export function openEditor(song, { annoId } = {}) {
       $('.sf-builder-slot', body).append(sfBuilder(ta));
       $('.sf-size', body).value = existing ? (() => { const real = existing.fontSize * (existing.scaleY || 1) / unit(); let b = 0; FONT_SIZES.forEach((v, i) => { if (Math.abs(v - real) < Math.abs(FONT_SIZES[b] - real)) b = i; }); return b; })() : 3;
       const paint = () => { $$('.sf-pos button', body).forEach(b => b.classList.toggle('on', b.dataset.v === pos)); $$('.sf-color .swatch', body).forEach(b => b.classList.toggle('on', b.dataset.c === sfColor)); };
-      body.addEventListener('click', e => {
+      body.addEventListener('click', async e => {
         const b = e.target.closest('button'); if (!b) return;
+        if (b.classList.contains('sf-video')) {
+          const msg = $('.sf-vmsg', body);
+          if ((await aiReady()) === false) { msg.textContent = '영상에서 가져오려면 AI 키가 필요해요(설정 → AI 인식)'; return; }
+          b.disabled = true; msg.innerHTML = '<span class="spinner"></span> 레퍼런스 영상을 듣는 중… (1분쯤)';
+          try {
+            const f = await videoSongForm(fresh.youtube, { title: song.title, lyrics: fresh.lyrics || '', hint: ta.value });
+            if (f) { ta.value = f; msg.textContent = '🎬 영상에서 가져왔어요 — 확인하고 「넣기」를 눌러 주세요'; }
+            else msg.textContent = '영상에서 송폼을 확실히 알아내지 못했어요';
+          } catch (err) { msg.textContent = String(err.message || err).slice(0, 120); }
+          b.disabled = false; return;
+        }
         if (b.dataset.part) {
           if (b.dataset.part === 'back') ta.value = ta.value.replace(/\s*-?\s*[^\s-]+\s*$/, '');
           else if (b.dataset.part === '×2') ta.value = ta.value.replace(/\s*$/, '') + ' ×2';
@@ -1462,6 +1485,43 @@ export function openEditor(song, { annoId } = {}) {
       prepObj(grp); canvas.add(grp); canvas.requestRenderAll();
     }
 
+    // ---- 곡의 송폼·템포를 첫 페이지 주석에 바로 반영 ----
+    // 송폼 글자상자 · ♩=템포 표시를 곡 정보와 같게(없으면 새로 넣음). autosave면 바로 저장
+    function applySongMeta(autosave) {
+      if (page !== 0 || !pageLoaded || (anno && anno.owner)) return false;
+      let changed = false;
+      // 템포
+      const tmp = canvas.getObjects().find(o => o.tempo);
+      if (+song.bpm > 0) {
+        const txt = tempoText(song.bpm);
+        if (tmp) { if (tmp.text !== txt) { tmp.set({ text: txt, styles: {} }); tmp.initDimensions && tmp.initDimensions(); changed = true; } }
+        else if (song.tempoMark !== false) {
+          fabric.util.enlivenObjects([tempoObject(song, imgW)], ([o]) => { prepObj(o); canvas.add(o); canvas.requestRenderAll(); });
+          changed = true;
+        }
+      }
+      // 송폼
+      const sfo = canvas.getObjects().find(o => o.sf), form = (song.songForm || '').trim();
+      if (form) {
+        if (sfo) { if (sfo.text !== form) { sfo.set({ text: form, styles: {} }); placeSongForm(sfo, sfo.sfPos || 'top'); changed = true; } }
+        else {
+          const o = new fabric.Textbox(form, { fontFamily: 'Pretendard Variable, Pretendard, sans-serif', fontWeight: '900', textAlign: 'center', backgroundColor: 'rgba(255,255,255,0.9)', erasable: false,
+            fill: localStorage.getItem('sfColor2') || '#3b3790', fontSize: unit() * FONT_SIZES[3] });
+          o.sf = true; prepObj(o); canvas.add(o); placeSongForm(o, localStorage.getItem('sfPos') || 'top'); canvas.sendToBack(o); changed = true;
+        }
+      }
+      if (changed) { canvas.requestRenderAll(); if (autosave) { markDirty(); save(true); } }
+      return changed;
+    }
+    // 메트로놈 「곡 템포로 저장」 · 곡 정보 저장 등 다른 곳에서 곡이 바뀌면
+    const onSongUpdated = async ev => {
+      const d = ev.detail || {}; if (d.id !== song.id) return;
+      const fresh = await getSong(song.id); if (fresh) Object.assign(song, fresh);
+      if (applySongMeta(true)) toast(page === 0 ? '곡 정보의 송폼·템포를 악보에 바로 넣었어요' : '', 'ok');
+    };
+    window.addEventListener('sela-song-updated', onSongUpdated);
+    el.addEventListener('editor-closed', () => window.removeEventListener('sela-song-updated', onSongUpdated));
+
     // ---- 곡 정보 수정(제목·키·유튜브·송폼·가사…) ----
     const openSongInfo = async () => {
       const { editSongInfo } = await import('./library.js');
@@ -1473,7 +1533,7 @@ export function openEditor(song, { annoId } = {}) {
       $('.ed-title .badge', el).textContent = keyName(song.key, song.mode);
       const oldYt = $('.ed-top .yt-btn', el);
       if (oldYt) { const nb = h(ytButton(song, { cls: 'ed-yt' })); oldYt.replaceWith(nb); }
-      toast('곡 정보를 바꿨어요', 'ok');
+      if (!applySongMeta(true)) toast('곡 정보를 바꿨어요', 'ok'); else toast('곡 정보를 바꾸고 송폼·템포를 악보에 넣었어요', 'ok');
     };
     $('.song-info', el).onclick = openSongInfo;
     $('.ed-title', el).onclick = openSongInfo;

@@ -131,7 +131,7 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
       // 송폼 넣기로 들어간 글자는 악보 그림에서 빼고, 화면 위/아래 띠로 크게 따로 보여줌
       const all = await pageObjects(pg.it.song, pg.it.annoId, pg.pi, { layers: { mode: 'all', base: true, parts: [] } });
       const sfo = all.find(o => o.sf);
-      const sf = { text: pg.mx ? pg.it.flow : pg.it.flow || (sfo && sfo.text) || pg.it.song.songForm || '', pos: (sfo && sfo.sfPos) || pg.it.song.songFormPos || 'top', color: sfColorOf(sfo) };
+      const sf = { text: pg.mx ? pg.it.flow : pg.it.flow || pg.it.song.songForm || (sfo && sfo.text) || '', pos: (sfo && sfo.sfPos) || pg.it.song.songFormPos || 'top', color: sfColorOf(sfo) };
       // 편집기와 똑같이: 송폼 글자상자·악보 밖 주석까지 한 그림으로 (곡 믹스 부분만 띠로 따로)
       const objs2 = objs.filter(o => !o.sf);
       if (!pg.crop && prefs.sfBand && sfo) objs2.push(sfo);

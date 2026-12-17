@@ -187,7 +187,7 @@ async function start() {
         const objs = showAnno ? withTempo(((await annoContent(annoFor(it))).pages || {})[p.id] || [], mi != null ? null : s, pi, w) : [];
         const target = Math.min(2400, Math.max(1200, innerWidth * (devicePixelRatio || 1)));
         const sfo = objs.find(o => o.sf);
-        const sfT = mi != null ? '' : it.flow || (sfo && sfo.text) || s.songForm || '';
+        const sfT = mi != null ? '' : it.flow || s.songForm || (sfo && sfo.text) || '';
         let c = await renderComposite(img, objs, w, hh, Math.min(crop ? 1.6 : 1, target / (crop ? w * crop.w : w)),
           crop ? { plain: true } : { sf: showAnno && sfT ? { text: sfT, pos: (sfo && sfo.sfPos) || s.songFormPos || 'top', color: sfColorOf(sfo) } : false });
         if (crop) c = cropCanvas(c, crop);
@@ -262,7 +262,7 @@ async function start() {
       const sfo = all0.find(o => o.sf);
       const objs = showAnno ? all0.filter(o => !o.sf) : [];
       if (sfo && !crop) objs.push(sfo);
-      const sfText = mx ? it.flow : it.flow || (sfo && sfo.text) || s.songForm || '';
+      const sfText = mx ? it.flow : it.flow || s.songForm || (sfo && sfo.text) || '';
       const sfInfo = { text: sfText, pos: (sfo && sfo.sfPos) || s.songFormPos || 'top', color: sfColorOf(sfo) };
       const target = Math.min(2600, Math.max(1200, Math.max(innerWidth, innerHeight) * (devicePixelRatio || 1)));
       // 편집기와 똑같이: 송폼 글자상자·악보 밖 주석까지 한 그림으로 (곡 믹스 부분만 띠로 따로)

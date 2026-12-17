@@ -99,7 +99,8 @@ registerTool('metro', body => {
       const st = await import('./store.js');
       const s = await st.getSong(t.id); if (!s) throw new Error('곡을 찾지 못했어요');
       s.bpm = bpm; s.tempo = tempoFromBpm(bpm) || s.tempo; delete s.tempoMark; await st.saveSong(s);
-      t.bpm = bpm; $('.mt-hint', el).innerHTML = `<b>${esc(t.title)}</b> 저장된 템포 ${bpm}`;
+      t.bpm = bpm; window.dispatchEvent(new CustomEvent('sela-song-updated', { detail: { id: t.id } }));
+      $('.mt-hint', el).innerHTML = `<b>${esc(t.title)}</b> 저장된 템포 ${bpm}`;
       toast(`「${t.title}」 템포를 ${bpm}으로 저장했어요`, 'ok');
     } catch (err) { toast(/Dexie/.test(String(err)) ? '템포 저장은 콘티메이커 앱에서 할 수 있어요' : '저장하지 못했어요: ' + (err.message || err), 'error'); }
   }
