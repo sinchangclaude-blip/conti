@@ -162,10 +162,26 @@ export async function renderSettings() {
     try {
       const v = await latestVer();
       if (v && !newer(v, APP_VERSION) && !confirm('이미 최신 버전(v' + APP_VERSION + ')이에요. 그래도 앱 파일을 새로 받을까요?')) { st.textContent = '최신 버전이에요'; btn.disabled = false; return; }
-      st.textContent = '새 버전 받는 중…';
-      // 앱 파일 저장본만 지우고 다시 받기(곡·주석·다운받은 콘티 같은 자료는 그대로)
-      if ('caches' in window) for (const k of await caches.keys()) if (k.startsWith('sela-conti-')) await caches.delete(k);
-      if ('serviceWorker' in navigator) for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+      st.textContent = '새 버전 받는 중… (30초쯤)';
+      // 새 버전을 다 받아 둔 다음에 다시 열기(곡·주석·다운받은 콘티 같은 자료는 그대로)
+      let ok = false;
+      if ('serviceWorker' in navigator && location.protocol === 'https:') {
+        try {
+          const reg = (await navigator.serviceWorker.getRegistration()) || await navigator.serviceWorker.register('sw.js');
+          await reg.update();
+          const w = reg.installing || reg.waiting;
+          if (w) ok = await new Promise(res => {
+            const chk = () => { if (w.state === 'activated') res(true); else if (w.state === 'redundant') res(false); };
+            w.addEventListener('statechange', chk); chk(); setTimeout(() => res(false), 90000);
+          });
+          else ok = reg.active && /sela|sw\.js/.test(reg.active.scriptURL) && !!(await caches.keys()).find(k => k === 'sela-conti-v' + v);
+        } catch (e) { ok = false; }
+      }
+      if (!ok) {   // 서비스 워커로 못 받았으면: 저장본을 지우고 브라우저 임시 저장본도 건너뛰어 새로 받기
+        if ('caches' in window) for (const k of await caches.keys()) if (k.startsWith('sela-conti-')) await caches.delete(k);
+        if ('serviceWorker' in navigator) for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+        try { const t = await fetch('sw.js?t=' + Date.now(), { cache: 'no-store' }).then(r => r.text()); const list = (t.match(/const SHELL = \[([\s\S]*?)\];/) || [])[1] || ''; await Promise.all([...list.matchAll(/'([^']+)'/g)].map(m => fetch(m[1], { cache: 'reload' }).catch(() => {}))); } catch {}
+      }
       location.reload();
     } catch (e) { st.textContent = '실패: ' + e.message; btn.disabled = false; }
   };
