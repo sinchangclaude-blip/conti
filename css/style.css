@@ -1876,3 +1876,11 @@ mark, .song-card.row mark { background: #ffd43b; color: #1a1530 !important; font
 .colors .stroke-mode { width: auto; display: inline-flex; padding: 2px; gap: 2px; border-radius: 8px; margin-top: 2px; justify-self: start; }
 .colors .stroke-mode button { flex: none; width: auto !important; min-width: 0 !important; height: 24px !important; min-height: 0 !important; padding: 0 8px !important; font-size: 11px; gap: 3px; border-radius: 6px; box-shadow: none; }
 .colors .stroke-mode button svg { width: 12px; height: 12px; }
+/* 곡 공유 버튼(라이브러리 카드) */
+.song-card .share-one { color: var(--primary); }
+.song-card:not(.row) .share-one { position: absolute; top: 8px; right: 96px; width: 38px; height: 38px; background: color-mix(in srgb, var(--surface) 92%, transparent); box-shadow: var(--shadow); }
+.song-card.row:not(.picker *), .list-head:not(.picker *) { grid-template-columns: 32px 64px minmax(0, 1fr) 110px 46px auto; }
+@media (max-width: 760px) {
+  .song-card.row:not(.picker *), .list-head:not(.picker *) { grid-template-columns: 24px 44px minmax(0, 1fr) 40px auto; column-gap: 6px; }
+  .song-card.row .c-act .icon-btn { width: 32px; min-width: 32px; height: 36px; }
+}
