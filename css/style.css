@@ -1861,3 +1861,18 @@ mark, .song-card.row mark { background: #ffd43b; color: #1a1530 !important; font
 .stroke-mode button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: inherit; font-weight: 800; font-size: 12px; cursor: pointer; opacity: .7; }
 .stroke-mode button svg { width: 15px; height: 15px; }
 .stroke-mode button.on { background: var(--primary); color: #fff; opacity: 1; }
+.alpha-row { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; width: 100%; font-size: 12px; margin-top: 2px; }
+.alpha-row svg { width: 15px; height: 15px; opacity: .7; flex: none; }
+.alpha-row input { flex: 1; min-width: 0; accent-color: var(--primary); }
+.alpha-row b { min-width: 38px; text-align: right; font-variant-numeric: tabular-nums; }
+/* 선택 메뉴: 투명도 */
+.sel-menu { flex-wrap: wrap; max-width: min(96vw, 520px); }
+.sel-menu .sm-alpha.on { background: var(--primary); color: #fff; }
+.sm-alpha-row { flex-basis: 100%; display: flex; align-items: center; gap: 8px; padding: 4px 6px 2px; }
+.sm-alpha-row[hidden] { display: none; }
+.sm-alpha-row input { flex: 1; accent-color: var(--primary); }
+.sm-alpha-row b { min-width: 40px; text-align: right; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--text, #222); }
+/* 자유/직선 선택: 작게 */
+.colors .stroke-mode { width: auto; display: inline-flex; padding: 2px; gap: 2px; border-radius: 8px; margin-top: 2px; justify-self: start; }
+.colors .stroke-mode button { flex: none; width: auto !important; min-width: 0 !important; height: 24px !important; min-height: 0 !important; padding: 0 8px !important; font-size: 11px; gap: 3px; border-radius: 6px; box-shadow: none; }
+.colors .stroke-mode button svg { width: 12px; height: 12px; }

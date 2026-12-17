@@ -621,6 +621,19 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     let customColor = localStorage.getItem('customColor') || '';
     // 펜·형광펜: 자유 그리기 / 직선 그리기
     const straight = { pen: localStorage.getItem('penStraight') === '1', hl: localStorage.getItem('hlStraight') === '1' };
+    // 투명도(%): 펜 기본 100(불투명), 형광펜 기본 50(반투명) — 둘 다 100%까지 조절
+    const alpha = { pen: +(localStorage.getItem('penAlpha') || 100), hl: +(localStorage.getItem('hlAlpha2') || 50) };
+    const strokeColor = t => t === 'hl' ? hexA(hlColor, alpha.hl / 100) : (alpha.pen >= 100 ? color : hexA(color, alpha.pen / 100));
+    // 주석 투명도: 펜·형광펜 선은 선 색의 알파, 나머지(글자·도장·도형)는 개체 투명도
+    const isStroke = o => o && !isText(o) && (o.type === 'path' || o.type === 'line') && typeof o.stroke === 'string';
+    const getObjAlpha = o => isStroke(o) ? (() => { try { return new fabric.Color(o.stroke).getAlpha() * (o.opacity ?? 1); } catch (_) { return o.opacity ?? 1; } })() : (o.opacity ?? 1);
+    function setObjAlpha(o, v) {
+      if (isStroke(o)) {
+        try { o.set('stroke', new fabric.Color(o.stroke).setAlpha(v).toRgba()); o.set('opacity', 1); } catch (_) { o.set('opacity', v); }
+        if (o.hl) o.globalCompositeOperation = v >= 0.999 ? 'source-over' : 'multiply';   // 형광펜 100% = 완전 불투명
+      } else o.set('opacity', v);
+      o.dirty = true;
+    }
     function drawColors() {
       const list = (tool === 'hl' ? HL_COLORS : PEN_COLORS).slice();
       if (customColor && !list.includes(customColor)) list.push(customColor);
@@ -628,8 +641,16 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       $('.colors', el).innerHTML = list.map(c => `<button class="swatch ${c === curColor() ? 'on' : ''}" data-c="${c}" style="--c:${c}" title="${CN[c] || '내가 고른 색'}"></button>`).join('') +
         `<button class="icon-btn picker-btn" title="스포이드: 악보에서 색 가져오기"><i data-lucide="pipette"></i></button>` +
         `<label class="custom-pick" title="색 직접 고르기"><input type="color" value="${curColor().length === 7 ? curColor() : '#e03131'}"><i data-lucide="palette"></i></label>` +
-        ((tool === 'pen' || tool === 'hl') ? `<div class="stroke-mode" role="group" aria-label="그리기 방식"><button data-sm2="free" class="${straight[tool] ? '' : 'on'}" title="자유롭게 그리기"><i data-lucide="spline"></i>자유</button><button data-sm2="line" class="${straight[tool] ? 'on' : ''}" title="곧은 선으로 그리기(가로·세로는 자동으로 반듯하게)"><i data-lucide="minus"></i>직선</button></div>` : '');
+        ((tool === 'pen' || tool === 'hl') ? `<div class="stroke-mode" role="group" aria-label="그리기 방식"><button data-sm2="free" class="${straight[tool] ? '' : 'on'}" title="자유롭게 그리기"><i data-lucide="spline"></i>자유</button><button data-sm2="line" class="${straight[tool] ? 'on' : ''}" title="곧은 선으로 그리기(가로·세로는 자동으로 반듯하게)"><i data-lucide="minus"></i>직선</button></div>
+          <label class="alpha-row" title="투명도"><i data-lucide="droplet"></i><input type="range" class="alpha-rng" min="${tool === 'hl' ? 10 : 20}" max="100" step="5" value="${alpha[tool]}"><b class="alpha-v">${alpha[tool]}%</b></label>` : '');
       icons();
+      const ar = $('.alpha-rng', el);
+      if (ar) ar.oninput = () => {
+        alpha[tool] = +ar.value; localStorage.setItem(tool === 'hl' ? 'hlAlpha2' : 'penAlpha', ar.value); $('.alpha-v', el).textContent = ar.value + '%';
+        if (canvas.isDrawingMode && canvas.freeDrawingBrush && !(canvas.freeDrawingBrush instanceof (fabric.EraserBrush || function () {}))) canvas.freeDrawingBrush.color = strokeColor(tool);
+        // 선택된 선이 있으면 그 선도 바로
+        canvas.getActiveObjects().forEach(o => { if (isStroke(o)) setObjAlpha(o, alpha[o.hl ? 'hl' : 'pen'] / 100); }); canvas.requestRenderAll();
+      };
       $$('[data-sm2]', el).forEach(b => b.onclick = () => { straight[tool] = b.dataset.sm2 === 'line'; localStorage.setItem(tool + 'Straight', straight[tool] ? '1' : '0'); setTool(tool); toast(straight[tool] ? (tool === 'hl' ? '형광펜 직선: 끌면 곧게 칠해져요' : '펜 직선: 끌면 곧은 선이 그려져요') : '자유롭게 그리기'); });
       $('.custom-pick input', el).onchange = ev => applyColor(ev.target.value);
       el._paintQ && el._paintQ();
@@ -646,7 +667,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       if (tool === 'select' && sel.length) {
         sel.forEach(o => {
           if (isText(o)) o.set('fill', c);
-          else if (o.hl) o.set('stroke', hexA(c, 0.4));
+          else if (o.hl) o.set('stroke', hexA(c, getObjAlpha(o)));
           else { o.set('stroke', c); if (isShape(o) && o.fillMode && o.fillMode !== 'none') o.set('fill', fillFor(c, o.fillMode)); }
         });
         canvas.requestRenderAll(); pushHist();
@@ -676,7 +697,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
         canvas.freeDrawingBrush = b;
       } else if (canvas.isDrawingMode) {
         const b = new fabric.PencilBrush(canvas);
-        b.color = t === 'hl' ? hexA(hlColor, 0.4) : color;
+        b.color = strokeColor(t);
         b.width = t === 'hl' ? hlWidth() : penWidth();
         b.decimate = 0.4;
         b.strokeLineCap = t === 'hl' ? 'square' : 'round';
@@ -1616,6 +1637,9 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     }
     let lastPenType = '';
     stage.addEventListener('pointerdown', e => { lastPenType = e.pointerType; }, true);
+    // 펜·형광펜이 처음 닿은 자리(캔버스 좌표) — 형광펜 위치 보정에 씀
+    let drawDown = null;
+    canvas.on('mouse:down:before', o => { drawDown = (tool === 'hl' || tool === 'pen') ? canvas.getPointer(o.e) : null; });
     canvas.on('path:created', e => {
       const p = e.path;
       if (discardNext) { discardNext = false; canvas.remove(p); return; }
@@ -1631,7 +1655,19 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
           return;
         }
       }
-      if (tool === 'hl') { p.hl = true; p.globalCompositeOperation = 'multiply'; }
+      if (tool === 'hl') {
+        p.hl = true; p.globalCompositeOperation = alpha.hl >= 100 ? 'source-over' : 'multiply';
+        // 위치 보정: 선 시작점이 펜이 처음 닿은 자리와 어긋났으면(기기에 따라 오른쪽 아래로 밀림) 그만큼 되돌림
+        try {
+          const c0 = (p.path || [])[0];
+          if (drawDown && c0 && c0.length >= 3) {
+            const off = p.pathOffset || { x: 0, y: 0 };
+            const a0 = fabric.util.transformPoint({ x: c0[1] - off.x, y: c0[2] - off.y }, p.calcTransformMatrix());
+            const dx = drawDown.x - a0.x, dy = drawDown.y - a0.y, lim = hlWidth() * 2;
+            if ((dx || dy) && Math.abs(dx) < lim && Math.abs(dy) < lim) { p.set({ left: p.left + dx, top: p.top + dy }); p.setCoords(); }
+          }
+        } catch {}
+      }
       prepObj(p);
     });
     canvas.on('object:added', e => { if (!restoring && !e.target._temp) pushHist(); });
@@ -1720,8 +1756,8 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
         erasing = true; eraseAt(opt);
       } else if ((tool === 'pen' || tool === 'hl') && straight[tool]) {   // 직선 모드
         const isHl = tool === 'hl';
-        const o = new fabric.Line([p.x, p.y, p.x, p.y], { stroke: isHl ? hexA(hlColor, 0.4) : color, strokeWidth: isHl ? hlWidth() : penWidth(), strokeLineCap: isHl ? 'butt' : 'round', fill: 'transparent', strokeUniform: true, selectable: false, evented: false });
-        o._temp = true; if (isHl) { o.hl = true; o.globalCompositeOperation = 'multiply'; }
+        const o = new fabric.Line([p.x, p.y, p.x, p.y], { stroke: strokeColor(tool), strokeWidth: isHl ? hlWidth() : penWidth(), strokeLineCap: isHl ? 'butt' : 'round', fill: 'transparent', strokeUniform: true, selectable: false, evented: false });
+        o._temp = true; if (isHl) { o.hl = true; o.globalCompositeOperation = alpha.hl >= 100 ? 'source-over' : 'multiply'; }
         drag = { o, x: p.x, y: p.y, snap: true };
         canvas.add(o);
       } else if (['line', 'arrow', 'circle', 'rect'].includes(tool)) {
@@ -2182,8 +2218,18 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       <button data-sm="edit" class="sm-edit" title="글자 고치기"><i data-lucide="type"></i><span>글자 고치기</span></button>
       <button data-sm="dup" title="복사 (Ctrl+D)"><i data-lucide="copy"></i><span>복사</span></button>
       <button data-sm="nudge" class="sm-nudge" title="화살표로 조금씩 옮기기"><i data-lucide="move"></i><span>미세 이동</span></button>
+      <button data-sm="alpha" class="sm-alpha" title="투명도"><i data-lucide="droplet"></i><span>투명도</span></button>
       <button data-sm="done" title="선택 해제"><i data-lucide="check"></i></button>
+      <div class="sm-alpha-row" hidden><input type="range" min="10" max="100" step="5" value="100" aria-label="투명도"><b>100%</b></div>
     </div>`);
+    // 선택한 주석(여러 개도) 투명도: 글자·도장·선·도형 모두. 저장하면 그대로 남음
+    const alphaRow = $('.sm-alpha-row', selMenu), alphaRng = $('input', alphaRow);
+    const syncAlpha = () => { const os = canvas.getActiveObjects(); const v = os.length ? Math.round(getObjAlpha(os[0]) * 100) : 100; alphaRng.value = v; $('b', alphaRow).textContent = v + '%'; };
+    alphaRng.addEventListener('input', () => {
+      const v = +alphaRng.value / 100; $('b', alphaRow).textContent = alphaRng.value + '%';
+      canvas.getActiveObjects().forEach(o => setObjAlpha(o, v)); canvas.requestRenderAll();
+    });
+    alphaRng.addEventListener('change', () => { markDirty(); pushHist(); });
     $('.ed-stage', el).append(selMenu);
     let padOn = localStorage.getItem('nudgeOn') === '1';
     const placeMenu = () => {
@@ -2192,7 +2238,8 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       nudgePad.hidden = selMenu.hidden || !padOn;
       $('.sm-nudge', selMenu).classList.toggle('on', padOn);
       $('.sm-edit', selMenu).hidden = !canEditText(o);
-      if (selMenu.hidden) return;
+      if (selMenu.hidden) { alphaRow.hidden = true; $('.sm-alpha', selMenu).classList.remove('on'); return; }
+      if (!alphaRow.hidden) syncAlpha();
       const r = o.getBoundingRect();                         // 화면(캔버스) 좌표
       const st = $('.ed-stage', el), cv = canvas.upperCanvasEl;
       const offX = cv.getBoundingClientRect().left - st.getBoundingClientRect().left + st.scrollLeft;
@@ -2217,6 +2264,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       if (a === 'del') $('.del-sel', el).click();
       else if (a === 'edit') startTextEdit(canvas.getActiveObject());
       else if (a === 'dup') duplicate();
+      else if (a === 'alpha') { alphaRow.hidden = !alphaRow.hidden; b.classList.toggle('on', !alphaRow.hidden); syncAlpha(); }
       else if (a === 'nudge') { padOn = !padOn; localStorage.setItem('nudgeOn', padOn ? '1' : '0'); if (padOn) icons(); }
       else if (a === 'done') { canvas.discardActiveObject(); canvas.requestRenderAll(); }
       placeMenu();
