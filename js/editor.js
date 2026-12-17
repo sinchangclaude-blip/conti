@@ -877,7 +877,11 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
           const [a, b] = armed.split('/');
           const ta = new fabric.Text(a, { fontSize: fs, fontFamily: ff, fontWeight: '900', fill: color, originX: 'center', originY: 'bottom', left: 0, top: fs * 0.04 });
           const tb = new fabric.Text(b, { fontSize: fs, fontFamily: ff, fontWeight: '900', fill: color, originX: 'center', originY: 'top', left: 0, top: -fs * 0.04 });
-          g = new fabric.Group([ta, tb], { left: p.x, top: p.y, originX: 'center', originY: 'center' });
+          // 가운데 구분 막대(분수처럼)
+          const bw = Math.max(ta.width, tb.width) * 1.25, bh = Math.max(2, fs * 0.09);
+          ta.set('top', -bh * 0.9); tb.set('top', bh * 0.9);
+          const bar = new fabric.Rect({ width: bw, height: bh, fill: color, originX: 'center', originY: 'center', left: 0, top: 0, rx: bh / 2, ry: bh / 2 });
+          g = new fabric.Group([ta, bar, tb], { left: p.x, top: p.y, originX: 'center', originY: 'center' });
         }
         prepObj(g); canvas.add(g); canvas.requestRenderAll();
         pushRecent(armed); drawStamps(); return;
