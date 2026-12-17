@@ -33,6 +33,7 @@ export async function renderSettings() {
       <div class="btn-row">
         <button class="btn primary" id="gsSave"><i data-lucide="plug"></i>연결 테스트 후 저장</button>
         <button class="btn ghost" id="gsSync" ${cfg.connected ? '' : 'disabled'}><i data-lucide="refresh-cw"></i>지금 동기화</button>
+        <button class="btn ghost" id="gsFull" ${cfg.connected ? '' : 'disabled'} title="이 기기 자료를 지우지 않고, 서버에 있는 악보·콘티를 처음부터 모두 다시 받아요"><i data-lucide="cloud-download"></i>서버에서 전체 다시 받기</button>
         <button class="btn text" id="gsGuide"><i data-lucide="book-open"></i>처음 설치 방법</button>
         ${cfg.connected ? '<button class="btn text danger" id="gsOff"><i data-lucide="unplug"></i>연결 해제</button>' : ''}
       </div>
@@ -196,6 +197,7 @@ export async function renderSettings() {
   $('#admSet') && ($('#admSet').onclick = async () => { const { setAdminPin } = await import('./admin.js'); await setAdminPin(); renderSettings(); });
   $('#admLock') && ($('#admLock').onclick = async () => { const { lockAdmin } = await import('./admin.js'); lockAdmin(); renderSettings(); });
   $('#admUnlock') && ($('#admUnlock').onclick = async () => { const { requireAdmin } = await import('./admin.js'); await requireAdmin('관리자 모드'); renderSettings(); });
+  $('#gsFull').onclick = async () => { try { const { fullResync } = await import('./store.js'); const r = await fullResync(); toast(`서버에서 다시 받았어요 — 악보 ${r.songs}곡 · 콘티 ${r.contis}개`, 'ok'); } catch (e) { toast('받지 못했어요: ' + e.message, 'error'); } renderSettings(); };
   $('#gsSync').onclick = async () => { try { await sync(); toast('동기화 완료', 'ok'); } catch (e) { toast('동기화 오류: ' + e.message, 'error'); } renderSettings(); };
   $('#gsGuide').onclick = showGuide;
   const afState = async () => {

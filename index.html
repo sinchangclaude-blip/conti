@@ -116,5 +116,18 @@
 <script src="lib/jspdf.umd.min.js"></script>
 <script src="lib/jszip.min.js"></script>
 <script type="module" src="js/app.js"></script>
+<script>
+// 새 버전 배포 직후 옛 파일과 새 파일이 섞여 앱이 켜지지 않으면: 앱 화면 파일 저장본만 비우고 한 번 새로 열기
+// (악보·콘티 자료는 기기 데이터베이스와 서버에 그대로 있어 지워지지 않음)
+setTimeout(async function () {
+  if (window.__booted) return;
+  try {
+    var n = +(sessionStorage.getItem('bootFix') || 0); if (n >= 2) return; sessionStorage.setItem('bootFix', n + 1);
+    if (window.caches) { var ks = await caches.keys(); await Promise.all(ks.filter(function (k) { return k.indexOf('sela-conti-') === 0; }).map(function (k) { return caches.delete(k); })); }
+    if (navigator.serviceWorker) { var rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(function (r) { return r.unregister(); })); }
+  } catch (e) {}
+  location.reload();
+}, 15000);
+</script>
 </body>
 </html>

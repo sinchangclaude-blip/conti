@@ -149,6 +149,15 @@ if (!cfg.url) { cfg.url = localStorage.getItem('pendingSetupUrl') || DEFAULT_DAT
 const needsKey = e => /팀 비밀번호/.test(e && e.message || '');
 if (fromShareTarget) setTimeout(takeSharedInbox, 600);
 paintSync();
+// 이 기기에 악보·콘티가 하나도 없으면(새 브라우저·저장공간 정리 등) 서버에서 처음부터 다시 받기
+if (cfg.connected) (async () => {
+  try {
+    const st = await import('./store.js');
+    if ((await st.listSongs()).length || (await st.listContis()).length) return;
+    const r = await st.fullResync();
+    if (r.songs || r.contis) toast(`서버에서 악보 ${r.songs}곡 · 콘티 ${r.contis}개를 다시 받았어요`, 'ok');
+  } catch (e) { toast('서버에서 자료를 받지 못했어요: ' + e.message + ' — 설정에서 서버 연결을 확인해 주세요', 'error'); }
+})();
 if (cfg.connected) sync().catch(e => { if (needsKey(e) && !sessionStorage.getItem('joinLater')) askJoin(); else toast('동기화 오류: ' + e.message, 'error'); }).finally(() => setTimeout(startAfq, 4000));
 
 if (navigator.storage?.persist) navigator.storage.persisted().then(p => { if (!p) navigator.storage.persist().catch(() => {}); });
@@ -185,3 +194,6 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
     bar.querySelector('button').onclick = () => location.reload();
   });
 }
+
+// 앱이 정상으로 켜졌다는 표시(index.html의 자동 복구가 보고 있음)
+window.__booted = true; sessionStorage.removeItem('bootFix');

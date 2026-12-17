@@ -1,10 +1,22 @@
 // 오프라인용 서비스 워커: 앱 화면 파일을 기기에 저장 (구글 서버 요청은 저장하지 않음)
-const CACHE = 'sela-conti-v3.75.1';
+const CACHE = 'sela-conti-v3.75.2';
 const SHELL = ['./', 'index.html', 'css/style.css', 'manifest.json', 'icons/icon-192.png', 'icons/apple-touch-icon.png', 'fonts/jua-brand.woff2',
   'js/app.js', 'js/util.js', 'js/store.js', 'js/library.js', 'js/editor.js', 'js/conti.js', 'js/viewer.js', 'js/export.js', 'js/render.js', 'js/settings.js', 'js/media.js', 'js/compose.js', 'js/shareui.js', 'js/parts.js', 'js/chords.js', 'js/tooltip.js', 'js/autofill.js', 'js/afqueue.js', 'js/bulk.js', 'js/notes.js', 'js/sfbuilder.js', 'js/scorebuild.js', 'js/live.js', 'js/livedlg.js', 'js/importers.js', 'js/join.js', 'js/admin.js', 'js/offline.js', 'js/lyrics.js', 'js/version.js', 'js/quickmemo.js', 'js/mix.js', 'js/tools.js', 'js/metronome.js', 'js/tuner.js', 'js/piano.js', 'js/chordtrack.js', 'js/autocomplete.js', 'js/vendor/pitchy.js', 'js/share.js', 'share.html',
   'lib/lucide.min.js', 'lib/dexie.min.js', 'lib/fabric-5.3.0-erasing.min.js', 'lib/Sortable.min.js', 'lib/jspdf.umd.min.js', 'lib/jszip.min.js', 'lib/heic2any.min.js', 'apps-script/Code.gs'];
 // 설치할 때는 브라우저 임시 저장본이 아닌 서버의 최신 파일을 받음(새 버전과 옛 파일이 섞이지 않게)
-self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });
+// GitHub Pages(CDN)는 파일마다 최대 10분 옛 내용을 줄 수 있어서, 버전 꼬리표를 붙여 새로 받고 원래 주소로 저장
+self.addEventListener('install', e => { e.waitUntil((async () => {
+  const c = await caches.open(CACHE), tag = CACHE.replace('sela-conti-', '');
+  await Promise.all(SHELL.map(async u => {
+    const res = await fetch(new Request(u + (u.includes('?') ? '&' : '?') + 'v=' + tag, { cache: 'reload' }));
+    if (!res.ok) throw new Error('설치 실패 ' + u);
+    await c.put(new Request(u), res);
+  }));
+  // 받은 파일이 정말 이 버전인지 확인(아니면 설치를 멈추고 다음에 다시)
+  const v = await (await c.match('js/version.js')).text();
+  if (!v.includes(tag)) { await caches.delete(CACHE); throw new Error('옛 파일을 받음 — 나중에 다시'); }
+  await self.skipWaiting();
+})()); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 // 사진첩 → 공유 → 「셀라 콘티」: 받은 악보 사진을 잠시 보관해 두고 앱을 열어 곡 추가로 이어 줌
 const INBOX = 'sela-share-inbox';
@@ -39,11 +51,13 @@ self.addEventListener('fetch', e => {
   // 앱 파일: 저장본을 바로 보여주고(예배당 와이파이가 느려도 즉시 실행), 뒤에서 새 버전을 받아 둠
   e.respondWith(caches.open(CACHE).then(async cache => {
     const hit = await cache.match(e.request, { ignoreSearch: true });
+    // 저장본이 있으면 그대로(새 버전은 서비스 워커가 통째로 바꿔 줌 — 섞이지 않게 덮어쓰지 않음)
+    if (hit) return hit;
     const net = fetch(e.request, { cache: 'no-cache' }).then(res => {
-      if (res.ok || res.type === 'opaque') cache.put(e.request, res.clone());
+      if (sameOrigin && (res.ok || res.type === 'opaque')) cache.put(e.request, res.clone());
+      else if (cdn && res.ok) cache.put(e.request, res.clone());
       return res;
     }).catch(() => null);
-    if (hit) { e.waitUntil(net); return hit; }
     const res = await net;
     if (res) return res;
     if (e.request.mode === 'navigate') return cache.match('index.html');

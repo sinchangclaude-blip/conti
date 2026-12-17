@@ -264,6 +264,13 @@ window.addEventListener('offline', () => { state.online = false; emit('sync', 'o
 setInterval(() => { if (document.visibilityState === 'visible') scheduleSync(0); }, 60000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') scheduleSync(300); });
 
+// 서버에서 처음부터 전부 다시 받기(이 기기 자료가 비었거나 빠졌을 때) — 지우는 것 없이 받기만 함
+export async function fullResync() {
+  await db.meta.delete('pullSince');
+  await sync();
+  return { songs: (await listSongs()).length, contis: (await listContis()).length };
+}
+
 /* ---------- 오프라인 준비: 모든 악보 내려받기 ---------- */
 export async function prefetchAll(onProgress) {
   const songs = await listSongs();
