@@ -143,10 +143,9 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       </div>
       <div class="tb-resizer" title="끌어서 도구 막대 너비 조절 (두 번 누르면 자동)"><span></span></div>
       <div class="tb-split" aria-label="위아래로 끌어 도구 창과 악보 크기 나누기"><span></span></div>
-      ${contiNav ? `<button class="ed-nav prev" ${contiNav.prev ? '' : 'disabled'} title="이전 곡 편집${contiNav.prev ? ': ' + esc(contiNav.prev) : ''}"><i data-lucide="chevron-left"></i><span>${contiNav.prev ? esc(contiNav.prev) : '처음 곡'}</span></button>
-        <button class="ed-nav next" ${contiNav.next ? '' : 'disabled'} title="다음 곡 편집${contiNav.next ? ': ' + esc(contiNav.next) : ''}"><span>${contiNav.next ? esc(contiNav.next) : '마지막 곡'}</span><i data-lucide="chevron-right"></i></button>
-        <span class="ed-nav-pos">${esc(contiNav.pos || '')}</span>` : ''}
       <div class="ed-stage"><canvas></canvas>
+        ${contiNav ? `<button class="ed-nav prev" ${contiNav.prev ? '' : 'disabled'} title="${contiNav.prev ? '이전 곡: ' + esc(contiNav.prev) : '처음 곡이에요'}"><i data-lucide="chevron-left"></i><span>이전 곡</span></button>
+        <button class="ed-nav next" ${contiNav.next ? '' : 'disabled'} title="${contiNav.next ? '다음 곡: ' + esc(contiNav.next) : '마지막 곡이에요'} (${esc(contiNav.pos || '')})"><span>다음 곡</span><i data-lucide="chevron-right"></i></button>` : ''}
         <div class="mini-bar">
           <button data-mtool="select" title="선택·이동 — 한 손가락으로 화면 밀기, 주석 누르면 선택"><i data-lucide="mouse-pointer-2"></i></button>
           <button data-mtool="pen" title="펜으로 그리기"><i data-lucide="pen-line"></i></button>

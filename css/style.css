@@ -1829,13 +1829,12 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 /* 검색어 강조: 밝은·어두운 화면 모두 잘 보이게(진한 노랑 바탕 + 진한 글자 + 굵게) */
 mark, .song-card.row mark { background: #ffd43b; color: #1a1530 !important; font-weight: 800; border-radius: 4px; padding: 0 3px; box-shadow: 0 0 0 1px rgba(0,0,0,.08); -webkit-text-fill-color: #1a1530; }
 
-/* 편집기: 콘티 이전·다음 곡 (악보 아래 좌우) */
-.editor .ed-nav { position: fixed; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 40; display: inline-flex; align-items: center; gap: 4px; max-width: 42vw;
-  height: 46px; padding: 0 14px; border: 0; border-radius: 999px; cursor: pointer; font-weight: 800; font-size: 13.5px; color: #fff;
-  background: rgba(59,55,144,.92); box-shadow: 0 6px 18px rgba(20,18,50,.35); backdrop-filter: blur(6px); }
-.editor .ed-nav.prev { left: 12px; } .editor .ed-nav.next { right: 12px; }
-.editor .ed-nav span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.editor .ed-nav svg { width: 20px; height: 20px; flex: none; }
-.editor .ed-nav:disabled { opacity: .35; cursor: default; }
-.editor .ed-nav:not(:disabled):active { transform: scale(.96); }
-.editor .ed-nav-pos { position: fixed; bottom: calc(26px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 39; font-size: 12px; font-weight: 800; color: #3b3790; background: rgba(255,255,255,.85); padding: 3px 10px; border-radius: 999px; }
+/* 편집기: 콘티 이전·다음 곡 — 악보 위에 작게 떠 있는 버튼 */
+.ed-stage { position: relative; }
+.editor .ed-nav { position: absolute; bottom: 10px; z-index: 6; display: inline-flex; align-items: center; gap: 2px;
+  height: 32px; padding: 0 10px; border: 0; border-radius: 999px; cursor: pointer; font-weight: 800; font-size: 12px; color: #fff;
+  background: rgba(59,55,144,.72); box-shadow: 0 3px 10px rgba(20,18,50,.25); backdrop-filter: blur(4px); opacity: .85; }
+.editor .ed-nav.prev { left: 10px; padding-left: 6px; } .editor .ed-nav.next { right: 10px; padding-right: 6px; }
+.editor .ed-nav svg { width: 17px; height: 17px; }
+.editor .ed-nav:hover { opacity: 1; }
+.editor .ed-nav:disabled { display: none; }
