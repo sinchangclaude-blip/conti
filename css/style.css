@@ -1838,3 +1838,13 @@ mark, .song-card.row mark { background: #ffd43b; color: #1a1530 !important; font
 .editor .ed-nav svg { width: 17px; height: 17px; }
 .editor .ed-nav:hover { opacity: 1; }
 .editor .ed-nav:disabled { display: none; }
+
+/* 박자 넣기 */
+.ts-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; }
+.ts-btn { height: 76px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--surface); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: inherit; }
+.ts-btn:hover, .ts-btn:active { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 10%, var(--surface)); }
+.ts-frac { display: flex; flex-direction: column; align-items: center; line-height: .95; font-family: Georgia, 'Times New Roman', serif; }
+.ts-frac b { font-size: 24px; font-weight: 900; }
+.ts-frac b:first-child { border-bottom: 2px solid currentColor; padding: 0 4px 1px; margin-bottom: 1px; }
+.ts-sym { font-family: Georgia, 'Times New Roman', serif; font-size: 34px; font-weight: 900; line-height: 1; }
+.ts-btn small { font-size: 10.5px; opacity: .7; }

@@ -16,8 +16,10 @@ import { pretty, diatonic, openChordBuilder } from './chords.js';
 import { findBase, findOwn, partIcon, underLayers, layerPicker, getLayers, viewLabel, chooseSaveTarget, partColor, colorDot } from './parts.js';
 
 // 휴대폰에서도 한눈에 알아보게 글씨로 된 아이콘
-const TEXT_ICONS = { stamp: 'V1', chord: 'C7' };
-const TOOL_TIPS = { stamp: '송폼 기호: Intro·V1·C·×2·D.S. 등을 골라 바로 찍기', chord: '코드: 곡 키에 맞는 코드나 텐션·재즈 코드를 골라 바로 찍기', text: '텍스트: 눌러서 글자 쓰기', pen: '펜으로 그리기', hl: '형광펜', eraser: '지우개: 문지른 부분만 지우기', objEraser: '선 지우기: 누른 선을 통째로 지우기', hand: '화면 이동', select: '선택·이동: 주석을 골라 옮기기·크기 바꾸기' };
+const TEXT_ICONS = { stamp: 'V1', chord: 'C7', tsig: '4/4' };
+// 박자표: 고르면 악보에 숫자 두 줄(분자/분모)로, C·¢는 기호로
+const TIME_SIGS = ['2/4', '3/4', '4/4', '5/4', '6/4', '2/2', '3/8', '6/8', '9/8', '12/8', '5/8', '7/8', 'C', '¢'];
+const TOOL_TIPS = { tsig: '박자: 2/4·3/4·4/4·6/8 등 박자표를 골라 악보에 넣기', stamp: '송폼 기호: Intro·V1·C·×2·D.S. 등을 골라 바로 찍기', chord: '코드: 곡 키에 맞는 코드나 텐션·재즈 코드를 골라 바로 찍기', text: '텍스트: 눌러서 글자 쓰기', pen: '펜으로 그리기', hl: '형광펜', eraser: '지우개: 문지른 부분만 지우기', objEraser: '선 지우기: 누른 선을 통째로 지우기', hand: '화면 이동', select: '선택·이동: 주석을 골라 옮기기·크기 바꾸기' };
 const FONT_SIZES = [16, 22, 30, 40, 54, 72]; // 원본 사진 폭 1000 기준 글자 크기
 const STAMP_SETS = [
   ['구간', ['Intro', 'V', 'V1', 'V2', 'V3', 'Pre', 'C', 'C2', 'B', 'Interlude', 'Outro', 'Tag', 'Ending']],
@@ -36,13 +38,13 @@ const DRUM_PARTS = ['Kick', 'Snare', 'Rimshot', 'Cross stick', 'Hi-hat', 'HH Ope
 const DRUM_GROOVES = ['Kick only', 'Kick+HH', '4 on the floor', '8 beat', '16 beat', 'Shuffle', '6/8 feel', 'Toms groove', 'Rim groove', 'Snare build', 'Kick build', 'No cymbal', 'Hit 쿵', 'Fill-in', 'Big fill', 'Pickup fill'];
 // 셈여림·연주법(악보식 기울인 굵은 글자)
 const DYNAMICS = ['pp', 'p', 'mp', 'mf', 'f', 'ff', 'sfz', 'cresc.', 'dim.', 'Accent >', 'Staccato', 'Tenuto', 'Legato', 'Rubato', 'Ad lib.', 'Tacet', 'Unison', 'Harmony', '당겨서', '끊어서', '길게', '숨'];
-const STAMP_KIND = new Map([...SECTION_BOX.map(t => [t, 'box']), ...CUE_ALL.map(t => [t, 'cue']), ...CUE_INST.flatMap(([e]) => CUE_ACTS.map(a => [`${e} ${a}`, 'cue'])), ...TONES.map(t => [t, 'tone']), ...DRUM_PARTS.map(t => [t, 'drum']), ...DRUM_GROOVES.map(t => [t, 'drum']), ...DYNAMICS.map(t => [t, 'dyn'])]);
+const STAMP_KIND = new Map([...SECTION_BOX.map(t => [t, 'box']), ...CUE_ALL.map(t => [t, 'cue']), ...CUE_INST.flatMap(([e]) => CUE_ACTS.map(a => [`${e} ${a}`, 'cue'])), ...TONES.map(t => [t, 'tone']), ...DRUM_PARTS.map(t => [t, 'drum']), ...DRUM_GROOVES.map(t => [t, 'drum']), ...DYNAMICS.map(t => [t, 'dyn']), ...TIME_SIGS.map(t => [t, 'tsig'])]);
 const SF_PARTS = ['Intro', 'V', 'V1', 'V2', 'V3', 'Pre', 'C', 'C2', 'B', 'Interlude', 'Outro', 'Ending', '×2', '(마디추가)', '전조'];
 const PEN_COLORS = ['#111111', '#e03131', '#1c64f2', '#2b8a3e', '#f08c00', '#7048e8'];
 const HL_COLORS = ['#ffd43b', '#8ce99a', '#faa2c1', '#74c0fc'];
 const TOOLS = [
   ['select', 'mouse-pointer-2', '선택·이동'], ['pen', 'pen-line', '펜'], ['hl', 'highlighter', '형광펜'], ['text', 'type', '텍스트'], ['stamp', 'list-music', '송폼 기호'], ['chord', 'music-2', '코드'],
-  ['line', 'minus', '직선'], ['arrow', 'move-up-right', '화살표'], ['circle', 'circle', '동그라미'], ['rect', 'square', '네모'],
+  ['tsig', 'clock', '박자'], ['line', 'minus', '직선'], ['arrow', 'move-up-right', '화살표'], ['circle', 'circle', '동그라미'], ['rect', 'square', '네모'],
   ['eraser', 'eraser', '지우개'], ['objEraser', 'x-circle', '선 지우기'], ['hand', 'hand', '화면 이동']
 ];
 
@@ -690,7 +692,14 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       $$('[data-mtool]', el).forEach(b => b.classList.toggle('on', b.dataset.mtool === t));
       const mc = $('.m-color span', el); if (mc) mc.style.background = curColor();
     }
-    $('.tools', el).onclick = e => { const b = e.target.closest('[data-tool]'); if (b) setTool(b.dataset.tool); };
+    $('.tools', el).onclick = e => { const b = e.target.closest('[data-tool]'); if (!b) return; if (b.dataset.tool === 'tsig') return pickTimeSig(); setTool(b.dataset.tool); };
+    // ---- 박자표: 여러 박자 중 고르면 → 악보를 눌러 넣기(또는 선택한 자리 옆에 바로) ----
+    function pickTimeSig() {
+      const tsHtml = t => t === 'C' || t === '¢' ? `<b class="ts-sym">${t}</b><small>${t === 'C' ? '4/4 (C)' : '2/2 (¢)'}</small>` : `<span class="ts-frac"><b>${t.split('/')[0]}</b><b>${t.split('/')[1]}</b></span>`;
+      const body = h(`<div class="ts-grid">${TIME_SIGS.map(t => `<button type="button" class="ts-btn" data-ts="${t}" title="${t}">${tsHtml(t)}</button>`).join('')}</div><p class="muted small" style="margin:10px 0 0">고른 뒤 악보에서 넣을 자리를 누르세요. 여러 번 누르면 여러 군데 넣어요.</p>`);
+      const m = modal({ title: '박자 넣기', body, className: 'ts-modal', actions: [{ label: '닫기', cls: 'ghost' }] });
+      body.addEventListener('click', e => { const b = e.target.closest('[data-ts]'); if (!b) return; m.close(); STAMP_KIND.set(b.dataset.ts, 'tsig'); if (armed === b.dataset.ts) armed = ''; useStamp(b.dataset.ts); toast(`${b.dataset.ts} — 악보에서 넣을 자리를 누르세요`); });
+    }
     $('.colors', el).onclick = e => {
       if (e.target.closest('.picker-btn')) { startPicking(); return; }
       const b = e.target.closest('[data-c]'); if (!b) return;
@@ -858,6 +867,21 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     function placeStamp(p) {
       const kind = STAMP_KIND.get(armed);
       const ff = 'Pretendard Variable, Pretendard, sans-serif';
+      if (kind === 'tsig') {                              // 박자표: 분자/분모를 위아래로(악보 박자표처럼 굵은 세리프)
+        const fs = fontSize() * 1.1, ff = 'Georgia, "Times New Roman", serif';
+        let g;
+        if (armed === 'C' || armed === '¢') {
+          const t = new fabric.Text(armed === 'C' ? 'C' : '¢', { fontSize: fs * 1.7, fontFamily: ff, fontWeight: '900', fill: color, originX: 'center', originY: 'center' });
+          g = new fabric.Group([t], { left: p.x, top: p.y, originX: 'center', originY: 'center' });
+        } else {
+          const [a, b] = armed.split('/');
+          const ta = new fabric.Text(a, { fontSize: fs, fontFamily: ff, fontWeight: '900', fill: color, originX: 'center', originY: 'bottom', left: 0, top: fs * 0.04 });
+          const tb = new fabric.Text(b, { fontSize: fs, fontFamily: ff, fontWeight: '900', fill: color, originX: 'center', originY: 'top', left: 0, top: -fs * 0.04 });
+          g = new fabric.Group([ta, tb], { left: p.x, top: p.y, originX: 'center', originY: 'center' });
+        }
+        prepObj(g); canvas.add(g); canvas.requestRenderAll();
+        pushRecent(armed); drawStamps(); return;
+      }
       if (kind === 'drum') {                              // 드럼: 점선 둥근 표시(조금 작게)
         const g = makeBoxStamp(armed, 'drum', p, color, 'center', fontSize() * 0.78);
         prepObj(g); canvas.add(g); canvas.requestRenderAll();
