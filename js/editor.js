@@ -620,7 +620,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     const curColor = () => tool === 'hl' ? hlColor : color;
     let customColor = localStorage.getItem('customColor') || '';
     // 펜·형광펜: 자유 그리기 / 직선 그리기
-    const straight = { pen: localStorage.getItem('penStraight') === '1', hl: localStorage.getItem('hlStraight') === '1' };
+    const straight = { pen: localStorage.getItem('penStraight') === '1', hl: localStorage.getItem('hlStraight2') !== '0' };   // 기본: 펜=자유, 형광펜=직선
     // 투명도(%): 펜 기본 100(불투명), 형광펜 기본 50(반투명) — 둘 다 100%까지 조절
     const alpha = { pen: +(localStorage.getItem('penAlpha') || 100), hl: +(localStorage.getItem('hlAlpha2') || 50) };
     const strokeColor = t => t === 'hl' ? hexA(hlColor, alpha.hl / 100) : (alpha.pen >= 100 ? color : hexA(color, alpha.pen / 100));
@@ -651,7 +651,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
         // 선택된 선이 있으면 그 선도 바로
         canvas.getActiveObjects().forEach(o => { if (isStroke(o)) setObjAlpha(o, alpha[o.hl ? 'hl' : 'pen'] / 100); }); canvas.requestRenderAll();
       };
-      $$('[data-sm2]', el).forEach(b => b.onclick = () => { straight[tool] = b.dataset.sm2 === 'line'; localStorage.setItem(tool + 'Straight', straight[tool] ? '1' : '0'); setTool(tool); toast(straight[tool] ? (tool === 'hl' ? '형광펜 직선: 끌면 곧게 칠해져요' : '펜 직선: 끌면 곧은 선이 그려져요') : '자유롭게 그리기'); });
+      $$('[data-sm2]', el).forEach(b => b.onclick = () => { straight[tool] = b.dataset.sm2 === 'line'; localStorage.setItem(tool === 'hl' ? 'hlStraight2' : 'penStraight', straight[tool] ? '1' : '0'); setTool(tool); toast(straight[tool] ? (tool === 'hl' ? '형광펜 직선: 끌면 곧게 칠해져요' : '펜 직선: 끌면 곧은 선이 그려져요') : '자유롭게 그리기'); });
       $('.custom-pick input', el).onchange = ev => applyColor(ev.target.value);
       el._paintQ && el._paintQ();
     }
@@ -1756,14 +1756,14 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
         erasing = true; eraseAt(opt);
       } else if ((tool === 'pen' || tool === 'hl') && straight[tool]) {   // 직선 모드
         const isHl = tool === 'hl';
-        const o = new fabric.Line([p.x, p.y, p.x, p.y], { stroke: strokeColor(tool), strokeWidth: isHl ? hlWidth() : penWidth(), strokeLineCap: isHl ? 'butt' : 'round', fill: 'transparent', strokeUniform: true, selectable: false, evented: false });
+        const o = new fabric.Line([p.x, p.y, p.x, p.y], { stroke: strokeColor(tool), strokeWidth: isHl ? hlWidth() : penWidth(), strokeLineCap: isHl ? 'butt' : 'round', fill: 'transparent', strokeUniform: true, selectable: false, evented: false, originX: 'center', originY: 'center' });   // 가운데 기준: 선 두께가 펜 끝 위아래로 똑같이
         o._temp = true; if (isHl) { o.hl = true; o.globalCompositeOperation = alpha.hl >= 100 ? 'source-over' : 'multiply'; }
         drag = { o, x: p.x, y: p.y, snap: true };
         canvas.add(o);
       } else if (['line', 'arrow', 'circle', 'rect'].includes(tool)) {
         const common = { stroke: color, strokeWidth: penWidth(), fill: (tool === 'circle' || tool === 'rect') ? fillFor(color, fillMode) : 'transparent', strokeLineCap: 'round', strokeUniform: true, _temp: true, selectable: false, evented: false };
         let o;
-        if (tool === 'line' || tool === 'arrow') o = new fabric.Line([p.x, p.y, p.x, p.y], common);
+        if (tool === 'line' || tool === 'arrow') o = new fabric.Line([p.x, p.y, p.x, p.y], { ...common, originX: 'center', originY: 'center' });
         else if (tool === 'circle') o = new fabric.Ellipse({ ...common, left: p.x, top: p.y, rx: 1, ry: 1, originX: 'left', originY: 'top' });
         else o = new fabric.Rect({ ...common, left: p.x, top: p.y, width: 1, height: 1 });
         o._temp = true;
