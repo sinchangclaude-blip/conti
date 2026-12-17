@@ -172,8 +172,12 @@ export function sync() {
   syncing = (async () => {
     emit('sync', 'start');
     try {
-      await push();
+      // 서버 자료를 먼저 받아 화면에 보이게 하고(보낼 게 많거나 하나가 막혀도 받기는 항상 됨),
+      // 그다음 이 기기에서 고친 것을 보냄 — 받을 때 아직 안 보낸 항목은 덮어쓰지 않음
       await pull();
+      let pushErr = null;
+      try { await push(); } catch (e) { pushErr = e; }
+      if (pushErr) throw pushErr;
       state.error = '';
       state.lastSync = Date.now();
       localStorage.setItem('lastSync', state.lastSync);
