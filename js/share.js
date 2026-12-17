@@ -319,7 +319,7 @@ async function start() {
       $('.pr-count', pv).textContent = `${ks.map(x => x + 1).join('–')} / ${all.length}`;
       const nx = all[ks[ks.length - 1] + 1];
       { const isNew = nx && (nx[0] !== a || nx[2] !== mi);   // 다음 곡 또는 이어 부를 믹스 부분
-        $('.pr-next', pv).innerHTML = isNew ? `다음 <b>${noOf(nx[0], nx[2])}. ${esc(songAt(nx[0], nx[2]).title)}</b> <span class="pk">${esc(keyAt(nx[0], nx[2]))}</span>` : (nx ? '' : '마지막 쪽이에요'); }
+        $('.pr-next', pv).innerHTML = isNew ? `다음 <b>${noOf(nx[0], nx[2])}. ${esc(songAt(nx[0], nx[2]).title)}</b> <span class="pk pr-key">${esc(keyAt(nx[0], nx[2]))}</span>` : (nx ? '' : '마지막 쪽이에요'); }
       $('.pr-anno span', pv).textContent = showAnno ? '주석 끄기' : '주석 켜기';
       $('.pr-two', pv).classList.toggle('on', two);
       $$('.pr-drawer [data-song]', pv).forEach(b => b.classList.toggle('on', +b.dataset.song === a));
