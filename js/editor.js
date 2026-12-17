@@ -60,7 +60,7 @@ const edBg = () => ED_BGS.find(b => b.id === localStorage.getItem('edBg')) || ED
 function rememberMyOwner(label) {
   try { const a = JSON.parse(localStorage.getItem('myOwners') || '[]'); if (!a.includes(label)) { a.push(label); localStorage.setItem('myOwners', JSON.stringify(a)); } } catch {}
 }
-export function openEditor(song, { annoId } = {}) {
+export function openEditor(song, { annoId, nav: contiNav } = {}) {
   setToolSong(song);
   return new Promise(async resolve => {
     const el = h(`<div class="editor">
@@ -143,6 +143,9 @@ export function openEditor(song, { annoId } = {}) {
       </div>
       <div class="tb-resizer" title="끌어서 도구 막대 너비 조절 (두 번 누르면 자동)"><span></span></div>
       <div class="tb-split" aria-label="위아래로 끌어 도구 창과 악보 크기 나누기"><span></span></div>
+      ${contiNav ? `<button class="ed-nav prev" ${contiNav.prev ? '' : 'disabled'} title="이전 곡 편집${contiNav.prev ? ': ' + esc(contiNav.prev) : ''}"><i data-lucide="chevron-left"></i><span>${contiNav.prev ? esc(contiNav.prev) : '처음 곡'}</span></button>
+        <button class="ed-nav next" ${contiNav.next ? '' : 'disabled'} title="다음 곡 편집${contiNav.next ? ': ' + esc(contiNav.next) : ''}"><span>${contiNav.next ? esc(contiNav.next) : '마지막 곡'}</span><i data-lucide="chevron-right"></i></button>
+        <span class="ed-nav-pos">${esc(contiNav.pos || '')}</span>` : ''}
       <div class="ed-stage"><canvas></canvas>
         <div class="mini-bar">
           <button data-mtool="select" title="선택·이동 — 한 손가락으로 화면 밀기, 주석 누르면 선택"><i data-lucide="mouse-pointer-2"></i></button>
@@ -2253,9 +2256,12 @@ export function openEditor(song, { annoId } = {}) {
       setToolSong(null); el.dispatchEvent(new Event('editor-closed'));
       canvas.dispose(); el.remove();
       document.body.classList.remove('no-scroll');
-      resolve();
+      resolve(goDir ? { go: goDir } : undefined);
     }
-    $('.back', el).onclick = close;
+    let goDir = 0;
+    $('.back', el).onclick = () => { goDir = 0; close(); };
+    // 콘티에서 열었을 때: 이전·다음 곡으로 바로 넘어가 편집(저장하고 넘어감)
+    el.querySelectorAll('.ed-nav').forEach(b => b.onclick = () => { if (b.disabled) return; goDir = b.classList.contains('next') ? 1 : -1; close(); });
     $('.share-song', el).onclick = async () => {
       if (dirty || (!anno.id && canvas.getObjects().length)) { try { await save(true); } catch (e) { return toast('저장 실패: ' + e.message, 'error'); } }
       shareDialog(song, { kind: 'song', annoId: anno.id || '' });

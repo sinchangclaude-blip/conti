@@ -51,11 +51,23 @@ export function initConti(d) {
     handle: '.drag', animation: 160, ghostClass: 'ghost-item',
     onEnd: ev => { if (ev.oldIndex === ev.newIndex) return; const [m] = cur.items.splice(ev.oldIndex, 1); cur.items.splice(ev.newIndex, 0, m); touch(); renderItems(); }
   });
+  // 콘티 곡을 차례로 편집: 편집기 아래 ‹ › 로 이전·다음 곡
+  async function editFromConti(i) {
+    while (i >= 0 && i < cur.items.length) {
+      const it = cur.items[i], s = await getSong(it.songId);
+      if (!s || s.deleted) { toast('이 곡을 찾지 못했어요'); break; }
+      const t = k => { const x = cur.items[k]; return x ? (songsById.get(x.songId) || {}).title || x.title || `${k + 1}번 곡` : ''; };
+      const r = await deps.openEditor(s, { annoId: it.annoId, nav: { prev: i > 0 ? `${i}. ${t(i - 1)}` : '', next: i < cur.items.length - 1 ? `${i + 2}. ${t(i + 1)}` : '', pos: `${i + 1} / ${cur.items.length}` } });
+      if (!r || !r.go) break;
+      i += r.go;
+    }
+    await refreshSongs(); renderItems();
+  }
   list.addEventListener('click', async e => {
     const li = e.target.closest('li[data-i]'); if (!li) return;
     const i = +li.dataset.i, it = cur.items[i];
     if (e.target.closest('.play')) { const v = itemVideo(it, songsById.get(it.songId)); if (v) { refPanel.play(v, it.title); $('#contiRef').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } return; }
-    if (e.target.closest('.anno')) { const s = await getSong(it.songId); if (s && !s.deleted) { await deps.openEditor(s, { annoId: it.annoId }); await refreshSongs(); renderItems(); } return; }
+    if (e.target.closest('.anno')) { await editFromConti(i); return; }
     if (readOnly()) return;
     // ---- 곡 믹스 ----
     if (e.target.closest('.mix-add')) {
