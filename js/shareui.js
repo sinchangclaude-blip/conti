@@ -13,10 +13,24 @@ async function cardImage(head, sub, list) {
   // 머리: 보라 그라데이션 + 아이콘 + 글자
   const g = x.createLinearGradient(0, 0, 0, HEAD); g.addColorStop(0, '#2a2463'); g.addColorStop(1, '#4b3a9c');
   x.fillStyle = g; x.fillRect(0, 0, W, list.length ? HEAD : cv.height);
+  const F0 = (w, sz) => `${w} ${sz}px Pretendard, "Pretendard Variable", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif`;
+  if (!sub && !list.length) {   // 곡 공유: 머리글 작게 + 곡 제목을 크게(두 줄까지)
+    const g2 = x.createLinearGradient(0, 0, 0, cv.height); g2.addColorStop(0, '#2a2463'); g2.addColorStop(1, '#4b3a9c'); x.fillStyle = g2; x.fillRect(0, 0, W, cv.height);
+    try { const ic = await loadImg('icons/icon-512.png'); x.drawImage(ic, 40, 40, 72, 72); } catch {}
+    x.fillStyle = '#ffd43b'; x.font = F0(800, 26); x.textBaseline = 'middle'; x.fillText('창녕중앙교회 셀라찬양단', 128, 77);
+    const t = head.replace(/^🎵\s*/, ''), maxW = W - 80;
+    let sz = 92, lines;
+    const wrap = () => { x.font = F0(900, sz); const out = []; let cur = ''; for (const ch of t) { if (x.measureText(cur + ch).width > maxW && cur) { const sp = cur.lastIndexOf(' '); if (sp > 0) { out.push(cur.slice(0, sp)); cur = cur.slice(sp + 1) + ch; } else { out.push(cur); cur = ch; } } else cur += ch; } out.push(cur); return out; };
+    while ((lines = wrap()).length > 2 && sz > 40) sz -= 4;
+    x.fillStyle = '#fff'; const lh = sz * 1.18, y0 = 150 + (cv.height - 150 - 30) / 2 - (lines.length - 1) * lh / 2;
+    lines.slice(0, 2).forEach((ln, i) => x.fillText(ln.trim(), 40, y0 + i * lh));
+    x.textBaseline = 'alphabetic'; return cv;
+  }
   try { const ic = await loadImg('icons/icon-512.png'); x.drawImage(ic, 36, (HEAD - 140) / 2, 140, 140); } catch {}
   x.fillStyle = '#ffd43b'; x.font = F(900, 28); x.fillText('창녕중앙교회 셀라찬양단', 200, 62);
   const fit = (t, max, size, weight) => { let s = size; x.font = F(weight, s); while (x.measureText(t).width > max && s > 18) { s -= 1; x.font = F(weight, s); } return s; };
-  x.fillStyle = '#fff'; fit(head.replace(/^🎵\s*/, ''), W - 230, 38, 900); x.fillText(head.replace(/^🎵\s*/, ''), 200, 112);
+  const ht = head.replace(/^🎵\s*/, '');
+  x.fillStyle = '#fff'; fit(ht, W - 230, 38, 900); x.fillText(ht, 200, 112);
   if (sub) { x.fillStyle = '#d9d4ff'; fit(sub, W - 230, 28, 600); x.fillText(sub, 200, 158); }
   if (!list.length) return cv;
   // 곡 목록(흰 바탕): 번호 동그라미 · 제목(길면 글자를 줄여서 전부) · 키
@@ -121,7 +135,7 @@ ${appBase}
       if (!window.Kakao) await loadScript('https://t1.kakaocdn.net/kakao_js_sdk/2.8.2/kakao.min.js');
       if (!window.Kakao.isInitialized()) window.Kakao.init(kkey);
       const head = isSong ? `🎵 ${c.title || '악보'}` : `🎵 ${c.date ? fmtDate(c.date) + ' ' : ''}${c.service || ''} 찬양 콘티`.replace(/\s+/g, ' ').trim();
-      const sub = isSong ? '셀라찬양단 악보' : [c.title ? `「${c.title}」` : '', c.leader ? `Worship Leader ${c.leader}` : ''].filter(Boolean).join(' · ');
+      const sub = isSong ? '' : [c.title ? `「${c.title}」` : '', c.leader ? `Worship Leader ${c.leader}` : ''].filter(Boolean).join(' · ');
       // 카드 그림: 셀라 머리 + 오늘 곡 전체(번호·제목·키, 잘리지 않게)를 그려서 카카오 이미지 서버에 올림
       const list = [];
       if (!isSong) for (const [n, it] of (c.items || []).entries()) {
@@ -145,7 +159,7 @@ ${appBase}
         // 그림을 누르면 셀라콘티 앱이 열림
         // 날짜·제목·인도자는 그림 위쪽에 이미 있으니 글은 빼고 그림 + 버튼만 (그림을 못 올렸을 때만 글을 붙임)
         content: imageUrl.includes('kakao-banner') ? { title: head.slice(0, 100), description: [sub, order].filter(Boolean).join('\n').slice(0, 300) || '셀라찬양단', imageUrl, imageWidth, imageHeight, link: L(appBase) } : { imageUrl, imageWidth, imageHeight, link: L(appBase) },
-        buttons: isSong ? [{ title: '악보 보기', link: L(url) }] : [{ title: '콘티·악보 보기', link: L(url) }, { title: '실시간 따라가기', link: L(liveUrl) }]
+        buttons: [{ title: isSong ? '악보 보기' : '콘티·악보 보기', link: L(url) }, { title: '실시간 따라가기', link: L(liveUrl) }]
       });
     } catch (e) { toast('카카오톡 공유 실패: ' + e.message + ' (카카오 디벨로퍼스에 사이트 도메인이 등록됐는지 확인)', 'error'); }
   }

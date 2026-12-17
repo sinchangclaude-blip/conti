@@ -17,6 +17,7 @@ if (/KAKAOTALK/i.test(navigator.userAgent) && !sessionStorage.getItem('kkOut')) 
 const DEP = params.get('s') || 'AKfycbwHOLKGkWo_qeHH8pbK66S5bIkETsMD5_46DlpMZIKf9pD-9MO1ZjtZKrTpaxzfk8L3Lw', CID = params.get('c'), TOK = params.get('t'), KIND = params.get('k') || '', AID = params.get('a') || '';
 const API = DEP ? `https://script.google.com/macros/s/${DEP}/exec` : '';
 const main = $('#shareMain');
+let LIVE_C = CID;   // 실시간 따라가기 방 이름(곡 공유는 인도자가 그 곡만 프레젠테이션할 때의 이름 'one_곡id')
 let showAnno = true;
 const fileCache = new Map();
 const annoCache = new Map();
@@ -82,7 +83,7 @@ async function start() {
   };
 
   const isSong = !!conti.isSong;
-  if (isSong) document.body.classList.add('song-share');
+  if (isSong) { document.body.classList.add('song-share'); LIVE_C = 'one_' + CID; }
   const s0 = isSong ? songsById.get(conti.items[0].songId) : null;
   main.innerHTML = `
     <section class="share-head card">
@@ -95,7 +96,7 @@ async function start() {
       <div class="present-row">
         <button class="btn primary present-big" id="btnPresent"><i data-lucide="monitor-play"></i>예배용 전자악보로 보기<small>전체 화면 · 화면 터치나 페달로 넘기기</small></button>
         <button class="btn present-big dl-big ${savedRec ? 'saved' : ''}" id="btnSaveOffline"><i data-lucide="${savedRec ? 'circle-check' : 'download'}"></i><span class="dl-t">${savedRec ? '이 기기에 다운받음' : '이 기기에 다운받기'}</span><small class="dl-sub">${savedRec ? '눌러서 최신 주석으로 다시 받기' : '인터넷이 안 될 때도 주석 있는 악보 보기'}</small></button>
-        ${isSong ? '' : `<button class="btn present-big live-big" id="btnFollow"><span class="lv-dot"></span>실시간 따라가기<small class="lf-sub">인도자가 넘기는 화면을 함께 봐요</small></button>`}
+        <button class="btn present-big live-big" id="btnFollow"><span class="lv-dot"></span>실시간 따라가기<small class="lf-sub">인도자가 넘기는 화면을 함께 봐요</small></button>
       </div>
     </section>
     <div class="share-layout">
@@ -205,7 +206,7 @@ async function start() {
   $$('.ss-page').forEach(el => io.observe(el));
 
   $('#btnPresent').onclick = () => openPresenter(0);
-  if (params.get('live') === '1' && !isSong) setTimeout(() => openPresenter(0, { follow: true }), 300);   // 카톡 카드의 「실시간 따라가기」
+  if (params.get('live') === '1') setTimeout(() => openPresenter(0, { follow: true }), 300);   // 카톡 카드의 「실시간 따라가기」
   else if (params.get('present') === '1') setTimeout(() => openPresenter(0), 300);   // 카톡 카드의 「콘티·악보 보기」: 바로 전자악보(프리젠테이션)
   // 이 기기에 다운받기: 콘티 정보 + 악보 사진 + 주석 파일을 브라우저 저장소에
   $('#btnSaveOffline').onclick = async () => {
@@ -235,7 +236,7 @@ async function start() {
     const peek = async () => {
       if (document.querySelector('.presenter')) return;
       try {
-        const r = await call('liveGet', {});
+        const r = await call('liveGet', { c: LIVE_C });
         const on = liveActive(r.live, r.now);
         $('#btnFollow').classList.toggle('on-air', on);
         $('.lf-sub').textContent = on ? `지금 ${r.live.lead || '인도자'}님이 진행 중이에요 · 눌러서 함께 보기` : '인도자가 넘기는 화면을 함께 봐요';
@@ -388,11 +389,11 @@ async function start() {
       if (t >= 0 && t !== k) { k = t; show(); }
     };
     if (follow) {
-      follower = startFollower({ call: (a, p) => call(a, p), contiId: CID,
+      follower = startFollower({ call: (a, p) => call(a, p), contiId: LIVE_C,
         onLive: l => { lastLive = l; if (l && !l.end && !paused) followTo(l); if (!l || l.end) qm.setRemotes({}); paintLive(); },
         onMemos: m => { const o = { ...m }; delete o[follower && follower.me]; qm.setRemotes(o); },
         onStatus: st => { liveErr = st.ok ? '' : st.needUpdate ? '인도자 쪽 서버가 아직 실시간 기능을 지원하지 않아요' : '연결이 불안정해요 · 다시 연결하는 중…'; paintLive(); } });
-      memoOut = memoSender({ call: (a, p) => call(a, p), contiId: CID, me: follower.me, onFail: e => { if (!pv._mw) { pv._mw = 1; toast('실시간 메모를 보내지 못했어요', 'error'); } } });
+      memoOut = memoSender({ call: (a, p) => call(a, p), contiId: LIVE_C, me: follower.me, onFail: e => { if (!pv._mw) { pv._mw = 1; toast('실시간 메모를 보내지 못했어요', 'error'); } } });
       $('.lv-back', lv).onclick = e => { e.stopPropagation(); paused = false; if (lastLive) followTo(lastLive); paintLive(); };
       paintLive();
     }
