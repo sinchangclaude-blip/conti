@@ -1826,3 +1826,5 @@ body:has(.editor[data-ui="min"]) #toastRoot { bottom: calc(84px + env(safe-area-
 /* 스크롤해서 검색창이 붙어 있을 때는 폴더 줄을 접어 악보가 더 보이게 */
 #libraryFilters.stuck .folder-row { display: none; }
 .picker .pf { top: -18px; margin-top: -18px; padding-top: 18px; }
+/* 검색어 강조: 밝은·어두운 화면 모두 잘 보이게(진한 노랑 바탕 + 진한 글자 + 굵게) */
+mark, .song-card.row mark { background: #ffd43b; color: #1a1530 !important; font-weight: 800; border-radius: 4px; padding: 0 3px; box-shadow: 0 0 0 1px rgba(0,0,0,.08); -webkit-text-fill-color: #1a1530; }
