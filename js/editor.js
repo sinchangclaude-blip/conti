@@ -619,14 +619,18 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     const eraserWidth = () => unit() * 10 * wLevel;
     const curColor = () => tool === 'hl' ? hlColor : color;
     let customColor = localStorage.getItem('customColor') || '';
+    // 펜·형광펜: 자유 그리기 / 직선 그리기
+    const straight = { pen: localStorage.getItem('penStraight') === '1', hl: localStorage.getItem('hlStraight') === '1' };
     function drawColors() {
       const list = (tool === 'hl' ? HL_COLORS : PEN_COLORS).slice();
       if (customColor && !list.includes(customColor)) list.push(customColor);
       const CN = { '#111111': '검정', '#e03131': '빨강', '#1c64f2': '파랑', '#2b8a3e': '초록', '#f08c00': '주황', '#7048e8': '보라', '#ffd43b': '노랑 형광', '#8ce99a': '초록 형광', '#faa2c1': '분홍 형광', '#74c0fc': '하늘 형광' };
       $('.colors', el).innerHTML = list.map(c => `<button class="swatch ${c === curColor() ? 'on' : ''}" data-c="${c}" style="--c:${c}" title="${CN[c] || '내가 고른 색'}"></button>`).join('') +
         `<button class="icon-btn picker-btn" title="스포이드: 악보에서 색 가져오기"><i data-lucide="pipette"></i></button>` +
-        `<label class="custom-pick" title="색 직접 고르기"><input type="color" value="${curColor().length === 7 ? curColor() : '#e03131'}"><i data-lucide="palette"></i></label>`;
+        `<label class="custom-pick" title="색 직접 고르기"><input type="color" value="${curColor().length === 7 ? curColor() : '#e03131'}"><i data-lucide="palette"></i></label>` +
+        ((tool === 'pen' || tool === 'hl') ? `<div class="stroke-mode" role="group" aria-label="그리기 방식"><button data-sm2="free" class="${straight[tool] ? '' : 'on'}" title="자유롭게 그리기"><i data-lucide="spline"></i>자유</button><button data-sm2="line" class="${straight[tool] ? 'on' : ''}" title="곧은 선으로 그리기(가로·세로는 자동으로 반듯하게)"><i data-lucide="minus"></i>직선</button></div>` : '');
       icons();
+      $$('[data-sm2]', el).forEach(b => b.onclick = () => { straight[tool] = b.dataset.sm2 === 'line'; localStorage.setItem(tool + 'Straight', straight[tool] ? '1' : '0'); setTool(tool); toast(straight[tool] ? (tool === 'hl' ? '형광펜 직선: 끌면 곧게 칠해져요' : '펜 직선: 끌면 곧은 선이 그려져요') : '자유롭게 그리기'); });
       $('.custom-pick input', el).onchange = ev => applyColor(ev.target.value);
       el._paintQ && el._paintQ();
     }
@@ -660,7 +664,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       tool = t;
       if (t !== 'stamp' && armed) { armed = ''; el.classList.remove('stamp-armed'); drawStamps(); }
       $$('[data-tool]', el).forEach(b => b.classList.toggle('on', b.dataset.tool === t));
-      canvas.isDrawingMode = t === 'pen' || t === 'hl' || t === 'eraser';
+      canvas.isDrawingMode = ((t === 'pen' || t === 'hl') && !straight[t]) || t === 'eraser';
       if (t === 'eraser' && !fabric.EraserBrush) {
         // 옛 라이브러리가 남아 있는 경우: 선 통째 지우기로 대신
         toast('앱을 새로고침하면 부분 지우개를 쓸 수 있어요. 지금은 선 통째 지우기로 동작해요', 'error');
@@ -1714,6 +1718,12 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
         canvas.setActiveObject(t); t.enterEditing(); t.hiddenTextarea && t.hiddenTextarea.focus();
       } else if (tool === 'objEraser') {
         erasing = true; eraseAt(opt);
+      } else if ((tool === 'pen' || tool === 'hl') && straight[tool]) {   // 직선 모드
+        const isHl = tool === 'hl';
+        const o = new fabric.Line([p.x, p.y, p.x, p.y], { stroke: isHl ? hexA(hlColor, 0.4) : color, strokeWidth: isHl ? hlWidth() : penWidth(), strokeLineCap: isHl ? 'butt' : 'round', fill: 'transparent', strokeUniform: true, selectable: false, evented: false });
+        o._temp = true; if (isHl) { o.hl = true; o.globalCompositeOperation = 'multiply'; }
+        drag = { o, x: p.x, y: p.y, snap: true };
+        canvas.add(o);
       } else if (['line', 'arrow', 'circle', 'rect'].includes(tool)) {
         const common = { stroke: color, strokeWidth: penWidth(), fill: (tool === 'circle' || tool === 'rect') ? fillFor(color, fillMode) : 'transparent', strokeLineCap: 'round', strokeUniform: true, _temp: true, selectable: false, evented: false };
         let o;
@@ -1733,7 +1743,14 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       if (tool === 'objEraser' && erasing) return eraseAt(opt);
       if (!drag) return;
       const p = canvas.getPointer(opt.e), o = drag.o;
-      if (o.type === 'line') o.set({ x2: p.x, y2: p.y });
+      if (o.type === 'line') {
+        let x2 = p.x, y2 = p.y;
+        if (drag.snap) {   // 거의 가로·세로면 반듯하게
+          const dx = x2 - drag.x, dy = y2 - drag.y, ang = Math.abs(Math.atan2(dy, dx) * 180 / Math.PI);
+          if (ang < 7 || ang > 173) y2 = drag.y; else if (Math.abs(ang - 90) < 7) x2 = drag.x;
+        }
+        o.set({ x2, y2 });
+      }
       else if (o.type === 'ellipse') o.set({ left: Math.min(p.x, drag.x), top: Math.min(p.y, drag.y), rx: Math.abs(p.x - drag.x) / 2, ry: Math.abs(p.y - drag.y) / 2 });
       else o.set({ left: Math.min(p.x, drag.x), top: Math.min(p.y, drag.y), width: Math.abs(p.x - drag.x), height: Math.abs(p.y - drag.y) });
       o.setCoords(); canvas.requestRenderAll();

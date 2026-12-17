@@ -1856,3 +1856,8 @@ mark, .song-card.row mark { background: #ffd43b; color: #1a1530 !important; font
 .song-card .present-one { color: var(--primary); }
 .song-card:not(.row) .present-one { position: absolute; top: 8px; right: 52px; width: 38px; height: 38px; background: color-mix(in srgb, var(--surface) 92%, transparent); box-shadow: var(--shadow); }
 .song-card:not(.row) .more { right: 8px; }
+/* 펜·형광펜 그리기 방식(자유/직선) */
+.stroke-mode { grid-column: 1 / -1; display: flex; background: var(--bg2, rgba(0,0,0,.06)); border-radius: 10px; padding: 3px; gap: 2px; width: 100%; margin-top: 4px; }
+.stroke-mode button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: inherit; font-weight: 800; font-size: 12px; cursor: pointer; opacity: .7; }
+.stroke-mode button svg { width: 15px; height: 15px; }
+.stroke-mode button.on { background: var(--primary); color: #fff; opacity: 1; }
