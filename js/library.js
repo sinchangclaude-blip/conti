@@ -387,7 +387,7 @@ export function createLibrary({ onOpen }) {
       strip('자주 사용한 곡', 'flame', oftenUse, s => `콘티 ${s.usedIn.length}번`) +
       strip('최근에 사용한 곡', 'history', recentUse, s => md(s.lastUsedAt) + ' 사용') +
       strip('최근에 추가한 곡', 'sparkles', recentAdd, s => s.createdAt ? md(s.createdAt) + ' 추가' : '');
-    listEl.innerHTML = recents + (recents ? '<h3 class="recent-head all-head"><i data-lucide="library"></i>전체 악보</h3>' : '') + `<div class="result-bar"><div class="result-count">${list.length}곡${list.length !== songs.length ? ` / 전체 ${songs.length}곡` : ''}</div>${viewToggle()}</div>` +
+    listEl.innerHTML = recents + (recents ? '<h3 class="recent-head all-head"><i data-lucide="library"></i>전체 악보</h3>' : '') + `<div class="result-bar"><div class="result-count">${list.length}곡${list.length !== songs.length ? ` / 전체 ${songs.length}곡` : ''}</div><button type="button" class="btn ghost sm tidy-btn" title="잘못 올렸거나 중복된 악보 삭제"><i data-lucide="trash-2"></i>악보 정리</button>${viewToggle()}</div>` +
       (list.length ? groups.map(([g, arr], gi) => `${g ? `<h3 class="group-head">${esc(g)} <small>${arr.length}곡</small></h3>` : ''}<div class="${gridClass()}" data-g="${gi}">${listHead()}${cardsPaged(arr, f, {}, shownLimit[gi] || PAGE_SIZE)}</div>`).join('')
         : `<div class="empty small"><p>조건에 맞는 곡이 없어요. 검색어나 필터를 바꿔 보세요.</p></div>`);
     icons();
@@ -406,6 +406,7 @@ export function createLibrary({ onOpen }) {
       fillThumbs(grid, new Map(songs.map(s => [s.id, s])));
       return;
     }
+    if (e.target.closest('.tidy-btn')) { const { tidyDialog } = await import('./tidy.js'); tidyDialog({ onDone: () => render() }); return; }
     const card = e.target.closest('.song-card'); if (!card) return;
     const s = songs.find(x => x.id === card.dataset.id); if (!s) return;
     if (e.target.closest('.star')) {
@@ -420,6 +421,7 @@ export function createLibrary({ onOpen }) {
     if (e.target.closest('.live-one')) { togetherSong(s); return; }
     if (e.target.closest('.more')) { await editSongInfo(s); render(); }
     else previewSongModal(s, { actions: [   // 먼저 미리 보기 → 고르면 편집
+      { label: '삭제', cls: 'danger ghost left', icon: 'trash-2', onClick: async () => { const { deleteSongsFlow } = await import('./tidy.js'); if (await deleteSongsFlow([s])) { render(); return true; } return false; } },
       { label: '닫기', cls: 'ghost' },
       { label: '곡 정보', cls: 'ghost', icon: 'info', onClick: async () => { await editSongInfo(s); render(); } },
       { label: '프레젠테이션', cls: 'ghost', icon: 'presentation', onClick: () => { presentSong(s); } },
