@@ -2050,3 +2050,9 @@ body.st-live main > :not(.song-tabs):not(.live-tab) { display: none !important; 
 .arr-dlg .arr-kname { color: var(--text); margin-right: 4px; }
 .arr-dlg .arr-result + .arr-result { margin-top: 8px; }
 .arr-dlg .arr-acts { margin-top: 10px; }
+.arr-dlg .arr-split { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; margin: 0 0 8px; padding: 8px 10px; border-radius: 10px; background: var(--surface2); cursor: pointer; }
+.arr-dlg .arr-split input { width: 18px; height: 18px; accent-color: var(--primary); }
+.arr-dlg .arr-per { border: 1.5px solid var(--line2); border-radius: 12px; padding: 8px 10px 4px; margin-bottom: 8px; }
+.arr-dlg .arr-per-t { font-weight: 900; font-size: 14px; color: var(--primary); margin-bottom: 6px; }
+.arr-dlg .arr-key { flex: 1; min-height: 34px; font-size: 13px; }
+.arr-dlg .arr-cfg { display: inline; font-weight: 600; color: var(--muted); margin-right: 6px; font-size: 12px; }

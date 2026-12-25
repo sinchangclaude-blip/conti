@@ -19,6 +19,15 @@ const flatKey = (key, mode) => { const r = pcOf(String(key || 'C').replace(/m$/,
 export const midiName = (m, flat) => (flat ? FL : SH)[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1);
 export const nameMidi = s => { const m = String(s || '').match(/^([A-G])([#b]?)(-?\d)$/); if (!m) return NaN; return 12 * (+m[3] + 1) + { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0); };
 
+// 전조: 코드 목록을 fromKey → toKey로 옮기기(새 키에 맞는 ♯·♭ 표기)
+export const KEY_ROOTS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+export function keyShift(fromKey, toKey) { const a = pcOf(String(fromKey || 'C').replace(/m$/, '')), b = pcOf(String(toKey || 'C').replace(/m$/, '')); return a < 0 || b < 0 ? 0 : ((b - a) % 12 + 12) % 12; }
+export function transposeChords(list, fromKey, toKey, mode) {
+  const sh = keyShift(fromKey, toKey); if (!sh || !list) return list;
+  const names = flatKey(toKey, mode) ? FL : SH, mv = n => { const i = pcOf(n); return i < 0 ? n : names[(i + sh) % 12]; };
+  return list.map(bar => String(bar).split(/\s+/).map(c => { const m = c.replace('♯', '#').replace('♭', 'b').match(/^([A-G][#b]?)([^/]*)(?:\/([A-G][#b]?))?$/); return m ? mv(m[1]) + m[2] + (m[3] ? '/' + mv(m[3]) : '') : c; }).join(' '));
+}
+
 // 코드 이름 → { root, tones(반음 간격), bass }
 export function parseChord(c) {
   const m = String(c || '').replace('♯', '#').replace('♭', 'b').replace(/\s/g, '').match(/^([A-G][#b]?)([^/]*)(?:\/([A-G][#b]?))?$/);

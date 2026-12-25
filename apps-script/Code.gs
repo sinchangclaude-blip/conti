@@ -312,7 +312,7 @@ function pinStr_(v) {
 /* ---------- 악보 자동 채우기: 글자 읽기(OCR)·유튜브 찾기 ---------- */
 
 // 어떤 인식 기능이 켜져 있는지(설정 화면에 표시)
-const SERVER_VER = '2026-12-25c';   // 서버 코드 버전(배포 확인용)
+const SERVER_VER = '2026-12-25d';   // 서버 코드 버전(배포 확인용)
 function features_() {
   return { live: true, drive: typeof Drive !== 'undefined', youtube: typeof YouTube !== 'undefined', ai: !!PropertiesService.getScriptProperties().getProperty('GEMINI_KEY'), ytform: true, ytchords: true, lyrics: true, sfmarks: true, liveMemo: true, arrange: true, ytfills: true, ver: SERVER_VER, models: (function () { try { const k = PropertiesService.getScriptProperties().getProperty('GEMINI_KEY'); return k ? models_(k) : []; } catch (e) { return []; } })() };
 }
@@ -787,6 +787,7 @@ function arrange_(spec, images) {
   const prompt = '당신은 한국 교회 찬양팀 편곡자입니다. 첨부한 악보(있으면)와 정보를 보고 이 곡에 어울리는 ' + kindName + '를 ' + bars + '마디로 작곡하세요.\n' +
     '곡: ' + String(spec.title || '').slice(0, 80) + ' / 키: ' + String(spec.key || 'C').slice(0, 4) + (spec.mode === 'minor' ? ' minor' : ' major') + ' / 박자: ' + (spec.ts || '4/4') + ' / 빠르기: ' + (Number(spec.bpm) || '모름') + ' / 느낌: ' + feel + '\n' +
     (spec.songForm ? '송폼: ' + String(spec.songForm).slice(0, 120) + '\n' : '') +
+    (spec.songKey && String(spec.songKey) !== String(spec.key) ? '전조: 원곡 키 ' + String(spec.songKey).slice(0, 4) + ' → 이 부분은 ' + String(spec.key).slice(0, 4) + ' 키로(참고 코드는 이미 옮겨 둠). ' + (spec.kind === 'inter' || spec.kind === 'ending' ? '앞 키에서 자연스럽게 넘어가도록 첫 마디 경과 화음을 고려.' : '') + '\n' : '') +
     (spec.chords && spec.chords.length ? '참고 코드(곡에서 찾은 것, 마디 순): ' + spec.chords.slice(0, 32).join(' | ') + '\n' : '') +
     '규칙:\n- 박(beat)은 4분음표=1, 한 마디는 ' + bpb + '박, 전체 0 ~ ' + (bars * bpb) + ' 미만. 6/8·12/8도 4분음표=1로(8분음표=0.5, 점4분=1.5).\n' +
     '- 길이(dur): w h q e s hd qd ed 중 하나.\n- 음이름은 영문+옥타브(가온다 C4), 샵·플랫은 키에 맞게(E4, F#4, Bb3).\n' +
