@@ -5,6 +5,7 @@ import { setToolSong } from './tools.js';   // 🧰 도구 창
 import { ytButton } from './media.js';
 import { sfBuilder } from './sfbuilder.js';
 import { playMidi, playTab, playDrum, nameToMidi, keyAccidentals } from './notesound.js';
+import { FILLS, FILL_CATS } from './drumfills.js';
 import { DRUMS, DRUM_RHYTHMS, DRUM_MARKS, NOTE_TYPES, NOTE_GROUPS, buildNote, noteIconSVG, isRest, hasStem, FIGS, FIG_ORDER, figLayout } from './notes.js';
 import { $, $$, h, esc, icons, toast, modal, confirmDialog, promptDialog, keyName, isEraseButton, scribbleInfo } from './util.js';
 import { listAnnos, saveAnnoMeta, saveAnnoContent, getAnnoContent, deleteAnno, saveSong, getSong, pageAnno } from './store.js';
@@ -1143,10 +1144,10 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       }
       return parts;
     }
-    function insertStaff(bars, lines = 5, drum = false, tab = 0, at = null) {
+    function insertStaff(bars, lines = 5, drum = false, tab = 0, at = null, wUnits = 0) {
       if (!visible) { toast('주석이 숨겨져 있어요. 눈 버튼을 눌러 다시 보이게 하세요'); return; }
       const gap = unit() * (tab ? 12 : 15);            // 줄 간격(악보 오선 크기와 비슷하게)
-      const W = bars === 1 ? unit() * 260 : unit() * 820;
+      const W = wUnits ? unit() * wUnits : bars === 1 ? unit() * 260 : unit() * 820;
       const sw = Math.max(1, unit() * 1.1 * wLevel);
       if (tab) lines = tab;
       const parts = makeStaffParts(bars, lines, drum, { gap, W, sw, color }, tab);
@@ -1186,7 +1187,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     el._cancelStaffArm = () => { staffArm = null; el.classList.remove('staff-arming'); };
     function placeArmedStaff(p) {
       const a = staffArm; staffArm = null; el.classList.remove('staff-arming');
-      const g = insertStaff(a.bars, a.tab || a.lines || 5, !!a.drum, a.tab || 0, p);
+      const g = insertStaff(a.bars, a.tab || a.lines || 5, !!a.drum, a.tab || 0, p, a.w || 0);
       if (g && a.after) a.after(g);
       return g;
     }
@@ -1462,7 +1463,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       return `<svg viewBox="0 -2 34 26" aria-hidden="true"><g stroke="currentColor" fill="none">${lines}${led}${headSvg}</g></svg>`;
     };
     const drumPop = h(`<div class="note-pop drum-pop" hidden role="dialog" aria-label="드럼 악보">
-      <div class="np-head"><b>🥁 드럼 악보</b><button class="dp-staff" data-bars="1" title="드럼 악보 넣기 — 넣은 뒤 마디 −/+로 마디 수 조절">＋ 마디 넣기</button><span class="muted small np-hint">파트·리듬을 고르고 드럼 악보를 누르세요</span><button class="icon-btn sm np-close" title="드럼 판 닫기"><i data-lucide="x"></i></button></div>
+      <div class="np-head"><b>🥁 드럼 악보</b><button class="dp-staff" data-bars="1" title="드럼 악보 넣기 — 넣은 뒤 마디 −/+로 마디 수 조절">＋ 마디 넣기</button><button class="dp-fills" title="인트로·빌드업·엔딩 필인을 골라 악보째 넣기">🎶 필인 프리셋</button><span class="muted small np-hint">파트·리듬을 고르고 드럼 악보를 누르세요</span><button class="icon-btn sm np-close" title="드럼 판 닫기"><i data-lucide="x"></i></button></div>
       <div class="np-body">
         <div class="np-row"><span class="np-label">파트</span><div class="np-btns dp-parts">${DRUMS.map(d => `<button class="np-b dp-part" data-part="${d[0]}" title="${d[1]}">${drumIcon(d)}<small>${d[5]}</small></button>`).join('')}</div></div>
         <div class="np-row"><span class="np-label">리듬</span><div class="np-btns">${DRUM_RHYTHMS.map(t => `<button class="np-b dp-rh" data-rh="${t}" title="${FIGS[t] ? FIGS[t][0] : (NOTE_TYPES.find(x => x[0] === t) || [, t])[1]}">${noteIconSVG(t)}</button>`).join('')}</div></div>
@@ -1483,6 +1484,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     };
     $('.np-close', drumPop).onclick = () => { drumPop.hidden = true; if (tool === 'drum') setTool('select'); };
     drumPop.addEventListener('click', e => {
+      if (e.target.closest('.dp-fills')) { pickFill(); return; }
       const st = e.target.closest('.dp-staff');
       if (st) { armStaff({ bars: +st.dataset.bars, drum: true, after: () => { canvas.discardActiveObject(); setTool('drum'); drumPop.hidden = false; paintDrum(); } }); return; }
       const pb = e.target.closest('.dp-part');
@@ -1491,7 +1493,43 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       if (rb) drumRh = rb.dataset.rh;
       if (pb || rb) { if (tool !== 'drum') setTool('drum'); drumPop.hidden = false; paintDrum(); }
     });
-    function placeDrum(p) {
+    // ---- 드럼 필인 프리셋: 고르면 그 마디 수만큼 드럼 악보 + 음표를 한 번에 ----
+    let fillTimers = [];
+    const stopFill = () => { fillTimers.forEach(clearTimeout); fillTimers = []; };
+    function previewFill(f) {
+      stopFill();
+      const sec = 60 / (+song.bpm || 90);
+      f.hits.forEach(([b, part]) => fillTimers.push(setTimeout(() => playDrum(part), b * sec * 1000)));
+    }
+    function renderFill(g, f) {
+      const r = g.getBoundingRect(true, true), total = 4 * f.bars;
+      const y = r.top + r.height / 2, keep = [drumPart, drumRh];
+      f.hits.forEach(([b, part, d]) => { drumPart = part; drumRh = d; placeDrum({ x: r.left + (b + 0.4) / total * r.width, y }, true); });
+      [drumPart, drumRh] = keep;
+      setTool('select'); canvas.setActiveObject(g); canvas.requestRenderAll(); pushHist();
+      toast(`「${f.name}」 필인을 넣었어요. 악보를 고르고 「연주 듣기」로 들어 보세요`);
+    }
+    function pickFill() {
+      let cat = localStorage.getItem('fillCat') || 'intro';
+      const body = h('<div class="fill-pick"></div>');
+      const paint = () => {
+        body.innerHTML = `<div class="seg fill-tabs">${FILL_CATS.map(([k, n]) => `<button type="button" data-cat="${k}" class="${k === cat ? 'on' : ''}">${n}</button>`).join('')}</div>
+          <div class="fill-list">${FILLS.map((f, i) => [f, i]).filter(([f]) => f.cat === cat).map(([f, i]) => `<div class="fill-row"><button type="button" class="icon-btn fill-play" data-i="${i}" title="미리 듣기"><i data-lucide="play"></i></button><span class="fr-name"><b>${esc(f.name)}</b><small>${f.bars}마디</small></span><button type="button" class="btn sm primary fill-add" data-i="${i}">넣기</button></div>`).join('')}</div>
+          <p class="muted small" style="margin:8px 0 0">▶로 미리 들어 보고 「넣기」를 누른 뒤, 악보에서 넣을 자리를 누르거나 끌어다 놓으세요. 빠르기는 곡 BPM(없으면 90).</p>`;
+        icons();
+      };
+      paint();
+      const m = modal({ title: '🎶 드럼 필인 프리셋', body, className: 'ts-modal pick-modal', actions: [{ label: '닫기', cls: 'ghost' }], onClose: stopFill });
+      body.addEventListener('click', e => {
+        const t = e.target.closest('[data-cat]'); if (t) { cat = t.dataset.cat; localStorage.setItem('fillCat', cat); paint(); return; }
+        const pl = e.target.closest('.fill-play'); if (pl) { previewFill(FILLS[+pl.dataset.i]); return; }
+        const ad = e.target.closest('.fill-add'); if (!ad) return;
+        const f = FILLS[+ad.dataset.i]; stopFill(); m.close();
+        fitWhole(); drumPop.hidden = false;
+        armStaff({ bars: f.bars, drum: true, w: Math.min(860, 430 * f.bars), after: g => renderFill(g, f) });   // 필인은 음표가 많아 마디를 넓게
+      });
+    }
+    function placeDrum(p, silent) {
       const s = staffAt(p), t = drumRh;
       const g = s ? s.gap : unit() * 15;
       const d = DRUMS.find(x => x[0] === drumPart) || DRUMS[2];
@@ -1508,7 +1546,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       }
       const grp = noteGroup(objs, t, { g, down: hasStem(t) && down, head: headS }, p.x, y); grp.drumPart = drumPart;
       prepObj(grp); canvas.add(grp); canvas.requestRenderAll();
-      if (!isRest(t) && t !== 'accent') playDrum(drumPart);   // 넣은 드럼 소리
+      if (!silent && !isRest(t) && t !== 'accent') playDrum(drumPart);   // 넣은 드럼 소리
     }
 
     // 이 위치를 덮는 5선지(내가 넣은 오선지) 찾기

@@ -1973,3 +1973,13 @@ body.st-live main > :not(.song-tabs):not(.live-tab) { display: none !important; 
 .note-pop .np-keysel { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 800; color: var(--primary); white-space: nowrap; }
 .note-pop .np-keysel select { height: 30px; padding: 0 6px; font-size: 13px; }
 .note-pop .np-keychip { height: 28px; padding: 0 10px; border-radius: 99px; border: 1px solid var(--line2); background: color-mix(in srgb, var(--primary) 10%, var(--surface)); color: var(--primary); font-weight: 800; font-size: 12.5px; white-space: nowrap; cursor: pointer; }
+/* 드럼 필인 프리셋 */
+.drum-pop .dp-fills { height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--primary) 40%, var(--line2)); background: color-mix(in srgb, var(--primary) 10%, var(--surface)); color: var(--primary); font-weight: 800; font-size: 12.5px; white-space: nowrap; cursor: pointer; }
+.fill-pick .fill-tabs { display: grid; grid-template-columns: repeat(3, 1fr); margin-bottom: 10px; }
+.fill-pick .fill-list { display: flex; flex-direction: column; gap: 6px; }
+.fill-pick .fill-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 10px; background: var(--surface2); }
+.fill-pick .fr-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.fill-pick .fr-name b { font-size: 14px; }
+.fill-pick .fr-name small { color: var(--muted); font-size: 12px; }
+.fill-pick .fill-play { color: var(--primary); }
+@media (max-width: 760px) { .drum-pop .dp-fills { height: 28px; font-size: 12px; padding: 0 8px; } }
