@@ -1235,7 +1235,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     // ---- 음표 넣기 ----
     let armedNote = '';
     const notePop = h(`<div class="note-pop" hidden role="dialog" aria-label="음표 넣기">
-      <div class="np-head"><b>♪ 5선 · 음표</b><button class="dp-staff np-staff" data-bars="4" title="오선지 넣기 — 넣은 뒤 마디 −/+로 마디 수 조절">＋ 마디 넣기</button><span class="muted small np-hint">고른 뒤 악보를 누르세요 · 오선지 안에서는 줄·칸에 맞춰져요</span><button class="icon-btn sm np-close" title="음표 판 닫기"><i data-lucide="x"></i></button></div>
+      <div class="np-head"><b>♪ 5선 · 음표</b><button class="dp-staff np-staff" data-bars="1" title="오선지 넣기 — 넣은 뒤 마디 −/+로 마디 수 조절">＋ 마디 넣기</button><span class="muted small np-hint">고른 뒤 악보를 누르세요 · 오선지 안에서는 줄·칸에 맞춰져요</span><button class="icon-btn sm np-close" title="음표 판 닫기"><i data-lucide="x"></i></button></div>
       <div class="np-body">${NOTE_GROUPS.map(([gname, list]) => `<div class="np-row"><span class="np-label">${gname}</span><div class="np-btns">${list.map(t => `<button class="np-b ${FIGS[t] ? 'has-figs' : ''}" data-note="${t}" ${FIGS[t] ? 'data-fig="1"' : ''} title="${FIGS[t] ? FIGS[t][0] + ' — 한 번 더 누르면 다른 리듬 조합 고르기' : (NOTE_TYPES.find(x => x[0] === t) || [, t])[1]}">${noteIconSVG(t)}</button>`).join('')}</div></div>`).join('')}</div>
     </div>`);
     const figPop = h(`<div class="fig-pop" hidden><div class="fig-head"><b>리듬 조합 고르기</b><span class="muted small">한 박 안의 8분·16분 묶음</span></div><div class="fig-grid">${FIG_ORDER.map(f => `<button class="fig-b" data-f="${f}" title="${FIGS[f][0]}">${noteIconSVG(f)}<span>${FIGS[f][0]}</span></button>`).join('')}</div></div>`);
@@ -1344,7 +1344,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     const STR_NAMES = { 6: ['1번 줄 (높은 E)', '2번 줄 (B)', '3번 줄 (G)', '4번 줄 (D)', '5번 줄 (A)', '6번 줄 (낮은 E)'], 4: ['1번 줄 (G)', '2번 줄 (D)', '3번 줄 (A)', '4번 줄 (E)'] };
     const TAB_SYMS = [['X', '뮤트(소리 죽이기)'], ['h', '해머링 온'], ['p', '풀링 오프'], ['/', '슬라이드 업'], ['\\', '슬라이드 다운'], ['~', '비브라토'], ['b', '벤딩'], ['PM', '팜 뮤트'], ['( )', '고스트 노트 괄호']];
     const tabPop = h(`<div class="note-pop tab-pop" hidden role="dialog" aria-label="TAB 악보">
-      <div class="np-head"><b class="tp-title">🎸 일렉 TAB</b><button class="dp-staff" data-bars="4" title="TAB 악보 넣기 — 넣은 뒤 마디 −/+로 마디 수 조절">＋ 마디 넣기</button><span class="muted small np-hint">숫자를 고르고 줄 위로 끌어다 놓으세요</span><button class="icon-btn sm np-close" title="닫기"><i data-lucide="x"></i></button></div>
+      <div class="np-head"><b class="tp-title">🎸 일렉 TAB</b><button class="dp-staff" data-bars="1" title="TAB 악보 넣기 — 넣은 뒤 마디 −/+로 마디 수 조절">＋ 마디 넣기</button><span class="muted small np-hint">숫자를 고르고 줄 위로 끌어다 놓으세요</span><button class="icon-btn sm np-close" title="닫기"><i data-lucide="x"></i></button></div>
       <div class="np-body tp-body">
         <div class="tp-nums">${Array.from({ length: 25 }, (_, i) => `<button class="np-b tp-n" data-v="${i}">${i}</button>`).join('')}</div>
         <div class="tp-syms">${TAB_SYMS.map(([v, t]) => `<button class="np-b tp-n sym" data-v="${esc(v)}" title="${t}">${esc(v)}</button>`).join('')}</div>
@@ -1419,7 +1419,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       return `<svg viewBox="0 -2 34 26" aria-hidden="true"><g stroke="currentColor" fill="none">${lines}${led}${headSvg}</g></svg>`;
     };
     const drumPop = h(`<div class="note-pop drum-pop" hidden role="dialog" aria-label="드럼 악보">
-      <div class="np-head"><b>🥁 드럼 악보</b><button class="dp-staff" data-bars="4" title="드럼 악보 넣기 — 넣은 뒤 마디 −/+로 마디 수 조절">＋ 마디 넣기</button><span class="muted small np-hint">파트·리듬을 고르고 드럼 악보를 누르세요</span><button class="icon-btn sm np-close" title="드럼 판 닫기"><i data-lucide="x"></i></button></div>
+      <div class="np-head"><b>🥁 드럼 악보</b><button class="dp-staff" data-bars="1" title="드럼 악보 넣기 — 넣은 뒤 마디 −/+로 마디 수 조절">＋ 마디 넣기</button><span class="muted small np-hint">파트·리듬을 고르고 드럼 악보를 누르세요</span><button class="icon-btn sm np-close" title="드럼 판 닫기"><i data-lucide="x"></i></button></div>
       <div class="np-body">
         <div class="np-row"><span class="np-label">파트</span><div class="np-btns dp-parts">${DRUMS.map(d => `<button class="np-b dp-part" data-part="${d[0]}" title="${d[1]}">${drumIcon(d)}<small>${d[5]}</small></button>`).join('')}</div></div>
         <div class="np-row"><span class="np-label">리듬</span><div class="np-btns">${DRUM_RHYTHMS.map(t => `<button class="np-b dp-rh" data-rh="${t}" title="${FIGS[t] ? FIGS[t][0] : (NOTE_TYPES.find(x => x[0] === t) || [, t])[1]}">${noteIconSVG(t)}</button>`).join('')}</div></div>
@@ -1463,7 +1463,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
         for (let ly = s.top + 5 * g; ly <= y + 0.01; ly += g) objs.push(new F.Line([-g, ly - y, g, ly - y], { stroke: color, strokeWidth: lw, selectable: false }));
         if (d[0] === 'ohh') objs.push(new F.Circle({ left: 0.46 * g, top: -4.1 * g, radius: 0.38 * g, originX: 'center', originY: 'center', fill: '', stroke: color, strokeWidth: 0.13 * g, selectable: false }));
       }
-      const grp = noteGroup(objs, t, { g, down: hasStem(t) && down, head: headS }, p.x, y);
+      const grp = noteGroup(objs, t, { g, down: hasStem(t) && down, head: headS }, p.x, y); grp.drumPart = drumPart;
       prepObj(grp); canvas.add(grp); canvas.requestRenderAll();
       if (!isRest(t) && t !== 'accent') playDrum(drumPart);   // 넣은 드럼 소리
     }
@@ -2292,6 +2292,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       <button data-sm="edit" class="sm-edit" title="글자 고치기"><i data-lucide="type"></i><span>글자 고치기</span></button>
       <button data-sm="dup" title="복사 (Ctrl+D)"><i data-lucide="copy"></i><span>복사</span></button>
       <button data-sm="nudge" class="sm-nudge" title="화살표로 조금씩 옮기기"><i data-lucide="move"></i><span>미세 이동</span></button>
+      <button data-sm="play" class="sm-play" title="이 악보를 소리로 들어 보기"><i data-lucide="play"></i><span>연주 듣기</span></button>
       <button data-sm="alpha" class="sm-alpha" title="투명도"><i data-lucide="droplet"></i><span>투명도</span></button>
       <button data-sm="done" title="선택 해제"><i data-lucide="check"></i></button>
       <div class="sm-alpha-row" hidden><input type="range" min="10" max="100" step="5" value="100" aria-label="투명도"><b>100%</b></div>
@@ -2312,6 +2313,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       nudgePad.hidden = selMenu.hidden || !padOn;
       $('.sm-nudge', selMenu).classList.toggle('on', padOn);
       $('.sm-edit', selMenu).hidden = !canEditText(o);
+      $('.sm-play', selMenu).hidden = !(o && o.staff && canvas.getActiveObjects().length === 1);
       if (selMenu.hidden) { alphaRow.hidden = true; $('.sm-alpha', selMenu).classList.remove('on'); return; }
       if (!alphaRow.hidden) syncAlpha();
       const r = o.getBoundingRect();                         // 화면(캔버스) 좌표
@@ -2338,6 +2340,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       if (a === 'del') $('.del-sel', el).click();
       else if (a === 'edit') startTextEdit(canvas.getActiveObject());
       else if (a === 'dup') duplicate();
+      else if (a === 'play') { const o = canvas.getActiveObject(); if (o && o.staff) playStaff(o, b); }
       else if (a === 'alpha') { alphaRow.hidden = !alphaRow.hidden; b.classList.toggle('on', !alphaRow.hidden); syncAlpha(); }
       else if (a === 'nudge') { padOn = !padOn; localStorage.setItem('nudgeOn', padOn ? '1' : '0'); if (padOn) icons(); }
       else if (a === 'done') { canvas.discardActiveObject(); canvas.requestRenderAll(); }
@@ -2382,6 +2385,52 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
         const c = o.getCenterPoint();
         return c.x >= r.left - padX && c.x <= r.left + r.width + padX && c.y >= r.top - padY && c.y <= r.top + r.height + padY;
       })());
+    }
+    // ---- 연주 듣기: 악보 위 음표·TAB 숫자·드럼을 왼쪽부터 박자 위치대로 소리 내기 ----
+    let playTimers = [], playBtn = null;
+    function stopPlay() { playTimers.forEach(clearTimeout); playTimers = []; if (playBtn) { playBtn.classList.remove('on'); playBtn.innerHTML = '<i data-lucide="play"></i><span>연주 듣기</span>'; icons(); playBtn = null; } }
+    const BEATS = { w: 4, h: 2, q: 1, e: 0.5, s: 0.25, hd: 3, qd: 1.5, ed: 0.75, rw: 4, rh: 2, rq: 1, re: 0.5, rs: 0.25 };
+    function playStaff(t, btn) {
+      if (playBtn) { const same = playBtn === btn; stopPlay(); if (same) return; }
+      const r = t.getBoundingRect(true, true), bars = t.staff || 1;
+      const sy = t.scaleY || 1, lines = t.staffTab || t.staffLines || 5, sw = (t.sSw || 1) * sy;
+      const gap = t.sGap ? t.sGap * sy : (r.height - sw) / Math.max(1, lines - 1), top = r.top + sw / 2;
+      const bpm = +song.bpm || 80, beatSec = 60 / bpm, totalBeats = 4 * bars;
+      const tAt = x => Math.max(0, (x - r.left) / r.width) * totalBeats * beatSec;
+      const ev = [];
+      for (const m of staffMembers(t)) {
+        const c = m.getCenterPoint();
+        if (m.tabNum != null && t.staffTab) {                     // TAB 숫자: 줄 + 프렛
+          const k = Math.round((c.y - top) / gap);
+          if (k >= 0 && k < t.staffTab) ev.push([tAt(c.x), () => playTab(t.staffTab, k, m.tabNum)]);
+          continue;
+        }
+        if (!m.note || isRest(m.note)) continue;
+        const hx = c.x + (m.nLx || 0) * (m.scaleX || 1), hy = c.y + (m.nLy || 0) * (m.scaleY || 1);
+        const ng = (m.nG || gap) * (m.scaleX || 1);
+        const seq = FIGS[m.note] ? figLayout(m.note).map(n => ({ x: hx + n.x * ng, d: n.d, rest: n.rest })) : [{ x: hx, d: m.note }];
+        let off = 0;
+        for (const n of seq) {
+          const when = tAt(seq.length > 1 ? hx : n.x) + off * beatSec;
+          off += BEATS[n.d] || 0.5;
+          if (n.rest) continue;
+          if (t.staffDrum) {
+            let part = m.drumPart;
+            if (!part) { const pos = Math.round((hy - top) / (gap / 2)); part = (DRUMS.slice().sort((a, b) => Math.abs(a[2] - pos) - Math.abs(b[2] - pos))[0] || [])[0]; }
+            ev.push([when, () => playDrum(part)]);
+          } else {
+            const k = Math.round((hy - top) / (gap / 2)), L = ['F', 'E', 'D', 'C', 'B', 'A', 'G'][((k % 7) + 7) % 7], oct = 5 - Math.floor((k + 3) / 7);
+            const dur = Math.min(2.5, Math.max(0.25, (BEATS[n.d] || 1) * beatSec));
+            ev.push([when, () => playMidi(nameToMidi(L, oct), { dur })]);
+          }
+        }
+      }
+      if (!ev.length) { toast(t.staffTab ? '이 TAB 악보에 넣은 숫자가 없어요' : '이 악보에 넣은 음표가 없어요'); return; }
+      ev.sort((a, b) => a[0] - b[0]);
+      const t0 = ev[0][0];
+      playBtn = btn; btn.classList.add('on'); btn.innerHTML = '<i data-lucide="square"></i><span>멈춤</span>'; icons();
+      ev.forEach(([w, f]) => playTimers.push(setTimeout(f, (w - t0) * 1000)));
+      playTimers.push(setTimeout(stopPlay, (ev[ev.length - 1][0] - t0) * 1000 + 1200));
     }
     let staffMove = null;
     canvas.on('mouse:down', opt => {
