@@ -199,10 +199,8 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
         <button class="qb q-open" data-pop="colors" title="펜 색"><span class="q-dot"></span><span>색</span></button>
         <button class="qb q-open" data-pop="widths" title="펜 굵기"><span class="q-line"></span><span>굵기</span></button>
         <button class="qb q-open" data-pop="view-group" title="보기 크기·여백 추가·배경색"><i data-lucide="zoom-in"></i><span>보기·여백</span></button>
-        <button class="qb q-ext" title="악보 아래에 여백(빈 종이) 늘리기"><i data-lucide="file-plus-2"></i><span>여백</span></button>
         <button class="qb q-open q-im" data-pop="input-mode" title="손가락으로 그리기 / 펜으로만 그리기"><span class="q-imt">☝</span></button>`;
       tbar.prepend(q);
-      q.querySelector('.q-ext').onclick = () => { const b = el.querySelector('.ext-add'); if (b) b.click(); };
       let openName = '';
       const closePop = () => { if (!openName) return; const g = tbar.querySelector('.tool-group.' + openName); if (g) { g.classList.remove('pop-open'); g.style.top = g.style.bottom = ''; } q.querySelectorAll('.q-open').forEach(b => b.classList.remove('open')); openName = ''; };
       const openPop = name => {
@@ -289,22 +287,24 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     // 화면에 맞출 범위: 악보 + 위·아래 송폼 칸
     const contentY = () => {
       let t = 0, b = imgH;
-      canvas.getObjects().forEach(o => { if (o.pageExt) b = Math.max(b, o.top + o.height * (o.scaleY || 1)); });
+      canvas.getObjects().forEach(o => { if (o.pageExt) { t = Math.min(t, o.top); b = Math.max(b, o.top + o.height * (o.scaleY || 1)); } });
       canvas.getObjects().forEach(o => { if (o.sf && o.visible !== false) { const hh = o.height * (o.scaleY || 1); t = Math.min(t, o.top); b = Math.max(b, o.top + hh); } });
       return [t, b];
     };
+    // 좌우 범위: 악보 + 왼쪽·오른쪽으로 늘린 여백
+    const contentX = () => { let l = 0, r = imgW; canvas.getObjects().forEach(o => { if (o.pageExt) { l = Math.min(l, o.left); r = Math.max(r, o.left + o.width * (o.scaleX || 1)); } }); return [l, r]; };
     const fitVpt = () => {
-      const W = canvas.getWidth(), H = canvas.getHeight(), [t, b] = contentY(), ch = b - t;
-      const z = Math.min(W / imgW, H / ch) * 0.97;
-      return [z, 0, 0, z, (W - imgW * z) / 2, (H - ch * z) / 2 - t * z];
+      const W = canvas.getWidth(), H = canvas.getHeight(), [t, b] = contentY(), ch = b - t, [l, r] = contentX(), cw = r - l;
+      const z = Math.min(W / cw, H / ch) * 0.97;
+      return [z, 0, 0, z, (W - cw * z) / 2 - l * z, (H - ch * z) / 2 - t * z];
     };
     // 너비 맞춤: 악보를 화면 너비에 꽉 차게(가장 크게), 위쪽부터
     const widthVpt = () => {
-      const W = canvas.getWidth(), H = canvas.getHeight();
-      const z = (W / imgW) * 0.98;
+      const W = canvas.getWidth(), H = canvas.getHeight(), [l, r] = contentX();
+      const z = (W / (r - l)) * 0.98;
       const [t, b] = contentY();
       if ((b - t) * z <= H) return fitVpt();
-      return [z, 0, 0, z, (W - imgW * z) / 2, 8 - t * z];
+      return [z, 0, 0, z, (W - (r - l) * z) / 2 - l * z, 8 - t * z];
     };
     let viewMode = 'width';                              // width(크게 보기) · page(한 장 보기) · free(직접 확대)
     const modeVpt = () => viewMode === 'page' ? fitVpt() : widthVpt();
@@ -2176,9 +2176,10 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     const popPad = () => { const pp = [...el.querySelectorAll('.note-pop')].find(x => !x.hidden && x.offsetHeight); return pp ? pp.offsetHeight + 16 : 40; };
     const panLimit = v => {
       const [ct, cb] = contentY(), z = v[0];
-      const H = canvas.getHeight(), W = canvas.getWidth(), ch = (cb - ct) * z, cw = imgW * z, pb = popPad();
+      const [cl, cr] = contentX();
+      const H = canvas.getHeight(), W = canvas.getWidth(), ch = (cb - ct) * z, cw = (cr - cl) * z, pb = popPad();
       v[5] = ch + pb > H ? Math.min(40 - ct * z, Math.max(H - cb * z - pb, v[5])) : (H - ch) / 2 - ct * z;
-      v[4] = cw > W ? Math.min(40, Math.max(W - cw - 40, v[4])) : (W - cw) / 2;
+      v[4] = cw > W ? Math.min(40 - cl * z, Math.max(W - cr * z - 40, v[4])) : (W - cw) / 2 - cl * z;
       return v;
     };
     canvas.on('mouse:wheel', opt => {
@@ -2197,21 +2198,50 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     });
     const zoomBy = k => { canvas.zoomToPoint({ x: canvas.getWidth() / 2, y: canvas.getHeight() / 2 }, clampZoom(canvas.getZoom() * k)); viewMode = 'free'; paintView(); };
     $('.zoom-in', el).onclick = () => zoomBy(1.25);
-    // ---- 여백 추가: 악보 아래로 빈 종이를 늘림(한 번에 악보 높이의 30%) ----
-    const extObj = () => canvas.getObjects().find(o => o.pageExt);
-    const paintExt = () => { const e = extObj(); $('.ext-less', el).hidden = !e; };
-    function setExt(hpx) {
-      let e = extObj();
-      if (hpx <= imgH * 0.02) { if (e) canvas.remove(e); }
-      else if (!e) {
-        e = new fabric.Rect({ left: 0, top: imgH, width: imgW, height: hpx, fill: '#ffffff', stroke: '#b9b2ee', strokeWidth: Math.max(1, unit() * 1.4), strokeDashArray: [unit() * 10, unit() * 7], objectCaching: false });
-        e.pageExt = true; prepObj(e); canvas.add(e); canvas.sendToBack(e);
-      } else { e.set({ height: hpx, width: imgW, top: imgH }); e.setCoords(); }
-      canvas.requestRenderAll(); markDirty(); pushHist(); paintExt();
+    // ---- 여백 추가: 악보 위·아래·왼쪽·오른쪽으로 빈 종이를 늘림 ----
+    const exts = () => canvas.getObjects().filter(o => o.pageExt);
+    const sideOf = o => (o.pageExt === true ? 'b' : o.pageExt);
+    function extSizes() {
+      const z = { t: 0, b: 0, l: 0, r: 0 };
+      exts().forEach(o => { const sd = sideOf(o); z[sd] = (sd === 't' || sd === 'b') ? o.height * (o.scaleY || 1) : o.width * (o.scaleX || 1); });
+      return z;
+    }
+    const paintExt = () => {};
+    function setExtSizes(z) {
+      exts().forEach(o => canvas.remove(o));
+      const mk = (sd, left, top, width, height) => {
+        if (width <= 1 || height <= 1) return;
+        const e = new fabric.Rect({ left, top, width, height, fill: '#ffffff', stroke: '#b9b2ee', strokeWidth: Math.max(1, unit() * 1.4), strokeDashArray: [unit() * 10, unit() * 7], objectCaching: false });
+        e.pageExt = sd; prepObj(e); canvas.add(e); canvas.sendToBack(e);
+      };
+      // 위·아래 여백은 좌우 여백까지 이어서(모서리도 종이로)
+      if (z.t > 1) mk('t', -z.l, -z.t, imgW + z.l + z.r, z.t);
+      if (z.b > 1) mk('b', -z.l, imgH, imgW + z.l + z.r, z.b);
+      if (z.l > 1) mk('l', -z.l, 0, z.l, imgH);
+      if (z.r > 1) mk('r', imgW, 0, z.r, imgH);
+      canvas.requestRenderAll(); markDirty(); pushHist();
       $('.zoom-fit', el).click();
     }
-    $('.ext-add', el).onclick = () => { const e = extObj(); setExt((e ? e.height * (e.scaleY || 1) : 0) + imgH * 0.3); toast('악보 아래에 여백을 늘렸어요. 여기에 드럼·일렉·베이스 악보나 메모를 넣으면 인쇄·프레젠테이션에도 함께 나와요'); };
-    $('.ext-less', el).onclick = () => { const e = extObj(); if (e) setExt(e.height * (e.scaleY || 1) - imgH * 0.3); };
+    function extDialog() {
+      const z = extSizes(), base = { t: imgH, b: imgH, l: imgW, r: imgW };
+      const pct = sd => Math.round(z[sd] / base[sd] * 100);
+      const body = h(`<div class="ext-dlg">
+        <p class="muted small" style="margin:0 0 10px">늘린 빈 종이에 드럼·일렉·베이스 악보나 메모를 넣으면 프레젠테이션·인쇄에도 함께 나와요.</p>
+        ${[['t', '⬆ 위'], ['b', '⬇ 아래'], ['l', '⬅ 왼쪽'], ['r', '➡ 오른쪽']].map(([sd, n]) => `<div class="ext-row" data-sd="${sd}"><b>${n}</b><button type="button" class="btn ghost sm ext-m">−</button><span class="ext-v">${pct(sd)}%</span><button type="button" class="btn primary sm ext-p">＋</button></div>`).join('')}
+      </div>`);
+      modal({ title: '📄 여백 추가', body, className: 'ext-modal', actions: [{ label: '모두 없애기', cls: 'ghost left', onClick: () => { setExtSizes({ t: 0, b: 0, l: 0, r: 0 }); return false; } }, { label: '닫기', cls: 'primary' }] });
+      body.addEventListener('click', ev => {
+        const row = ev.target.closest('.ext-row'); if (!row) return;
+        const sd = row.dataset.sd, step = base[sd] * 0.25, cur = extSizes();
+        if (ev.target.closest('.ext-p')) cur[sd] = Math.min(base[sd] * 2, cur[sd] + step);
+        else if (ev.target.closest('.ext-m')) cur[sd] = Math.max(0, cur[sd] - step);
+        else return;
+        setExtSizes(cur);
+        body.querySelectorAll('.ext-row').forEach(r => { r.querySelector('.ext-v').textContent = Math.round(extSizes()[r.dataset.sd] / base[r.dataset.sd] * 100) + '%'; });
+      });
+    }
+    $('.ext-add', el).onclick = extDialog;
+    $('.ext-less', el).remove();
     canvas.on('after:render', paintExt);
     $('.zoom-out', el).onclick = () => zoomBy(0.8);
     $('.zoom-fit', el).onclick = () => { viewMode = 'page'; canvas.setViewportTransform(fitVpt()); paintView(); };
@@ -2277,8 +2307,9 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       const setH = v => { el.style.setProperty('--tbh', Math.round(v) + 'px'); el.classList.add('tb-sized'); };
       let focus = '';
       const toTools = () => { if (focus === 'tools') return; focus = 'tools'; setH(Math.min(innerHeight * 0.62, tbr.scrollHeight + 2)); };
-      el._tbToScore = () => { if (phone()) { focus = ''; toScore(); } };
-      const toScore = () => { if (focus === 'score') return; focus = 'score'; setH(Math.min(tbr.scrollHeight, el.dataset.ui === 'min' ? 64 : 104)); };
+      el._tbToScore = () => { if (phone() && el.dataset.ui !== 'full') { focus = ''; toScore(); } };
+      el._tbFull = () => { if (phone()) { focus = ''; toTools(); } };   // 전체 보기: 도구를 다 보이게
+      const toScore = () => { if (focus === 'score' || el.dataset.ui === 'full') return; focus = 'score'; setH(Math.min(tbr.scrollHeight, el.dataset.ui === 'min' ? 64 : 104)); };
       el.addEventListener('pointerup', e => {
         if (!phone() || drag || sp.contains(e.target)) return;
         if (tbr.contains(e.target)) setTimeout(toTools, 30);
@@ -2289,7 +2320,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     // ---- 도구 막대 보기: 전체보기 / 부분보기 / 최소보기 ----
     // 최소 → 부분 → 전체 순서로 점점 많이. 폰은 처음에 최소 보기(악보를 크게)
     const UI_MODES = [['min', '최소'], ['compact', '부분'], ['full', '전체']];
-    let uiMode = localStorage.getItem('edUi2') || (innerWidth < 600 ? 'min' : innerWidth < 1000 ? 'compact' : 'full');
+    let uiMode = localStorage.getItem('edUi2') || 'min';   // 처음엔 최소 보기(악보를 가장 크게)
     // ---- 가로 화면 왼쪽 도구 막대 너비: 모니터에 맞춰 자동 + 끌어서 조절 ----
     const tb = $('.ed-toolbar', el), rz = $('.tb-resizer', el);
     const sideMode = () => matchMedia('(orientation: landscape) and (min-width: 640px)').matches;
@@ -2328,6 +2359,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       el.dataset.ui = m;
       el._applyTbH && el._applyTbH();
       requestAnimationFrame(fitSidebar);
+      if (m === 'full') setTimeout(() => { el._tbFull && el._tbFull(); setTimeout(() => { const z = $('.zoom-fit', el); if (z) z.click(); }, 260); }, 30);   // 전체 보기: 도구 다 보이게 + 악보 한 장 전체
       const n = UI_MODES.findIndex(x => x[0] === m), label = UI_MODES[n][1];
       $('.ui-mode', el).innerHTML = `<span class="ui-badge"><b>${label}</b><small>보기</small></span><span class="ui-dots">${UI_MODES.map((x, k) => `<i class="${k <= n ? 'on' : ''}"></i>`).join('')}</span>`;
     }

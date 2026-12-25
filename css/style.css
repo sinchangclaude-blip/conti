@@ -1992,3 +1992,11 @@ body.st-live main > :not(.song-tabs):not(.live-tab) { display: none !important; 
   #contiView .head-actions, .view-head .head-actions:has(#btnContiSave) { display: flex; flex-wrap: wrap; }
   #btnContiScores, #btnContiSave { order: -1; }
 }
+.ext-dlg .ext-row { display: grid; grid-template-columns: 1fr 44px 64px 44px; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.ext-dlg .ext-row b { font-size: 15px; }
+.ext-dlg .ext-v { text-align: center; font-weight: 800; font-variant-numeric: tabular-nums; }
+.ext-dlg .ext-row .btn { height: 38px; font-size: 18px; justify-content: center; }
+/* 옆으로 더 있는 메뉴 표시: 가장자리에 ‹ › 표시(밑은 살짝 흐리게 가림) */
+.hs-l::before, .hs-r::after { position: sticky; z-index: 3; flex: none; align-self: stretch; width: 30px; display: flex; align-items: center; pointer-events: none; font-size: 24px; font-weight: 900; line-height: 1; color: var(--primary); }
+.hs-l::before { content: '‹'; left: 0; order: -999; margin-right: -30px; justify-content: flex-start; padding-left: 2px; background: linear-gradient(to left, transparent, var(--surface) 60%); }
+.hs-r::after { content: '›'; right: 0; order: 999; margin-left: -30px; justify-content: flex-end; padding-right: 2px; background: linear-gradient(to right, transparent, var(--surface) 60%); }

@@ -11,6 +11,7 @@ import { exportDialog } from './export.js';
 import { renderSettings, applyTheme } from './settings.js';
 import { startAfq } from './afqueue.js';
 import { DEFAULT_DATA_URL } from './join.js';
+import './hscroll.js';
 
 applyTheme();
 applyUiScale();

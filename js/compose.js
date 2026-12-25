@@ -58,7 +58,8 @@ export async function renderComposite(img, objects, w, h, scale, opts = {}) {
     x0 = Math.min(x0, r.left); y0 = Math.min(y0, r.top); x1 = Math.max(x1, r.left + r.width); y1 = Math.max(y1, r.top + r.height);
   }
   const pad = (y0 < 0 || y1 > h) ? h * 0.006 : 0;
-  x0 = 0; x1 = w;   // 좌우는 편집기 화면처럼 악보 폭 그대로(밖으로 나간 주석 때문에 한쪽 여백이 늘지 않게) y0 = Math.max(y0 - (y0 < 0 ? pad : 0), -h * 0.4); y1 = Math.min(y1 + (y1 > h ? pad : 0), h * 1.4);
+  x0 = 0; x1 = w;
+  for (const o of objs) if (o.pageExt) { x0 = Math.min(x0, o.left); x1 = Math.max(x1, o.left + o.width * (o.scaleX || 1)); }   // 왼쪽·오른쪽으로 늘린 여백   // 좌우는 편집기 화면처럼 악보 폭 그대로(밖으로 나간 주석 때문에 한쪽 여백이 늘지 않게) y0 = Math.max(y0 - (y0 < 0 ? pad : 0), -h * 0.4); y1 = Math.min(y1 + (y1 > h ? pad : 0), h * 1.4);
   const k = Math.min(w / (x1 - x0), h / (y1 - y0)), z = scale * k;
   const ox = (W - (x1 - x0) * z) / 2 - x0 * z, oy = -y0 * z;
   const sc = new fabric.StaticCanvas(el, { width: W, height: H, enableRetinaScaling: false, renderOnAddRemove: false, imageSmoothingEnabled: true });
