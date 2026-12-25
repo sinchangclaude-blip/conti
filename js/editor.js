@@ -890,13 +890,12 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       }
     }
     // 송폼 기호를 한 번 넣으면 선택·이동으로 바뀌고 방금 넣은 기호가 선택됨(더 필요하면 「복사」로)
-    function placeStamp(p) {
-      const before = new Set(canvas.getObjects());
-      placeStampRaw(p);
+    function selectNew(before) {   // 방금 넣은 주석을 선택하고 선택·이동 도구로(더 필요하면 「복사」)
       const added = canvas.getObjects().filter(o => !before.has(o)).pop();
       setTool('select');
       if (added) { canvas.setActiveObject(added); canvas.requestRenderAll(); }
     }
+    function placeStamp(p) { const before = new Set(canvas.getObjects()); placeStampRaw(p); selectNew(before); }
     function placeStampRaw(p) {
       const kind = STAMP_KIND.get(armed);
       const ff = 'Pretendard Variable, Pretendard, sans-serif';
@@ -1750,7 +1749,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       if (navActive) return;
       const p = canvas.getPointer(opt.e);
       if (tool === 'stamp') { if (armed) placeStamp(p); else toast('위에서 넣을 송폼 기호를 먼저 고르세요'); return; }
-      if (tool === 'chord') { if (armedChord) placeChord(p); else toast('위에서 넣을 코드를 먼저 고르세요'); return; }
+      if (tool === 'chord') { if (armedChord) { const before = new Set(canvas.getObjects()); placeChord(p); selectNew(before); } else toast('위에서 넣을 코드를 먼저 고르세요'); return; }
       if (tool === 'drum') { placeDrum(p); return; }
       if (tool === 'tab') { tabMove(p); return; }
       if (tool === 'note') { if (armedNote) showGhost(p); else toast('음표 판에서 넣을 음표를 먼저 고르세요'); return; }
@@ -1814,6 +1813,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       prepObj(fin);
       canvas.add(fin);
       canvas.requestRenderAll();
+      if (tool === 'circle' || tool === 'rect') { setTool('select'); canvas.setActiveObject(fin); canvas.requestRenderAll(); }   // 동그라미·네모: 그린 뒤 선택·이동으로
     });
     function eraseAt(opt) {
       const t = canvas.findTarget(opt.e, true);
