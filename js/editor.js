@@ -2320,6 +2320,25 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     canvas.on('text:editing:entered', syncPad); canvas.on('text:editing:exited', syncPad);
     // 옮기는 동안엔 숨기고, 놓으면 다시 옆에
     ['object:moving', 'object:scaling', 'object:rotating'].forEach(ev => canvas.on(ev, () => { selMenu.hidden = true; }));
+    // 오선·TAB·드럼 악보를 옮기면 그 위에 넣은 음표·TAB 숫자·기호도 함께 움직임
+    let staffMove = null;
+    canvas.on('mouse:down', opt => {
+      staffMove = null;
+      const t = opt.target;
+      if (!t || !t.staff || canvas.getActiveObjects().length > 1) return;
+      const r = t.getBoundingRect(true, true), padY = (t.sGap || unit() * 8) * 1.6 * (t.scaleY || 1), padX = (t.sGap || unit() * 8) * 0.6;
+      const members = canvas.getObjects().filter(o => o !== t && !o.staff && !o.sf && !o.isBg && o.visible !== false && (() => {
+        const c = o.getCenterPoint();
+        return c.x >= r.left - padX && c.x <= r.left + r.width + padX && c.y >= r.top - padY && c.y <= r.top + r.height + padY;
+      })());
+      staffMove = { t, x: t.left, y: t.top, m: members.map(o => [o, o.left, o.top]) };
+    });
+    canvas.on('object:moving', opt => {
+      if (!staffMove || opt.target !== staffMove.t) return;
+      const dx = staffMove.t.left - staffMove.x, dy = staffMove.t.top - staffMove.y;
+      staffMove.m.forEach(([o, x, y]) => { o.set({ left: x + dx, top: y + dy }); o.setCoords(); });
+    });
+    canvas.on('mouse:up', () => { staffMove = null; });
     ['object:modified', 'after:render'].forEach(ev => canvas.on(ev, () => { if (canvas.getActiveObject() && !canvas._currentTransform) placeMenu(); }));
     $('.ed-stage', el).addEventListener('scroll', () => { if (!selMenu.hidden) placeMenu(); }, { passive: true });
 
