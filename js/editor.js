@@ -313,7 +313,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     const setState = t => $('.save-state', el).textContent = t;
     const markDirty = () => { dirty = true; setState('저장 안 됨'); };
     // 글자 주석의 글자별 꾸밈(styles)이 글자와 어긋나 있으면(예전 버전·다른 기기에서 저장) 저장하다 멈추지 않게 꾸밈만 비우고 다시
-    const SNAP_PROPS = ['hl', 'tempo', 'sf', 'sfPos', 'sfColorSet', 'sfMark', 'fillMode', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'note', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy', 'tabNum', 'drumPart', 'keySig', 'drumVel', 'drumFlam', 'dBeat', 'sBarWs', 'pageExt', 'sMeter', 'sInst', 'sSys', 'sClef', 'sKey'];
+    const SNAP_PROPS = ['hl', 'tempo', 'sf', 'sfPos', 'sfColorSet', 'sfMark', 'fillMode', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'note', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy', 'tabNum', 'drumPart', 'keySig', 'drumVel', 'drumFlam', 'dBeat', 'sBarWs', 'pageExt', 'sMeter', 'sInst', 'sSys', 'sClef', 'sKey', 'arrSec', 'arrName'];
     const objJson = o => {
       try { return o.toObject(SNAP_PROPS); }
       catch (e) {
@@ -1835,7 +1835,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     }
     const arrText = (txt, x, y, fs, opt = {}) => { const t = new fabric.IText(txt, { fontSize: fs, fill: color, fontFamily: 'Pretendard Variable, Pretendard, sans-serif', fontWeight: '800', stroke: '#ffffff', strokeWidth: fs * 0.12, paintFirst: 'stroke', originX: 'left', originY: 'center', left: x, top: y, ...opt }); prepObj(t); canvas.add(t); return t; };
     const ARR_SC = 0.72;   // 반주 악보는 조금 작게
-    const arrRowH = { keys: 10.5, keysL: 10.5, pad: 11, guitar: 10, bass: 8.2, drums: 11.5 };
+    const arrRowH = { keys: 9.5, keysL: 9, pad: 9.5, guitar: 8.5, bass: 7, drums: 10.5 };
     const arrRows = parts => parts.flatMap(p => p === 'keys' ? ['keys', 'keysL'] : [p]);   // 줄 간격(5선 간격 배수)
     function arrSize(a, parts) {
       const per = a.ts === '12/8' ? 2 : 4, sys = Math.ceil(a.bars / per), g = unit() * 15 * ARR_SC;
@@ -1843,9 +1843,9 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       return { per, sys, g, h: sys * sysH + g * 5, sysH };
     }
     let arrKeyCur = '';
-    function insertArrangement(a, parts, pos, title) {
+    async function insertArrangement(a, parts, pos, title) {
       arrKeyCur = a.key || song.key || '';
-      const { per, sys, g, h: needH } = arrSize(a, parts);
+      const { per, sys, g, h: needH, sysH } = arrSize(a, parts);
       const B = meterInfo(a.ts).bpb;
       // 넣을 자리: 위(악보 위 여백의 맨 위) · 아래(아래 여백에 이미 있는 것 밑)
       const objs = canvas.getObjects().filter(o => !o.pageExt && o.visible !== false);
@@ -1859,7 +1859,10 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
         const inPage = objs.filter(o => !o.sf && !o.tempo && o.top >= -1);   // 페이지 안 + 이미 아래 여백으로 넘친 것까지
         const used = Math.max(imgH * 0.03, ...inPage.map(o => { const r = o.getBoundingRect(true, true); return r.top + r.height; }));
         y0 = used + g;
-        if (y0 + needH > imgH) z.b = Math.max(z.b, y0 + needH - imgH + g);
+        if (y0 + g * 4.5 + sysH > imgH - g && used > imgH * 0.05) {   // 이 페이지에 첫 단도 안 들어가면 빈 페이지를 새로 만들어 거기서
+          if (!(await addBlankPage(true))) return false;
+          y0 = imgH * 0.03 + g;
+        }
       } else {
         const used = Math.max(imgH, ...objs.filter(o => o.top >= imgH - 2).map(o => { const r = o.getBoundingRect(true, true); return r.top + r.height; }));
         y0 = used + g;
@@ -1868,11 +1871,17 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       if (z.t > imgH * 3 || z.b > imgH * 3) { toast('여백이 너무 길어져요. 마디 수나 파트를 줄여 주세요', 'error'); return false; }
       const z0 = extSizes(); if (z.t !== z0.t || z.b !== z0.b) setExtSizes(z);
       const left = imgW * 0.06, Wu = 880;   // 폭: 화면 단위(1/1000)
-      arrText(title, left, y0 + g * 1.6, g * 2.1, { fill: '#3b3790', fontWeight: '900' });
+      const sysBase = 'arr' + Date.now().toString(36), secName = title.split(' · ')[0];
+      const titleObj = t2 => { const o = arrText(t2, left, y0 + g * 1.6, g * 2.1, { fill: '#3b3790', fontWeight: '900' }); o.arrSec = sysBase; o.arrName = secName; };
+      titleObj(title);
       let y = y0 + g * 4.5;
       const label = { keys: '메인 건반 (오른손 · 왼손)', keysL: '', pad: '세컨 건반 (스트링·브라스)', guitar: '일렉', bass: '베이스', drums: '드럼' };
-      const sysBase = 'arr' + Date.now().toString(36);
       for (let s = 0; s < sys; s++) {
+        if (pos === 'body' && s > 0 && y + sysH > imgH - g) {   // 본문이 페이지를 넘으면: 다음 빈 페이지를 만들어 이어서
+          pushHist();
+          if (!(await addBlankPage(true))) return false;
+          y0 = imgH * 0.03 + g; titleObj(`${title} (이어서)`); y = y0 + g * 4.5;
+        }
         const from = s * per, n = Math.min(per, a.bars - from);
         const lay = arrSystemLayout(a, from, n);
         const units = lay.map((L, j) => Math.max(L.on.length <= 1 ? 90 : 120, L.sum * 26 + 20) + (j === 0 ? 75 : 0));
@@ -1982,7 +1991,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
           ${results ? results.map(({ kind, a }) => `<div class="arr-result">
             <div class="arr-src ${a.via === 'ai' ? 'ai' : ''}"><span><b class="arr-kname">${esc(kname(kind))}</b><small class="arr-cfg">${a.bars}마디 · ${a.ts} · ${esc(kLabel(a.key || song.key || 'C'))}${keyShift(song.key || 'C', a.key || song.key || 'C') ? ' (전조)' : ''}</small>  ${a.via === 'ai' ? '✨ AI가 악보를 보고 만들었어요' : '🎼 앱 안 규칙으로 만들었어요'}</span>${a.why ? `<small>${esc(a.why)}</small>` : ''}${a.comment ? `<small>${esc(a.comment)}</small>` : ''}</div>
             <div class="arr-chords">${a.chords.map((c, i) => `<span><em>${i + 1}</em>${esc(c.split(/\s+/).map(pretty).join(' '))}</span>`).join('')}</div>
-            <button type="button" class="btn ghost sm arr-play" data-k="${kind}"><i data-lucide="${playing === kind ? 'square' : 'play'}"></i>${playing === kind ? '멈추기' : '미리 듣기'}</button></div>`).join('') + `
+            <button type="button" class="btn ghost sm arr-play" data-k="${kind}"><i data-lucide="${playing === kind ? 'square' : 'play'}"></i>${playing === kind ? '멈추기' : esc(kname(kind)) + ' 전체 듣기'}</button></div>`).join('') + `
             <div class="arr-acts">${results.length > 1 ? `<button type="button" class="btn ghost arr-play-all"><i data-lucide="${playing === '*' ? 'square' : 'play'}"></i>${playing === '*' ? '멈추기' : '이어서 미리 듣기'}</button>` : '<span></span>'}
             <button type="button" class="btn primary arr-put"><i data-lucide="file-plus-2"></i>${results.length > 1 ? results.length + '개 모두 ' : ''}악보에 넣기</button></div>` : ''}`;
         icons();
@@ -2037,16 +2046,18 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
         }
         if (e.target.closest('.arr-put') && results) {
           stopFill(); playing = '';
+          const putBtn = e.target.closest('.arr-put'); if (putBtn.disabled) return; putBtn.disabled = true; putBtn.innerHTML = '<i data-lucide="loader"></i>악보에 넣는 중…'; icons();
           const pos = posOf(), order = pos === 'top' ? [...results].reverse() : results;   // 위 여백은 거꾸로 넣어야 인트로가 맨 위
           let ok = 0;
           for (const { kind, a } of order) {
             const k2 = a.key || song.key || '', shifted = k2 && keyShift(song.key || 'C', k2);
             const title = `${kname(kind)} · ${a.bars}마디 · ${k2 ? kLabel(k2) + (shifted ? '(전조)' : '') + ' · ' : ''}${a.ts}`;
-            if (insertArrangement(a, S.parts.filter(p => (a[p] || []).length), pos, title)) ok++; else break;
+            if (await insertArrangement(a, S.parts.filter(p => (a[p] || []).length), pos, title)) ok++; else break;
           }
+          putBtn.disabled = false;
           if (ok) {
             m.close(); markDirty();
-            toast(`${results.map(r => kname(r.kind)).join('·')}을(를) ${pos === 'top' ? '위 여백' : pos === 'body' ? '본문' : '아래 여백'}에 넣었어요. 악보를 끌어 함께 고르고 「전체 연주」로 들어 보세요`, 'ok');
+            toast(`${results.map(r => kname(r.kind)).join('·')}을(를) ${pos === 'top' ? '위 여백' : pos === 'body' ? '본문' : '아래 여백'}에 넣었어요. 악보 위 제목(예: 「${kname(results[0].kind)} · …」)을 누르면 「${kname(results[0].kind)} 전체 듣기」로 그 부분 전체를 들을 수 있어요`, 'ok');
           }
         }
       });
@@ -2696,7 +2707,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       $('.zoom-fit', el).click();
     }
     // ---- 빈 페이지: 지금 악보와 같은 크기의 흰 종이를 다음 쪽으로 ----
-    async function addBlankPage() {
+    async function addBlankPage(silent) {
       try {
         const c = document.createElement('canvas'); c.width = imgW; c.height = imgH;
         const x = c.getContext('2d'); x.fillStyle = '#ffffff'; x.fillRect(0, 0, imgW, imgH);
@@ -2709,8 +2720,9 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
         pages.splice(at, 0, { id, w: imgW, h: imgH, mime: 'image/png', blank: true });
         fresh.pages = pages; await saveSong(fresh); song.pages = pages;
         await loadPage(at);
-        toast(`빈 페이지를 ${at + 1}쪽으로 넣었어요. 악보·메모를 넣어 보세요`, 'ok');
-      } catch (e) { toast('빈 페이지를 넣지 못했어요: ' + (e.message || e), 'error'); }
+        if (!silent) toast(`빈 페이지를 ${at + 1}쪽으로 넣었어요. 악보·메모를 넣어 보세요`, 'ok');
+        return true;
+      } catch (e) { toast('빈 페이지를 넣지 못했어요: ' + (e.message || e), 'error'); return false; }
     }
     async function deleteBlankPage() {
       const p = song.pages[page]; if (!p || !p.blank || song.pages.length < 2) return;
@@ -3005,9 +3017,9 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       nudgePad.hidden = selMenu.hidden || !padOn;
       $('.sm-nudge', selMenu).classList.toggle('on', padOn);
       $('.sm-edit', selMenu).hidden = !canEditText(o);
-      const selStaffs = canvas.getActiveObjects().filter(x => x.staff);
-      $('.sm-play', selMenu).hidden = !selStaffs.length; $('.sm-click', selMenu).hidden = !selStaffs.length; $('.sm-click', selMenu).classList.toggle('on', localStorage.getItem('playClick') !== '0');
-      { const sp = $('.sm-play span', selMenu); if (sp && !$('.sm-play', selMenu).classList.contains('on')) sp.textContent = selStaffs.length > 1 ? '전체 연주' : '연주 듣기'; }
+      const selStaffs = canvas.getActiveObjects().filter(x => x.staff), secO = canvas.getActiveObjects().length === 1 && o && o.arrSec ? o : null;
+      $('.sm-play', selMenu).hidden = !selStaffs.length && !secO; $('.sm-click', selMenu).hidden = !selStaffs.length && !secO; $('.sm-click', selMenu).classList.toggle('on', localStorage.getItem('playClick') !== '0');
+      { const sp = $('.sm-play span', selMenu); if (sp && !$('.sm-play', selMenu).classList.contains('on')) sp.textContent = secO ? `${secO.arrName || '반주'} 전체 듣기` : selStaffs.length > 1 ? '전체 연주' : '연주 듣기'; }
       if (selMenu.hidden) { alphaRow.hidden = true; $('.sm-alpha', selMenu).classList.remove('on'); return; }
       if (!alphaRow.hidden) syncAlpha();
       const r = o.getBoundingRect();                         // 화면(캔버스) 좌표
@@ -3036,6 +3048,8 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       else if (a === 'dup') duplicate();
       else if (a === 'click') { const on = localStorage.getItem('playClick') === '0'; localStorage.setItem('playClick', on ? '1' : '0'); b.classList.toggle('on', on); paintClick(); toast(on ? '메트로놈 켜짐 — 연주할 때 한 마디 세고 박자마다 딸깍' : '메트로놈 꺼짐'); }
       else if (a === 'play') {
+        const so = canvas.getActiveObject();
+        if (so && so.arrSec && !so.staff) { const st2 = canvas.getObjects().filter(x => x.staff && String(x.sSys || '').startsWith(so.arrSec + '_')); if (!st2.length) { toast('이 페이지에 그 반주 악보가 없어요'); return; } canvas.discardActiveObject(); canvas.requestRenderAll(); setTimeout(() => playStaffs(st2, playAllBtn), 30); return; }
         const sel = canvas.getActiveObjects().filter(x => x.staff);
         if (sel.length === 1) playStaff(sel[0], b);
         else if (sel.length > 1) { canvas.discardActiveObject(); canvas.requestRenderAll(); setTimeout(() => { playStaffs(sel, playAllBtn); }, 30); }
