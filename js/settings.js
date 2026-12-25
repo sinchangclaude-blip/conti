@@ -49,8 +49,8 @@ export async function renderSettings() {
       </div>
     </section>
     <section class="card set-card">
-      <h2><i data-lucide="bell"></i>새 콘티 알림</h2>
-      <p class="muted">다른 단원이 새 콘티를 올리면 알려 드려요. 앱을 보고 있으면 화면 위 안내로, 다른 앱을 쓰는 중이면 휴대폰 알림으로 와요.</p>
+      <h2><i data-lucide="bell"></i>콘티 알림 받기</h2>
+      <p class="muted">인도자가 저장된 콘티에서 「🔔 콘티 알림」을 누르면 알려 드려요. 앱을 보고 있으면 화면 위 안내로, 다른 앱을 쓰는 중이면 휴대폰 알림으로 와요.</p>
       <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn primary" id="notifyOn"><i data-lucide="bell-ring"></i>알림 받기</button><button class="btn ghost" id="notifyOff"><i data-lucide="bell-off"></i>끄기</button></div>
       <div id="notifyState" class="muted small" style="margin-top:6px"></div>
     </section>
@@ -229,7 +229,7 @@ export async function renderSettings() {
       st.innerHTML = !on ? '꺼져 있어요' : perm === 'granted' ? '🔔 켜져 있어요 · 설치한 앱은 닫아 둬도 가끔(몇 시간마다) 확인해 알려 줘요' : perm === 'denied' ? '⚠ 휴대폰에서 알림이 막혀 있어요. 휴대폰 설정 → 앱 → 크롬(또는 이 앱) → 알림에서 켜 주세요' : perm === 'unsupported' ? '이 브라우저는 휴대폰 알림을 지원하지 않아요. 앱을 열면 화면 안내로 알려 드려요' : '「알림 받기」를 눌러 휴대폰 알림을 허용해 주세요 (지금은 앱을 열었을 때만 화면 안내)'; };
     paintN();
     $('#notifyOn').onclick = async () => { const m = await import('./notify.js'); await m.enableNotify(); paintN(); };
-    $('#notifyOff').onclick = async () => { const m = await import('./notify.js'); m.disableNotify(); toast('새 콘티 알림을 껐어요'); paintN(); };
+    $('#notifyOff').onclick = async () => { const m = await import('./notify.js'); m.disableNotify(); toast('콘티 알림을 껐어요'); paintN(); };
   }
   const afState = async () => {
     const el = $('#afState');

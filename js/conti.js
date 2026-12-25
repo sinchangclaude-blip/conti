@@ -75,6 +75,7 @@ export function initConti(d) {
     }
     await refreshSongs(); renderItems();
   }
+  $('#btnContiNotify').onclick = async () => { if (!cur || !cur.id) return toast('먼저 콘티를 저장해 주세요'); if (dirty) await save(); const { announce } = await import('./notify.js'); await announce(cur); };
   $('#btnContiScores').onclick = () => { if (!cur || !cur.items.length) return toast('먼저 곡을 넣어 주세요'); editFromConti(0); };   // 1번 곡부터 악보 수정
   list.addEventListener('click', async e => {
     const li = e.target.closest('li[data-i]'); if (!li) return;
@@ -415,6 +416,7 @@ export async function renderSaved() {
     <div class="sc-actions">
       <button class="btn primary sm" data-a="open"><i data-lucide="${mine ? 'pencil' : 'eye'}"></i>${mine ? '열기·수정' : '열기'}</button>
       <button class="btn ghost sm" data-a="view"><i data-lucide="presentation"></i>프리젠테이션</button>
+      <button class="btn ghost sm notify-btn ${c.announcedAt ? 'sent' : ''}" data-a="notify" title="이 콘티를 단원들에게 알림으로 알리기${c.announcedAt ? ' (알린 적 있어요 — 다시 알릴 수 있어요)' : ''}"><i data-lucide="${c.announcedAt ? 'bell-ring' : 'bell'}"></i>콘티 알림</button>
       <button class="btn live-btn sm" data-a="live" title="인도자가 넘기는 악보를 모두가 동시에 보기"><span class="lv-dot"></span>실시간 예배</button>
       <button class="btn ghost sm" data-a="share"><i data-lucide="share-2"></i>공유</button>
       ${vids ? `<button class="btn ghost sm" data-a="listen"><i data-lucide="headphones"></i>듣기</button>` : ''}
@@ -438,6 +440,7 @@ async function onSavedClick(e) {
   const a = b.dataset.a;
   if (a === 'open' || a === 'copy') { if (await loadConti(c, { copy: a === 'copy' })) { deps.goTab('conti'); if (a === 'copy') toast('복제했어요. 날짜와 곡을 바꾸고 저장하세요'); } }
   else if (a === 'view') deps.view(c);
+  else if (a === 'notify') { const { announce } = await import('./notify.js'); await announce(c); renderSaved(); }
   else if (a === 'live') deps.live(c);
   else if (a === 'listen') openListen(c, songsById);
   else if (a === 'share') shareDialog(c);

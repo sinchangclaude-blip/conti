@@ -1,5 +1,5 @@
 // 오프라인용 서비스 워커: 앱 화면 파일을 기기에 저장 (구글 서버 요청은 저장하지 않음)
-const CACHE = 'sela-conti-v3.100.1';
+const CACHE = 'sela-conti-v3.101.0';
 const SHELL = ['./', 'index.html', 'css/style.css', 'manifest.json', 'icons/icon-192.png', 'icons/apple-touch-icon.png', 'fonts/jua-brand.woff2',
   'js/app.js', 'js/util.js', 'js/store.js', 'js/library.js', 'js/editor.js', 'js/conti.js', 'js/viewer.js', 'js/export.js', 'js/render.js', 'js/settings.js', 'js/media.js', 'js/compose.js', 'js/shareui.js', 'js/parts.js', 'js/chords.js', 'js/tooltip.js', 'js/autofill.js', 'js/afqueue.js', 'js/bulk.js', 'js/notes.js', 'js/sfbuilder.js', 'js/scorebuild.js', 'js/live.js', 'js/livedlg.js', 'js/importers.js', 'js/join.js', 'js/admin.js', 'js/offline.js', 'js/lyrics.js', 'js/version.js', 'js/quickmemo.js', 'js/mix.js', 'js/tools.js', 'js/metronome.js', 'js/tuner.js', 'js/piano.js', 'js/chordtrack.js', 'js/autocomplete.js', 'js/tidy.js', 'js/notesound.js', 'js/drumfills.js', 'js/hscroll.js', 'js/notify.js', 'js/vendor/pitchy.js', 'js/share.js', 'share.html',
   'lib/lucide.min.js', 'lib/dexie.min.js', 'lib/fabric-5.3.0-erasing.min.js', 'lib/Sortable.min.js', 'lib/jspdf.umd.min.js', 'lib/jszip.min.js', 'lib/heic2any.min.js', 'apps-script/Code.gs'];
@@ -87,11 +87,11 @@ self.addEventListener('periodicsync', e => {
     const res = await fetch(st.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'pull', key: st.key, since: Math.max(0, (st.since || 0) - 5000) }), redirect: 'follow' });
     const d = await res.json();
     if (!d.ok) return;
-    const seen = new Set(st.seen || []), fresh = (d.contis || []).filter(c => !c.deleted && !seen.has(c.id));
-    fresh.forEach(c => seen.add(c.id));
-    await cache.put('/__notify', new Response(JSON.stringify({ ...st, since: d.now || Date.now(), seen: [...seen].slice(-300) })));
+    const seen = st.seenAnn || {}, fresh = (d.contis || []).filter(c => !c.deleted && c.announcedAt && c.announcedAt > (seen[c.id] || 0));
+    fresh.forEach(c => { seen[c.id] = c.announcedAt; });
+    await cache.put('/__notify', new Response(JSON.stringify({ ...st, since: d.now || Date.now(), seenAnn: seen })));
     if (!fresh.length) return;
     const c = fresh[fresh.length - 1], more = fresh.length > 1 ? ` 외 ${fresh.length - 1}개` : '';
-    await self.registration.showNotification('🎵 새 콘티가 올라왔어요', { body: (c.date ? c.date + ' · ' : '') + (c.title || '새 콘티') + (c.leader ? ' (인도 ' + c.leader + ')' : '') + more, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'conti-' + c.id, data: { conti: c.id } });
+    await self.registration.showNotification('🎵 콘티가 올라왔어요', { body: (c.date ? c.date + ' · ' : '') + (c.title || '새 콘티') + (c.leader ? ' (인도 ' + c.leader + ')' : '') + more, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'conti-' + c.id, data: { conti: c.id } });
   })().catch(() => {}));
 });
