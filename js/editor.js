@@ -122,8 +122,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
           <button class="wbtn" data-w="4" title="굵게"><span style="height:7px"></span></button>
         </div>
         <div class="tool-group staffs" title="5선지 넣기">
-          <button class="staff-btn" data-staff="1" title="5선지 1마디 넣기 — 넣은 뒤 옮기거나 크기를 바꾸고, 펜으로 음표를 그려요"><svg viewBox="0 0 30 20" aria-hidden="true"><g stroke="currentColor" stroke-width="1.3"><path d="M3 3h24M3 6.5h24M3 10h24M3 13.5h24M3 17h24"/><path d="M3 3v14M27 3v14" stroke-width="1.6"/></g></svg><span>1마디</span></button>
-          <button class="staff-btn" data-staff="4" title="5선지 4마디 넣기 — 넣은 뒤 옮기거나 크기를 바꾸고, 펜으로 음표를 그려요"><svg viewBox="0 0 30 20" aria-hidden="true"><g stroke="currentColor" stroke-width="1.3"><path d="M1 3h28M1 6.5h28M1 10h28M1 13.5h28M1 17h28"/><path d="M1 3v14M8 3v14M15 3v14M22 3v14M29 3v14" stroke-width="1.3"/></g></svg><span>4마디</span></button>
+          <button class="staff-btn staff5-btn" title="오선지 — 마디 수(4마디·1마디)를 고르고 악보에 끌어다 놓은 뒤 음표를 넣어요"><svg viewBox="0 0 30 20" aria-hidden="true"><g stroke="currentColor" stroke-width="1.3"><path d="M1 3h28M1 6.5h28M1 10h28M1 13.5h28M1 17h28"/><path d="M1 3v14M15 3v14M29 3v14" stroke-width="1.3"/></g></svg><span>오선지</span></button>
           <button class="staff-btn drum-btn" title="드럼 악보 — 드럼 오선지를 넣고 킥·스네어·탐·하이햇·심벌을 자리에 맞춰 찍어요"><svg viewBox="0 0 30 20" aria-hidden="true"><g stroke="currentColor"><path d="M1 3h28M1 6.5h28M1 10h28M1 13.5h28M1 17h28" stroke-width=".9"/><path d="M3 6.5v7M5 6.5v7" stroke-width="1.5"/><path d="M10 1.2l3 3M13 1.2l-3 3" stroke-width="1.3"/></g><ellipse cx="20" cy="15.3" rx="2.4" ry="1.7" transform="rotate(-22 20 15.3)" fill="currentColor"/><ellipse cx="13" cy="8.3" rx="2.4" ry="1.7" transform="rotate(-22 13 8.3)" fill="currentColor"/></svg><span>드럼</span></button>
           <button class="staff-btn tab-btn" data-tab="6" title="일렉·통기타 TAB 악보(6줄) — 줄 위에 프렛 숫자를 끌어다 놓아요"><svg viewBox="0 0 30 20" aria-hidden="true"><g stroke="currentColor" stroke-width=".9"><path d="M1 2.5h28M1 5.5h28M1 8.5h28M1 11.5h28M1 14.5h28M1 17.5h28"/></g><rect x="15" y="3.2" width="7" height="4.6" rx="1" fill="var(--surface)"/><text x="18.5" y="7.4" font-size="5.6" font-weight="900" text-anchor="middle" fill="currentColor">3</text></svg><span>일렉</span></button>
           <button class="staff-btn tab-btn" data-tab="4" title="베이스 TAB 악보(4줄) — 줄 위에 프렛 숫자를 끌어다 놓아요"><svg viewBox="0 0 30 20" aria-hidden="true"><g stroke="currentColor" stroke-width="1.1"><path d="M1 3.5h28M1 8h28M1 12.5h28M1 17h28"/></g><rect x="9" y="9.7" width="7" height="5.6" rx="1" fill="var(--surface)"/><text x="12.5" y="14.4" font-size="6" font-weight="900" text-anchor="middle" fill="currentColor">5</text></svg><span>베이스</span></button>
@@ -1189,10 +1188,12 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     }
     // 악보 전체가 보이게(한 장 보기) — 넣을 자리를 고르기 쉽게
     const fitWhole = () => { const z = $('.zoom-fit', el); if (z) z.click(); };
-    $$('.staff-btn[data-staff]', el).forEach(b => b.onclick = () => {
+    $('.staff5-btn', el).onclick = () => {   // 오선지: 마디 수 고르기 + 음표 창
       fitWhole(); drumPop.hidden = true; tabPop.hidden = true; notePop.hidden = false; icons();
-      armStaff({ bars: +b.dataset.staff, lines: +(b.dataset.lines || 5), after: () => { canvas.discardActiveObject(); notePop.hidden = false; } });
-    });
+      if (!armedNote) armedNote = 'q';
+      paintNotes && paintNotes();
+      toast('「＋ 4마디」나 「＋ 1마디」를 고른 뒤 악보에 끌어다 놓으세요. 넣은 뒤 음표를 골라 찍어요');
+    };
     // ---- 오선지 마디 늘이기·줄이기 (선택한 오선지 위에 작은 막대) ----
     const barBar = h(`<div class="bar-bar" hidden><button class="bb-minus" title="마지막 마디 빼기">마디 −</button><b class="bb-n"></b><button class="bb-plus" title="오른쪽에 마디 하나 더하기">마디 +</button></div>`);
     stage.append(barBar);
@@ -2222,7 +2223,9 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     $('.del-sel', el).onclick = async () => {
       const s = canvas.getActiveObjects(); if (!s.length) return;
       if (s.some(o => o._old) && lockBase() && !(await blockedErase())) return;
-      canvas.discardActiveObject(); s.forEach(o => canvas.remove(o)); canvas.requestRenderAll();
+      const all = new Set(s);
+      s.filter(o => o.staff).forEach(t => staffMembers(t).forEach(o => all.add(o)));   // 악보를 지우면 그 위 음표·숫자·기호도 함께
+      canvas.discardActiveObject(); all.forEach(o => canvas.remove(o)); canvas.requestRenderAll();
     };
     $('.toggle-vis', el).onclick = () => {
       visible = !visible;
@@ -2361,17 +2364,20 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     // 옮기는 동안엔 숨기고, 놓으면 다시 옆에
     ['object:moving', 'object:scaling', 'object:rotating'].forEach(ev => canvas.on(ev, () => { selMenu.hidden = true; }));
     // 오선·TAB·드럼 악보를 옮기면 그 위에 넣은 음표·TAB 숫자·기호도 함께 움직임
+    // 악보(오선·드럼·TAB) 위에 넣은 것들: 함께 옮기기·크기 바꾸기·지우기
+    function staffMembers(t) {
+      const r = t.getBoundingRect(true, true), padY = (t.sGap || unit() * 8) * 3.2 * (t.scaleY || 1), padX = (t.sGap || unit() * 8) * 0.6;
+      return canvas.getObjects().filter(o => o !== t && !o.staff && !o.sf && !o.isBg && o.visible !== false && (() => {
+        const c = o.getCenterPoint();
+        return c.x >= r.left - padX && c.x <= r.left + r.width + padX && c.y >= r.top - padY && c.y <= r.top + r.height + padY;
+      })());
+    }
     let staffMove = null;
     canvas.on('mouse:down', opt => {
       staffMove = null;
       const t = opt.target;
       if (!t || !t.staff || canvas.getActiveObjects().length > 1) return;
-      const r = t.getBoundingRect(true, true), padY = (t.sGap || unit() * 8) * 3.2 * (t.scaleY || 1), padX = (t.sGap || unit() * 8) * 0.6;
-      const c0 = t.getCenterPoint();
-      const members = canvas.getObjects().filter(o => o !== t && !o.staff && !o.sf && !o.isBg && o.visible !== false && (() => {
-        const c = o.getCenterPoint();
-        return c.x >= r.left - padX && c.x <= r.left + r.width + padX && c.y >= r.top - padY && c.y <= r.top + r.height + padY;
-      })());
+      const c0 = t.getCenterPoint(), members = staffMembers(t);
       staffMove = { t, sx: t.scaleX || 1, sy: t.scaleY || 1, m: members.map(o => { const c = o.getCenterPoint(); return [o, c.x - c0.x, c.y - c0.y, o.scaleX || 1, o.scaleY || 1]; }) };
     });
     // 옮기기·크기 바꾸기 모두: 악보 가운데를 기준으로 위치를 다시 계산하고, 크기는 악보 높이 비율만큼(음표 모양은 그대로)
