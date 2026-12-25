@@ -889,7 +889,15 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
         return false;
       }
     }
+    // 송폼 기호를 한 번 넣으면 선택·이동으로 바뀌고 방금 넣은 기호가 선택됨(더 필요하면 「복사」로)
     function placeStamp(p) {
+      const before = new Set(canvas.getObjects());
+      placeStampRaw(p);
+      const added = canvas.getObjects().filter(o => !before.has(o)).pop();
+      setTool('select');
+      if (added) { canvas.setActiveObject(added); canvas.requestRenderAll(); }
+    }
+    function placeStampRaw(p) {
       const kind = STAMP_KIND.get(armed);
       const ff = 'Pretendard Variable, Pretendard, sans-serif';
       if (kind === 'tsig') {                              // 박자표: 분자/분모를 위아래로(악보 박자표처럼 굵은 세리프)
