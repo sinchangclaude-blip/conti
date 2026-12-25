@@ -123,6 +123,8 @@ function doPost(e) {
       case 'lyricfix': return json_(lyricFix_(req.text, req.title));
       case 'ytform':   return json_(ytform_(req.video, req.title, req.lyrics, req.hint));
       case 'ytchords': return json_(ytchords_(req.video, req.title, req.key, req.form));
+      case 'arrange':  return json_(arrange_(req.spec, req.images));
+      case 'ytfills':  return json_(ytfills_(req.video, req.which, req.hint));
       case 'liveSet':  return json_(liveSet_(req.c, req.pos));
       case 'makeShare': return withLock_(() => json_(makeShare_(req.id, !!req.renew, req.k)));
       default:         return json_({ ok: false, error: '알 수 없는 요청: ' + req.action });
@@ -310,9 +312,9 @@ function pinStr_(v) {
 /* ---------- 악보 자동 채우기: 글자 읽기(OCR)·유튜브 찾기 ---------- */
 
 // 어떤 인식 기능이 켜져 있는지(설정 화면에 표시)
-const SERVER_VER = '2026-12-17a';   // 서버 코드 버전(배포 확인용)
+const SERVER_VER = '2026-12-25a';   // 서버 코드 버전(배포 확인용)
 function features_() {
-  return { live: true, drive: typeof Drive !== 'undefined', youtube: typeof YouTube !== 'undefined', ai: !!PropertiesService.getScriptProperties().getProperty('GEMINI_KEY'), ytform: true, ytchords: true, lyrics: true, sfmarks: true, liveMemo: true, ver: SERVER_VER, models: (function () { try { const k = PropertiesService.getScriptProperties().getProperty('GEMINI_KEY'); return k ? models_(k) : []; } catch (e) { return []; } })() };
+  return { live: true, drive: typeof Drive !== 'undefined', youtube: typeof YouTube !== 'undefined', ai: !!PropertiesService.getScriptProperties().getProperty('GEMINI_KEY'), ytform: true, ytchords: true, lyrics: true, sfmarks: true, liveMemo: true, arrange: true, ytfills: true, ver: SERVER_VER, models: (function () { try { const k = PropertiesService.getScriptProperties().getProperty('GEMINI_KEY'); return k ? models_(k) : []; } catch (e) { return []; } })() };
 }
 // Gemini API 키 저장(선택). 빈 값이면 지움. 키는 서버(스크립트 속성)에만 저장되고 앱에는 돌려주지 않음
 function setAiKey_(v) {
@@ -435,8 +437,8 @@ function lyricFix_(text, title) {
   const o = geminiJson_(key, [{ text: '다음은 찬양 악보' + (title ? ' "' + String(title).slice(0, 60) + '"' : '') + '를 글자 인식(OCR)한 결과라 코드·악상기호·영어·깨진 글자가 섞여 있어요. 이 안에서 가사만 골라 정리하세요.\n' + LYRIC_RULES + '\n\n--- 인식 결과 ---\n' + text + '\n--- 끝 ---\nJSON으로만 답하세요: {"lyrics":"정리된 가사(줄바꿈 \\n)"}' }]);
   return { ok: true, lyrics: String(o.lyrics || '').trim() };
 }
-function geminiJson_(key, parts) {
-  const body = { contents: [{ parts: parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0.1 } };
+function geminiJson_(key, parts, temp) {
+  const body = { contents: [{ parts: parts }], generationConfig: { responseMimeType: 'application/json', temperature: temp == null ? 0.1 : temp } };
   let last = '';
   for (const model of models_(key)) {
     const r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent',
@@ -769,4 +771,70 @@ function withLock_(fn) {
 
 function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+
+/* ---------- ✨ AI 반주: 곡에 맞는 인트로·인터루드·엔딩을 파트별로 작곡 ----------
+ * 박은 4분음표=1(6/8·12/8도 같음, 8분음표=0.5). 음이름은 "E4"처럼(가온다 C4). */
+function arrange_(spec, images) {
+  const key = PropertiesService.getScriptProperties().getProperty('GEMINI_KEY');
+  if (!key) return { ok: false, code: 'NO_AI', error: 'AI 키가 없어요' };
+  spec = spec || {};
+  const kindName = { intro: '인트로(전주)', inter: '인터루드(간주)', ending: '엔딩(후주)' }[spec.kind] || '인트로';
+  const bpb = { '4/4': 4, '3/4': 3, '6/8': 3, '12/8': 6 }[spec.ts] || 4, bars = Math.max(1, Math.min(16, Number(spec.bars) || 4));
+  const parts = (spec.parts || []).filter(p => ['keys', 'guitar', 'bass', 'drums'].indexOf(p) >= 0);
+  const feel = { soft: '잔잔하고 여백 있게', mid: '보통 세기로 자연스럽게', big: '힘 있고 꽉 차게' }[spec.feel] || '자연스럽게';
+  const prompt = '당신은 한국 교회 찬양팀 편곡자입니다. 첨부한 악보(있으면)와 정보를 보고 이 곡에 어울리는 ' + kindName + '를 ' + bars + '마디로 작곡하세요.\n' +
+    '곡: ' + String(spec.title || '').slice(0, 80) + ' / 키: ' + String(spec.key || 'C').slice(0, 4) + (spec.mode === 'minor' ? ' minor' : ' major') + ' / 박자: ' + (spec.ts || '4/4') + ' / 빠르기: ' + (Number(spec.bpm) || '모름') + ' / 느낌: ' + feel + '\n' +
+    (spec.songForm ? '송폼: ' + String(spec.songForm).slice(0, 120) + '\n' : '') +
+    (spec.chords && spec.chords.length ? '참고 코드(곡에서 찾은 것, 마디 순): ' + spec.chords.slice(0, 32).join(' | ') + '\n' : '') +
+    '규칙:\n- 박(beat)은 4분음표=1, 한 마디는 ' + bpb + '박, 전체 0 ~ ' + (bars * bpb) + ' 미만. 6/8·12/8도 4분음표=1로(8분음표=0.5, 점4분=1.5).\n' +
+    '- 길이(dur): w h q e s hd qd ed 중 하나.\n- 음이름은 영문+옥타브(가온다 C4), 샵·플랫은 키에 맞게(E4, F#4, Bb3).\n' +
+    '- 인트로는 곡의 후렴(또는 1절) 멜로디·진행을 살려 자연스럽게 시작하고 마지막 마디는 1절로 넘어가게(보통 V). 인터루드는 분위기를 이어 다음 섹션으로. 엔딩은 마지막에 으뜸화음으로 확실히 끝내기.\n' +
+    '- chords: 마디마다 하나("G"), 한 마디에 둘이면 "G D".\n' +
+    (parts.indexOf('keys') >= 0 ? '- keys: 건반 오른손 한 줄 멜로디/아르페지오(한 번에 한 음), 범위 C4~G5.\n' : '') +
+    (parts.indexOf('guitar') >= 0 ? '- guitar: 일렉 솔로/리드 라인(한 번에 한 음), 범위 E4~C6, 노래하듯 프레이즈.\n' : '') +
+    (parts.indexOf('bass') >= 0 ? '- bass: 베이스 라인(한 번에 한 음), 범위 E1~G3, 근음 중심 + 경과음.\n' : '') +
+    (parts.indexOf('drums') >= 0 ? '- drums: [박, 파트, 길이, 세기0.2~1, 플램0/1]. 파트: bd sn xs hh ohh hp ride crash t1 t2 ft. 그루브 + 4마디마다 필인, 끝/다음 섹션 첫 박 직전까지.\n' : '') +
+    'JSON으로만 답하세요: {"chords":["G","D/F#",...],' + (parts.indexOf('keys') >= 0 ? '"keys":[[0,"q","B4"],...],' : '') + (parts.indexOf('guitar') >= 0 ? '"guitar":[[0,"q","D5"],...],' : '') + (parts.indexOf('bass') >= 0 ? '"bass":[[0,"h","G2"],...],' : '') + (parts.indexOf('drums') >= 0 ? '"drums":[[0,"bd","e",0.9,0],...],' : '') + '"comment":"편곡 의도 한 줄(한국어)"}';
+  const ps = [];
+  (images || []).slice(0, 2).forEach(im => { if (im && im.data) ps.push({ inline_data: { mime_type: im.mime || 'image/jpeg', data: im.data } }); });
+  ps.push({ text: prompt });
+  try { return { ok: true, result: geminiJson_(key, ps, 0.7) }; }
+  catch (e) { return quotaErr_(String(e.message || e)) || { ok: false, error: '작곡 실패: ' + String(e.message || e).slice(0, 200) }; }
+}
+
+/* ---------- 🥁 유튜브 레슨 영상에서 드럼 필인 받아 적기 ---------- */
+function ytfills_(video, which, hint) {
+  const key = PropertiesService.getScriptProperties().getProperty('GEMINI_KEY');
+  if (!key) return { ok: false, code: 'NO_AI', error: 'AI 키가 없어요(설정 → AI 키)' };
+  const m = String(video || '').match(/(?:youtu\.be\/|v=|shorts\/|embed\/)([\w-]{11})/) || String(video || '').match(/^([\w-]{11})$/);
+  if (!m) return { ok: false, error: '유튜브 링크가 아니에요' };
+  const url = 'https://www.youtube.com/watch?v=' + m[1];
+  const prompt = '이 영상은 드럼 필인(fill-in) 레슨/연주 영상입니다. 영상을 보고 들으면서 소개되는 필인들을 순서대로 드럼 악보 데이터로 받아 적으세요.' +
+    (which ? ' 특히 "' + String(which).slice(0, 60) + '"번째(또는 그 이름의) 필인은 꼭 정확하게.' : '') + (hint ? ' 참고: ' + String(hint).slice(0, 120) : '') + '\n' +
+    '규칙: 박은 4분음표=1(6/8·12/8도 4분음표=1, 8분음표=0.5). 필인 앞 그루브는 빼고 필인만, 다음 마디 첫 박 착지(크래쉬+킥)는 포함. ts는 4/4 3/4 6/8 12/8 중. len은 필인 길이(0.5=1~2박, 1, 2, 4 마디). cat은 intro build ending 중 어울리는 것.\n' +
+    'hits: [박, 파트, 길이, 세기0.2~1, 플램0/1] — 파트: bd sn xs hh ohh hp ride crash t1 t2 ft, 길이: w h q e s qd hd ed.\n' +
+    '필인이 마디 중간(예: 3박)에서 시작하면 그 박 그대로(예: 2부터). 최대 12개.\n' +
+    'JSON으로만 답하세요: {"title":"영상 제목","bpm":숫자,"fills":[{"no":1,"name":"한국어 이름(특징)","desc":"한 줄 설명","ts":"4/4","len":1,"cat":"build","hits":[[0,"sn","s",1,0]]}],"confidence":0~1}';
+  const body = { contents: [{ parts: [{ file_data: { file_uri: url }, video_metadata: { fps: 1 } }, { text: prompt }] }],
+    generationConfig: { responseMimeType: 'application/json', temperature: 0.1 } };
+  let last = '';
+  for (const model of models_(key)) {
+    const r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent',
+      { method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, payload: JSON.stringify(body), muteHttpExceptions: true });
+    const code = r.getResponseCode(), txt = r.getContentText();
+    if (code === 200) {
+      try {
+        const j = JSON.parse(txt);
+        const raw = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map(x => x.text || '').join('').replace(/^```(?:json)?|```$/g, '').trim();
+        const o = JSON.parse(raw);
+        if (!(o.fills || []).length) { last = model + ': 필인 없음'; continue; }
+        return { ok: true, title: String(o.title || '').slice(0, 120), bpm: Number(o.bpm) || 0, fills: o.fills.slice(0, 12), confidence: Number(o.confidence) || 0, model: model };
+      } catch (e) { last = 'parse ' + String(e.message || e); continue; }
+    }
+    last = (last ? last + ' / ' : '') + model + ': ' + code + ' ' + txt.replace(/\s+/g, ' ').slice(0, code === 429 ? 3000 : 120); if (code === 404) dropModel_(model);
+    if (code === 401 || code === 403 || code === 429 || (code === 400 && /API_KEY|API key/.test(txt))) break;
+  }
+  return quotaErr_(last) || { ok: false, error: '영상 분석 실패: ' + last.slice(0, 300) };
 }

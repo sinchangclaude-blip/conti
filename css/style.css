@@ -2005,3 +2005,33 @@ body.st-live main > :not(.song-tabs):not(.live-tab) { display: none !important; 
 .new-conti-banner > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .new-conti-banner small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .notify-btn.sent { color: var(--primary); }
+/* ✨ AI 반주 */
+.arr-dlg .arr-kinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+.arr-dlg .arr-kind { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px; border-radius: 12px; border: 1.5px solid var(--line2); background: var(--surface); color: var(--text); font-weight: 800; font-size: 13px; cursor: pointer; }
+.arr-dlg .arr-kind svg { width: 20px; height: 20px; }
+.arr-dlg .arr-kind.on { border-color: var(--primary); background: var(--primary); color: #fff; }
+.arr-dlg .arr-row { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; }
+.arr-dlg .arr-row > b { flex: 0 0 52px; font-size: 13px; color: var(--muted); }
+.arr-dlg .arr-seg { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.arr-dlg .arr-seg button { min-height: 34px; font-size: 13px; }
+.arr-dlg .arr-parts { flex: 1; display: flex; flex-wrap: wrap; gap: 6px; }
+.arr-dlg .arr-parts .chip { padding: 6px 10px; font-size: 13px; }
+.arr-dlg .arr-parts .chip.on { background: var(--primary); color: #fff; border-color: var(--primary); }
+.arr-dlg .arr-result { margin-top: 12px; padding: 10px; border-radius: 12px; background: var(--surface2); }
+.arr-dlg .arr-src { font-weight: 800; font-size: 13px; display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
+.arr-dlg .arr-src.ai { color: var(--primary); }
+.arr-dlg .arr-src small { font-weight: 500; color: var(--muted); font-size: 12px; }
+.arr-dlg .arr-chords { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-bottom: 10px; }
+.arr-dlg .arr-chords span { background: var(--surface); border-radius: 8px; padding: 5px 6px; font-weight: 800; font-size: 13px; text-align: center; position: relative; }
+.arr-dlg .arr-chords em { position: absolute; left: 4px; top: 1px; font-size: 9px; font-style: normal; color: var(--muted); font-weight: 600; }
+.arr-dlg .arr-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.staff-btn.ai-arr-btn { color: var(--primary); border-color: color-mix(in srgb, var(--primary) 45%, var(--line2)); }
+.staff-btn.ai-arr-btn svg { width: 18px; height: 18px; }
+.fill-pick .fill-star { font-size: 20px; color: var(--muted); width: 34px; height: 34px; }
+.fill-pick .fill-star.on { color: #f59f00; }
+.fill-pick .fill-row.fav { background: color-mix(in srgb, #f59f00 10%, var(--surface2)); }
+.fill-pick .my-tag { font-style: normal; font-size: 11px; font-weight: 800; color: #fff; background: var(--primary); border-radius: 6px; padding: 1px 5px; margin-right: 5px; }
+.fill-pick .dim { opacity: .45; }
+.fill-link .fill-row { cursor: pointer; }
+.fill-link .fl-chk { width: 20px; height: 20px; accent-color: var(--primary); }
+.fill-pick .fill-tabs button { white-space: nowrap; font-size: 12.5px; padding-left: 2px; padding-right: 2px; }

@@ -27,7 +27,7 @@ const acc2 = n => Array.from({ length: n }, (_, i) => (i % 2 === 0 ? 1 : 0.68));
 
 export const FILL_METERS = [['4/4', '4/4'], ['3/4', '3/4'], ['6/8', '6/8'], ['12/8', '12/8']];
 export const FILL_CATS = [['intro', '인트로'], ['build', '빌드업'], ['ending', '엔딩']];
-export const FILL_LENS = [[0, '전체'], [0.5, '짧은 필'], [1, '1마디'], [2, '2마디'], [4, '4마디']];
+export const FILL_LENS = [[0, '전체'], [0.5, '짧게'], [1, '1마디'], [2, '2마디'], [4, '4마디']];
 const METER = { '4/4': { bpb: 4 }, '3/4': { bpb: 3 }, '6/8': { bpb: 3, compound: true }, '12/8': { bpb: 6, compound: true } };
 export const meterInfo = ts => METER[ts] || METER['4/4'];
 
