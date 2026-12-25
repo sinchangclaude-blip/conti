@@ -2326,7 +2326,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       staffMove = null;
       const t = opt.target;
       if (!t || !t.staff || canvas.getActiveObjects().length > 1) return;
-      const r = t.getBoundingRect(true, true), padY = (t.sGap || unit() * 8) * 1.6 * (t.scaleY || 1), padX = (t.sGap || unit() * 8) * 0.6;
+      const r = t.getBoundingRect(true, true), padY = (t.sGap || unit() * 8) * 3.2 * (t.scaleY || 1), padX = (t.sGap || unit() * 8) * 0.6;
       const members = canvas.getObjects().filter(o => o !== t && !o.staff && !o.sf && !o.isBg && o.visible !== false && (() => {
         const c = o.getCenterPoint();
         return c.x >= r.left - padX && c.x <= r.left + r.width + padX && c.y >= r.top - padY && c.y <= r.top + r.height + padY;
@@ -2339,6 +2339,17 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       staffMove.m.forEach(([o, x, y]) => { o.set({ left: x + dx, top: y + dy }); o.setCoords(); });
     });
     canvas.on('mouse:up', () => { staffMove = null; });
+    // 넣은 오선·드럼·TAB 악보를 누르면 그 악보에 맞는 입력 창(음표·드럼·일렉/베이스 숫자)을 아래에 띄움
+    const openStaffPop = () => {
+      const a = canvas.getActiveObjects(); if (a.length !== 1 || !a[0].staff) return;
+      const o = a[0];
+      notePop.hidden = drumPop.hidden = tabPop.hidden = true;
+      if (o.staffTab) { tabInst = o.staffTab; tabPop.hidden = false; paintTab(); }
+      else if (o.staffDrum) { drumPop.hidden = false; paintDrum(); }
+      else { if (!armedNote) armedNote = 'q'; notePop.hidden = false; paintNotes(); }
+      icons();
+    };
+    canvas.on('selection:created', openStaffPop); canvas.on('selection:updated', openStaffPop);
     ['object:modified', 'after:render'].forEach(ev => canvas.on(ev, () => { if (canvas.getActiveObject() && !canvas._currentTransform) placeMenu(); }));
     $('.ed-stage', el).addEventListener('scroll', () => { if (!selMenu.hidden) placeMenu(); }, { passive: true });
 
