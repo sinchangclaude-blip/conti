@@ -2074,6 +2074,18 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
         if (!localStorage.getItem('tbSplitTip')) { localStorage.setItem('tbSplitTip', '1'); toast('도구 창이 작아지면 위아래·옆으로 밀어서 찾아요. 구분선을 두 번 누르면 처음대로'); }
       };
       sp.addEventListener('pointerup', end); sp.addEventListener('pointercancel', end);
+      // 자동 크기: 도구 창을 만지면 도구가 다 보이게 늘리고, 악보를 만지면 도구를 줄여 악보를 크게
+      // (손을 뗀 뒤에 바꿔서 누르던 버튼·그리던 선이 밀리지 않게)
+      const phone = () => matchMedia('(max-width: 600px) and (orientation: portrait)').matches;
+      const setH = v => { el.style.setProperty('--tbh', Math.round(v) + 'px'); el.classList.add('tb-sized'); };
+      let focus = '';
+      const toTools = () => { if (focus === 'tools') return; focus = 'tools'; setH(Math.min(innerHeight * 0.62, tbr.scrollHeight + 2)); };
+      const toScore = () => { if (focus === 'score') return; focus = 'score'; setH(Math.min(tbr.scrollHeight, el.dataset.ui === 'min' ? 64 : 104)); };
+      el.addEventListener('pointerup', e => {
+        if (!phone() || drag || sp.contains(e.target)) return;
+        if (tbr.contains(e.target)) setTimeout(toTools, 30);
+        else if (stage.contains(e.target)) setTimeout(toScore, 30);
+      }, true);
     }
 
     // ---- 도구 막대 보기: 전체보기 / 부분보기 / 최소보기 ----

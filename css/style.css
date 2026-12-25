@@ -1950,3 +1950,6 @@ body.st-live main > :not(.song-tabs):not(.live-tab) { display: none !important; 
 .pick-modal .chord-pick .chordb { min-width: 54px; height: 44px; font-size: 17px; font-weight: 800; }
 .pick-modal .seven-toggle { height: 26px; padding: 0 10px; border-radius: 99px; border: 1px solid var(--line2); background: var(--surface); font-weight: 800; font-size: 12px; }
 .pick-modal .seven-toggle.on { background: var(--primary); color: #fff; border-color: var(--primary); }
+@media (max-width: 600px) and (orientation: portrait) {
+  .editor .ed-toolbar { transition: max-height .22s ease; }
+}
