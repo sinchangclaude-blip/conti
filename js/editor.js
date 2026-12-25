@@ -9,7 +9,7 @@ import { FILLS, FILL_CATS, FILL_METERS, FILL_LENS, meterInfo } from './drumfills
 import { ARR_KINDS, ARR_PARTS, ARR_FEELS, DURS, makeArrangement, nameMidi } from './arrange.js';
 import { DRUMS, DRUM_RHYTHMS, DRUM_MARKS, NOTE_TYPES, NOTE_GROUPS, buildNote, noteIconSVG, isRest, hasStem, FIGS, FIG_ORDER, figLayout } from './notes.js';
 import { $, $$, h, esc, icons, toast, modal, confirmDialog, promptDialog, keyName, isEraseButton, scribbleInfo } from './util.js';
-import { listAnnos, saveAnnoMeta, saveAnnoContent, getAnnoContent, deleteAnno, saveSong, getSong, pageAnno } from './store.js';
+import { listAnnos, saveAnnoMeta, saveAnnoContent, getAnnoContent, deleteAnno, saveSong, getSong, pageAnno, addFile } from './store.js';
 import { loadPageImage } from './render.js';
 import { api } from './store.js';
 import { pageJpeg, aiReady, AI_HINT, videoSongForm } from './autofill.js';
@@ -2646,15 +2646,52 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       canvas.requestRenderAll(); markDirty(); pushHist();
       $('.zoom-fit', el).click();
     }
+    // ---- 빈 페이지: 지금 악보와 같은 크기의 흰 종이를 다음 쪽으로 ----
+    async function addBlankPage() {
+      try {
+        const c = document.createElement('canvas'); c.width = imgW; c.height = imgH;
+        const x = c.getContext('2d'); x.fillStyle = '#ffffff'; x.fillRect(0, 0, imgW, imgH);
+        const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+        const id = await addFile(blob);
+        if (dirty) await save(true);
+        const fresh = (await getSong(song.id)) || song;
+        const pages = [...(fresh.pages || song.pages)];
+        const at = Math.min(pages.length, page + 1);
+        pages.splice(at, 0, { id, w: imgW, h: imgH, mime: 'image/png', blank: true });
+        fresh.pages = pages; await saveSong(fresh); song.pages = pages;
+        await loadPage(at);
+        toast(`빈 페이지를 ${at + 1}쪽으로 넣었어요. 악보·메모를 넣어 보세요`, 'ok');
+      } catch (e) { toast('빈 페이지를 넣지 못했어요: ' + (e.message || e), 'error'); }
+    }
+    async function deleteBlankPage() {
+      const p = song.pages[page]; if (!p || !p.blank || song.pages.length < 2) return;
+      if (!(await confirmDialog(`${page + 1}쪽 빈 페이지를 지울까요? 이 쪽에 넣은 악보·메모도 함께 사라져요.`, { ok: '지우기', danger: true }))) return;
+      const idx = page, target = idx > 0 ? idx - 1 : 1;
+      await loadPage(target);                       // 먼저 다른 쪽으로 옮긴 뒤
+      const fresh = (await getSong(song.id)) || song;
+      const pages = (fresh.pages || song.pages).filter(x => x.id !== p.id);
+      fresh.pages = pages; await saveSong(fresh); song.pages = pages;
+      if (target > idx) page -= 1;
+      delete content.pages[p.id]; drawPages(); markDirty(); await save(true);
+      toast('빈 페이지를 지웠어요');
+    }
     function extDialog() {
       const z = extSizes(), base = { t: imgH, b: imgH, l: imgW, r: imgW };
       const pct = sd => Math.round(z[sd] / base[sd] * 100);
       const body = h(`<div class="ext-dlg">
         <p class="muted small" style="margin:0 0 10px">늘린 빈 종이에 드럼·일렉·베이스 악보나 메모를 넣으면 프레젠테이션·인쇄에도 함께 나와요.</p>
         ${[['t', '⬆ 위'], ['b', '⬇ 아래'], ['l', '⬅ 왼쪽'], ['r', '➡ 오른쪽']].map(([sd, n]) => `<div class="ext-row" data-sd="${sd}"><b>${n}</b><button type="button" class="btn ghost sm ext-m">−</button><span class="ext-v">${pct(sd)}%</span><button type="button" class="btn primary sm ext-p">＋</button></div>`).join('')}
+        <div class="ext-page">
+          <button type="button" class="btn ghost ext-blank" style="width:100%"><i data-lucide="file-plus-2"></i>빈 페이지 추가 (이 악보와 같은 크기, ${page + 2}쪽으로)</button>
+          ${(song.pages[page] || {}).blank ? '<button type="button" class="btn ghost danger ext-blank-del" style="width:100%;margin-top:6px"><i data-lucide="trash-2"></i>이 빈 페이지 지우기</button>' : ''}
+          <p class="muted small" style="margin:6px 0 0">빈 페이지에 오선지·드럼·일렉·베이스 악보를 넣어 채보하거나 메모를 적을 수 있어요. 콘티·프레젠테이션·인쇄에도 그 쪽으로 나와요.</p>
+        </div>
       </div>`);
-      modal({ title: '📄 여백 추가', body, className: 'ext-modal', actions: [{ label: '모두 없애기', cls: 'ghost left', onClick: () => { setExtSizes({ t: 0, b: 0, l: 0, r: 0 }); return false; } }, { label: '닫기', cls: 'primary' }] });
-      body.addEventListener('click', ev => {
+      icons();
+      const dlg = modal({ title: '📄 여백 추가', body, className: 'ext-modal', actions: [{ label: '모두 없애기', cls: 'ghost left', onClick: () => { setExtSizes({ t: 0, b: 0, l: 0, r: 0 }); return false; } }, { label: '닫기', cls: 'primary' }] });
+      body.addEventListener('click', async ev => {
+        if (ev.target.closest('.ext-blank')) { dlg.close(); await addBlankPage(); return; }
+        if (ev.target.closest('.ext-blank-del')) { dlg.close(); await deleteBlankPage(); return; }
         const row = ev.target.closest('.ext-row'); if (!row) return;
         const sd = row.dataset.sd, step = base[sd] * 0.25, cur = extSizes();
         if (ev.target.closest('.ext-p')) cur[sd] = Math.min(base[sd] * 2, cur[sd] + step);
