@@ -813,8 +813,10 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       armed = armed === t ? '' : t;
       el.classList.toggle('stamp-armed', !!armed);
       drawStamps();
-      if (armed) toast(`"${t}" — 악보에서 넣을 곳을 누르세요 (여러 번 가능)`);
+      if (armed) { bigScore(); toast(`"${t}" — 악보에서 넣을 곳을 누르세요`); }
     }
+    // 고른 뒤 바로 찍을 수 있게 악보를 크게(크게 보기) + 폰은 도구 막대 접기
+    function bigScore() { const z = $('.zoom-width', el); if (z && !z.classList.contains('on')) z.click(); setTimeout(() => el._tbToScore && el._tbToScore(), 80); }
     function makeBoxStamp(text, kind, p, col, origin = 'center', size = 0) {
       const ff = 'Pretendard Variable, Pretendard, sans-serif';
       const fs = size || fontSize() * (kind === 'box' ? 1.05 : 0.88);
@@ -976,7 +978,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       if (tool !== 'chord') setTool('chord');
       el.classList.toggle('stamp-armed', !!armedChord);
       drawChords();
-      if (armedChord) toast(`${pretty(c)} — 악보에서 넣을 곳을 누르세요 (여러 번 가능)`);
+      if (armedChord) { bigScore(); toast(`${pretty(c)} — 악보에서 넣을 곳을 누르세요`); }
     }
     function placeChord(p) {
       const fs = fontSize() * 1.05;
