@@ -312,7 +312,7 @@ function pinStr_(v) {
 /* ---------- 악보 자동 채우기: 글자 읽기(OCR)·유튜브 찾기 ---------- */
 
 // 어떤 인식 기능이 켜져 있는지(설정 화면에 표시)
-const SERVER_VER = '2026-12-25b';   // 서버 코드 버전(배포 확인용)
+const SERVER_VER = '2026-12-25c';   // 서버 코드 버전(배포 확인용)
 function features_() {
   return { live: true, drive: typeof Drive !== 'undefined', youtube: typeof YouTube !== 'undefined', ai: !!PropertiesService.getScriptProperties().getProperty('GEMINI_KEY'), ytform: true, ytchords: true, lyrics: true, sfmarks: true, liveMemo: true, arrange: true, ytfills: true, ver: SERVER_VER, models: (function () { try { const k = PropertiesService.getScriptProperties().getProperty('GEMINI_KEY'); return k ? models_(k) : []; } catch (e) { return []; } })() };
 }
@@ -792,12 +792,12 @@ function arrange_(spec, images) {
     '- 길이(dur): w h q e s hd qd ed 중 하나.\n- 음이름은 영문+옥타브(가온다 C4), 샵·플랫은 키에 맞게(E4, F#4, Bb3).\n' +
     '- 인트로는 곡의 후렴(또는 1절) 멜로디·진행을 살려 자연스럽게 시작하고 마지막 마디는 1절로 넘어가게(보통 V). 인터루드는 분위기를 이어 다음 섹션으로. 엔딩은 마지막에 으뜸화음으로 확실히 끝내기.\n' +
     '- chords: 마디마다 하나("G"), 한 마디에 둘이면 "G D".\n' +
-    (parts.indexOf('keys') >= 0 ? '- keys(건반 1, 메인 피아노): 멜로디와 피아노 반주 위주의 오른손 라인(한 번에 한 음), 범위 C4~G5.\n' : '') +
-    (parts.indexOf('pad') >= 0 ? '- pad(건반 2, 세컨 반주): 스트링·브라스 패드. 코드를 2~3음으로 길게(w/h/hd), 같은 박에 여러 음을 각각 적기, 범위 G3~E5. 건반 1과 겹치지 않게 아래쪽에서 받쳐 주기.\n' : '') +
+    (parts.indexOf('keys') >= 0 ? '- keys(메인 건반 오른손): 실제로 반주할 수 있는 피아노 오른손. 위 음은 멜로디처럼 이어지고 그 아래 코드톤 2개를 함께(같은 박에 음마다 한 줄씩), 범위 E4~G5.\n- keysL(메인 건반 왼손): 피아노 왼손 반주(근음·5도·옥타브, 6/8·12/8은 아르페지오), 같은 박 여러 음 가능, 범위 C2~C4.\n' : '') +
+    (parts.indexOf('pad') >= 0 ? '- pad(건반 2, 세컨 건반): 스트링·브라스 패드. 코드를 2~3음으로 길게(w/h/hd), 같은 박에 여러 음을 각각 적기, 범위 G3~E5. 건반 1과 겹치지 않게 아래쪽에서 받쳐 주기.\n' : '') +
     (parts.indexOf('guitar') >= 0 ? '- guitar: 일렉 솔로/리드 라인(한 번에 한 음), 범위 E4~C6, 노래하듯 프레이즈.\n' : '') +
     (parts.indexOf('bass') >= 0 ? '- bass: 베이스 라인(한 번에 한 음), 범위 E1~G3, 근음 중심 + 경과음.\n' : '') +
     (parts.indexOf('drums') >= 0 ? '- drums: [박, 파트, 길이, 세기0.2~1, 플램0/1]. 파트: bd sn xs hh ohh hp ride crash t1 t2 ft. 그루브 + 4마디마다 필인, 끝/다음 섹션 첫 박 직전까지.\n' : '') +
-    'JSON으로만 답하세요: {"chords":["G","D/F#",...],' + (parts.indexOf('keys') >= 0 ? '"keys":[[0,"q","B4"],...],' : '') + (parts.indexOf('pad') >= 0 ? '"pad":[[0,"w","G3"],[0,"w","B3"],[0,"w","D4"],...],' : '') + (parts.indexOf('guitar') >= 0 ? '"guitar":[[0,"q","D5"],...],' : '') + (parts.indexOf('bass') >= 0 ? '"bass":[[0,"h","G2"],...],' : '') + (parts.indexOf('drums') >= 0 ? '"drums":[[0,"bd","e",0.9,0],...],' : '') + '"comment":"편곡 의도 한 줄(한국어)"}';
+    'JSON으로만 답하세요: {"chords":["G","D/F#",...],' + (parts.indexOf('keys') >= 0 ? '"keys":[[0,"h","D4"],[0,"h","G4"],[0,"h","B4"],...],"keysL":[[0,"qd","G2"],[1.5,"e","D3"],...],' : '') + (parts.indexOf('pad') >= 0 ? '"pad":[[0,"w","G3"],[0,"w","B3"],[0,"w","D4"],...],' : '') + (parts.indexOf('guitar') >= 0 ? '"guitar":[[0,"q","D5"],...],' : '') + (parts.indexOf('bass') >= 0 ? '"bass":[[0,"h","G2"],...],' : '') + (parts.indexOf('drums') >= 0 ? '"drums":[[0,"bd","e",0.9,0],...],' : '') + '"comment":"편곡 의도 한 줄(한국어)"}';
   const ps = [];
   (images || []).slice(0, 2).forEach(im => { if (im && im.data) ps.push({ inline_data: { mime_type: im.mime || 'image/jpeg', data: im.data } }); });
   ps.push({ text: prompt });

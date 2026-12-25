@@ -313,7 +313,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     const setState = t => $('.save-state', el).textContent = t;
     const markDirty = () => { dirty = true; setState('저장 안 됨'); };
     // 글자 주석의 글자별 꾸밈(styles)이 글자와 어긋나 있으면(예전 버전·다른 기기에서 저장) 저장하다 멈추지 않게 꾸밈만 비우고 다시
-    const SNAP_PROPS = ['hl', 'tempo', 'sf', 'sfPos', 'sfColorSet', 'sfMark', 'fillMode', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'note', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy', 'tabNum', 'drumPart', 'keySig', 'drumVel', 'drumFlam', 'dBeat', 'sBarWs', 'pageExt', 'sMeter', 'sInst', 'sSys'];
+    const SNAP_PROPS = ['hl', 'tempo', 'sf', 'sfPos', 'sfColorSet', 'sfMark', 'fillMode', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'note', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy', 'tabNum', 'drumPart', 'keySig', 'drumVel', 'drumFlam', 'dBeat', 'sBarWs', 'pageExt', 'sMeter', 'sInst', 'sSys', 'sClef'];
     const objJson = o => {
       try { return o.toObject(SNAP_PROPS); }
       catch (e) {
@@ -1238,7 +1238,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       const bw = delta === 0 ? o.sBarWs : null;   // 마디 수가 바뀌면 다시 같은 폭으로
       const g = new fabric.Group(makeStaffParts(n, inf.lines, !!o.staffDrum, { ...inf, W }, o.staffTab || 0, bw), { objectCaching: false });
       g.set({ originX: 'left', originY: 'top', left: r.left, top: r.top, scaleX: o.scaleX, scaleY: o.scaleY,
-        staff: n, staffLines: inf.lines, staffDrum: o.staffDrum, staffTab: o.staffTab, sGap: inf.gap, sW: W, sSw: inf.sw, sColor: inf.color, sBarWs: bw || undefined, sMeter: o.sMeter, sInst: o.sInst, sSys: o.sSys });
+        staff: n, staffLines: inf.lines, staffDrum: o.staffDrum, staffTab: o.staffTab, sGap: inf.gap, sW: W, sSw: inf.sw, sColor: inf.color, sBarWs: bw || undefined, sMeter: o.sMeter, sInst: o.sInst, sSys: o.sSys, sClef: o.sClef });
       g.setCoords(); prepObj(g);
       const idx = canvas.getObjects().indexOf(o);
       restoring = true; canvas.remove(o); canvas.insertAt(g, idx); restoring = false;
@@ -1252,10 +1252,10 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       staffMembers(o).filter(m => m.keySig).forEach(m => canvas.remove(m));
       const acc = keyAccidentals(song.key, song.mode), n = Object.keys(acc).length;
       if (!n) { canvas.requestRenderAll(); return; }
-      const sharp = Object.values(acc)[0] > 0, ks = (sharp ? SHARP_K : FLAT_K).slice(0, n);
+      const sharp = Object.values(acc)[0] > 0, ks = (sharp ? SHARP_K : FLAT_K).slice(0, n).map(k => o.sClef === 'bass' ? k + 2 : k);
       const r = o.getBoundingRect(true, true), st = staffAt({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
       if (!st) return;
-      const g = st.gap, col = o.sColor || color, x0 = r.left + g * 2.6;
+      const g = st.gap, col = o.sColor || color, x0 = r.left + g * (o.sClef ? 3.3 : 2.6);
       const objs = [];
       ks.forEach((k, i) => buildNote(sharp ? 'sharp' : 'flat', g, { color: col }).forEach(ob => { ob.set({ left: ob.left + x0 + i * g * 1.05, top: ob.top + st.top + k * g / 2 }); objs.push(ob); }));
       const grp = new fabric.Group(objs, { objectCaching: false, keySig: true });
@@ -1780,6 +1780,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       const mi = meterInfo(a.ts), sec = 60 / (+song.bpm || (mi.compound ? 60 : 84)) / (mi.compound ? 1.5 : 1);
       const at = (b, fn) => fillTimers.push(setTimeout(fn, b * sec * 1000));
       a.keys.forEach(([b, d, n]) => at(b, () => playMidi(nameMidi(n), { kind: 'piano', dur: Math.min(2.5, (DURS[d] || 1) * sec + 0.2) })));
+      (a.keysL || []).forEach(([b, d, n]) => at(b, () => playMidi(nameMidi(n), { kind: 'piano', dur: Math.min(2.5, (DURS[d] || 1) * sec + 0.2) })));
       a.pad.forEach(([b, d, n]) => at(b, () => playMidi(nameMidi(n), { kind: 'pad', dur: Math.min(4, (DURS[d] || 1) * sec) })));
       a.guitar.forEach(([b, d, n]) => at(b, () => playMidi(nameMidi(n), { kind: 'guitar', dur: Math.min(2.5, (DURS[d] || 1) * sec + 0.1) })));
       a.bass.forEach(([b, d, n]) => at(b, () => playMidi(nameMidi(n), { kind: 'bass', dur: Math.min(2.5, (DURS[d] || 1) * sec) })));
@@ -1788,7 +1789,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     }
     // 마디마다 여러 파트의 타를 모아 같은 가로 자리(세로로 맞춰 읽기 쉽게)
     function arrSystemLayout(a, from, n) {
-      const B = meterInfo(a.ts).bpb, all = [...a.keys, ...(a.pad || []), ...a.guitar, ...a.bass, ...a.drums];
+      const B = meterInfo(a.ts).bpb, all = [...a.keys, ...(a.keysL || []), ...(a.pad || []), ...a.guitar, ...a.bass, ...a.drums];
       return Array.from({ length: n }, (_, j) => {
         const i = from + j, on = [...new Set(all.filter(h => h[0] >= i * B - 1e-6 && h[0] < i * B + B - 1e-6).map(h => +(+h[0]).toFixed(4)))].sort((x, y) => x - y);
         if (!on.length || on[0] > i * B + 1e-3) on.unshift(i * B);
@@ -1809,12 +1810,13 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       const grp = new fabric.Group([r, t], { left: x, top: st.top + k * g, originX: 'center', originY: 'center', tabNum: String(val), objectCaching: false });
       grp.dBeat = beat; prepObj(grp); canvas.add(grp);
     }
-    function arrPitch(st, x, name, dur, beat) {   // 5선(높은음자리 기준)에 음 하나
+    const pitchK = (name, clef) => { const m = String(name).match(/^([A-G])([#b]?)(-?\d)$/); if (!m) return null; for (let kk = -12; kk <= 24; kk++) if (kLetterC(kk, clef) === m[1] && kOct(kk, clef) === +m[3]) return kk; return null; };
+    function arrPitch(st, x, name, dur, beat, clef, forceDown, headOnly) {   // 5선에 음 하나(높은음·낮은음자리표)
       const m = String(name).match(/^([A-G])([#b]?)(-?\d)$/); if (!m) return;
-      const L = m[1], acc = m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0, oct = +m[3], g = st.gap;
-      let k = null; for (let kk = -10; kk <= 22; kk++) if (kLetter(kk) === L && 5 - Math.floor((kk + 3) / 7) === oct) { k = kk; break; }
+      const L = m[1], acc = m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0, g = st.gap;
+      const k = pitchK(name, clef);
       if (k == null) return;
-      const y = st.top + k * g / 2, mid = st.top + 2 * g, down = y <= mid + 0.01;
+      const y = st.top + k * g / 2, mid = st.top + 2 * g, down = forceDown != null ? forceDown : y <= mid + 0.01;
       const keyAcc = keyAccidentals(song.key, song.mode)[L] || 0;
       if (acc !== keyAcc) {
         const ao = buildNote(acc > 0 ? 'sharp' : acc < 0 ? 'flat' : 'nat', g, { color });
@@ -1822,19 +1824,22 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
         prepObj(ag); canvas.add(ag);
       }
       const t = DURS[dur] ? dur : 'q';
-      const objs = buildNote(t, g, { color, down: hasStem(t) && down });
+      let objs = buildNote(t, g, { color, down: hasStem(t) && down });
+      if (headOnly) objs = objs.filter(o => o.type === 'ellipse' || o.type === 'circle');   // 화음 안쪽 음: 머리만(기둥은 하나로)
       const F = fabric, lw = Math.max(1, g * 0.1);
       for (let ly = st.top - g; ly >= y - 0.01; ly -= g) objs.push(new F.Line([-g, ly - y, g, ly - y], { stroke: color, strokeWidth: lw, selectable: false }));
       for (let ly = st.top + 5 * g; ly <= y + 0.01; ly += g) objs.push(new F.Line([-g, ly - y, g, ly - y], { stroke: color, strokeWidth: lw, selectable: false }));
       const grp = noteGroup(objs, t, { g, down: hasStem(t) && down, head: 'n' }, x, y);
+      if (headOnly) grp.nLx = 0;
       grp.dBeat = beat; prepObj(grp); canvas.add(grp);
     }
     const arrText = (txt, x, y, fs, opt = {}) => { const t = new fabric.IText(txt, { fontSize: fs, fill: color, fontFamily: 'Pretendard Variable, Pretendard, sans-serif', fontWeight: '800', stroke: '#ffffff', strokeWidth: fs * 0.12, paintFirst: 'stroke', originX: 'left', originY: 'center', left: x, top: y, ...opt }); prepObj(t); canvas.add(t); return t; };
     const ARR_SC = 0.72;   // 반주 악보는 조금 작게
-    const arrRowH = { keys: 12.5, pad: 11, guitar: 10, bass: 8.2, drums: 11.5 };   // 줄 간격(5선 간격 배수)
+    const arrRowH = { keys: 10.5, keysL: 10.5, pad: 11, guitar: 10, bass: 8.2, drums: 11.5 };
+    const arrRows = parts => parts.flatMap(p => p === 'keys' ? ['keys', 'keysL'] : [p]);   // 줄 간격(5선 간격 배수)
     function arrSize(a, parts) {
       const per = a.ts === '12/8' ? 2 : 4, sys = Math.ceil(a.bars / per), g = unit() * 15 * ARR_SC;
-      const sysH = parts.reduce((t, p) => t + arrRowH[p], 0) * g + g * 3;
+      const sysH = arrRows(parts).reduce((t, p) => t + arrRowH[p], 0) * g + g * 3;
       return { per, sys, g, h: sys * sysH + g * 5, sysH };
     }
     function insertArrangement(a, parts, pos, title) {
@@ -1858,7 +1863,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       const left = imgW * 0.06, Wu = 880;   // 폭: 화면 단위(1/1000)
       arrText(title, left, y0 + g * 1.6, g * 2.1, { fill: '#3b3790', fontWeight: '900' });
       let y = y0 + g * 4.5;
-      const label = { keys: '건반 1', pad: '건반 2 (스트링·브라스)', guitar: '일렉', bass: '베이스', drums: '드럼' };
+      const label = { keys: '메인 건반 (오른손 · 왼손)', keysL: '', pad: '세컨 건반 (스트링·브라스)', guitar: '일렉', bass: '베이스', drums: '드럼' };
       const sysBase = 'arr' + Date.now().toString(36);
       for (let s = 0; s < sys; s++) {
         const from = s * per, n = Math.min(per, a.bars - from);
@@ -1866,31 +1871,54 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
         const units = lay.map((L, j) => Math.max(L.on.length <= 1 ? 90 : 120, L.sum * 26 + 20) + (j === 0 ? 75 : 0));
         const tot = units.reduce((x, y2) => x + y2, 0), barWs = units.map(u => u / tot);
         const wScaled = Wu * (n / per >= 0.75 ? 1 : 0.5 + 0.5 * n / per);
-        for (const p of parts) {
+        let rhStaff = null;
+        for (const p of arrRows(parts)) {
           const lines = p === 'guitar' ? 6 : p === 'bass' ? 4 : 5, tab = p === 'guitar' ? 6 : p === 'bass' ? 4 : 0;
           const gg = insertStaff(n, lines, p === 'drums', tab, { x: imgW / 2, y: imgH / 2 }, wScaled / ARR_SC, barWs);
           if (!gg) return false;
-          gg.set({ scaleX: ARR_SC, scaleY: ARR_SC }); gg.sMeter = a.ts; gg.sInst = p; gg.sSys = `${sysBase}_${s}`;
-          const hh = gg.getScaledHeight(), rowTop = y + (p === 'drums' ? g * 3 : p === 'keys' ? g * 3.6 : p === 'pad' ? g * 2.6 : g * 1.6);
+          gg.set({ scaleX: ARR_SC, scaleY: ARR_SC }); gg.sMeter = a.ts; gg.sInst = p === 'keysL' ? 'keys' : p; gg.sSys = `${sysBase}_${s}`;
+          const hh = gg.getScaledHeight(), rowTop = y + (p === 'drums' ? g * 3 : p === 'keys' ? g * 3.6 : p === 'keysL' ? g * 1.4 : p === 'pad' ? g * 2.6 : g * 1.6);
+          const clef = p === 'keysL' ? 'bass' : (p === 'keys' || p === 'pad') ? 'treble' : null; if (clef) gg.sClef = clef;
           gg.setPositionByOrigin(new fabric.Point(left + gg.getScaledWidth() / 2, rowTop + hh / 2), 'center', 'center'); gg.setCoords();
           const r = gg.getBoundingRect(true, true), st = staffAt({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
           if (!st) { y += arrRowH[p] * g; continue; }
-          arrText(label[p], r.left, r.top - (p === 'keys' ? g * 2.9 : p === 'drums' ? g * 2.6 : p === 'pad' ? g * 2.2 : g * 1.1), g * 1.05, { fontWeight: '700', fill: '#6b6597', strokeWidth: 0 });
-          if (p === 'keys' || p === 'pad') addKeySig(gg);
-          const nAcc = p === 'keys' || p === 'pad' ? Object.keys(keyAccidentals(song.key, song.mode)).length : 0;
-          if (s === 0) { gg.sMeter = a.ts; addMeterMarkAt(gg, a.ts, (p === 'keys' || p === 'pad') && nAcc ? 3.9 + nAcc * 1.05 : 2.8); }
+          if (label[p]) arrText(label[p], r.left, r.top - (p === 'keys' ? g * 2.9 : p === 'drums' ? g * 2.6 : p === 'pad' ? g * 2.2 : g * 1.1), g * 1.05, { fontWeight: '700', fill: '#6b6597', strokeWidth: 0 });
+          if (clef) {   // 음자리표 + 조표
+            const cg = noteGroup(buildNote(clef === 'bass' ? 'fclef' : 'gclef', st.gap, { color }), clef === 'bass' ? 'fclef' : 'gclef', { g: st.gap, down: false, head: 'n' }, r.left + st.gap * 0.35, st.top + 2 * st.gap);
+            prepObj(cg); canvas.add(cg); addKeySig(gg);
+          }
+          if (p === 'keys') rhStaff = r;
+          if (p === 'keysL' && rhStaff) {   // 오른손·왼손을 잇는 세로줄(큰보표)
+            const bl = new fabric.Line([r.left, rhStaff.top, r.left, r.top + r.height], { stroke: color, strokeWidth: Math.max(1.5, st.gap * 0.18), selectable: false });
+            const br = new fabric.Path(`M ${r.left - st.gap * 0.5} ${rhStaff.top} Q ${r.left - st.gap * 1.3} ${(rhStaff.top + r.top + r.height) / 4 + rhStaff.top / 2} ${r.left - st.gap * 0.6} ${(rhStaff.top + r.top + r.height) / 2} Q ${r.left - st.gap * 1.3} ${(rhStaff.top + r.top + r.height) * 0.75 - rhStaff.top / 4} ${r.left - st.gap * 0.5} ${r.top + r.height}`, { stroke: color, strokeWidth: Math.max(1.5, st.gap * 0.22), fill: '', selectable: false });
+            const bg = new fabric.Group([bl, br], { objectCaching: false }); prepObj(bg); canvas.add(bg);
+          }
+          const nAcc = clef ? Object.keys(keyAccidentals(song.key, song.mode)).length : 0;
+          if (s === 0) { gg.sMeter = a.ts; addMeterMarkAt(gg, a.ts, clef ? 4.4 + nAcc * 1.05 : 2.8); }
           const xAt = b => {
             const j = Math.min(n - 1, Math.floor(b / B + 1e-6) - from), L = lay[j];
             let c = 0; for (let k = 0; k < j; k++) c += barWs[k];
             const x0 = r.left + c * r.width, x1 = x0 + barWs[j] * r.width;
-            const a0 = x0 + st.gap * (j === 0 ? (2.6 + nAcc * 1.05 + (s === 0 ? 2.2 : 0) + 0.6) : 1.0), z1 = x1 - st.gap * 0.6;
+            const a0 = x0 + st.gap * (j === 0 ? ((clef ? 3.3 : 2.6) + nAcc * 1.05 + (s === 0 ? 2.2 : 0) + 0.6) : 1.0), z1 = x1 - st.gap * 0.6;
             const k = L.on.findIndex(o => Math.abs(o - b) < 1e-3); let acc = 0; for (let q = 0; q < Math.max(0, k); q++) acc += L.w[q];
             return a0 + (acc / L.sum) * Math.max(st.gap, z1 - a0);
           };
           const inSys = h2 => h2[0] >= from * B - 1e-6 && h2[0] < (from + n) * B - 1e-6;
-          if (p === 'keys' || p === 'pad') {
-            a[p].filter(inSys).forEach(([b, d, nm]) => arrPitch(st, xAt(b), nm, d, +(b - from * B).toFixed(4)));
-            if (p === 'keys' || !parts.includes('keys')) for (let j = 0; j < n; j++) {   // 코드 이름: 마디 위
+          if (p === 'keys' || p === 'pad' || p === 'keysL') {
+            const list = (a[p] || []).filter(inSys), byB = new Map();
+            list.forEach(n2 => { const k2 = n2[0]; if (!byB.has(k2)) byB.set(k2, []); byB.get(k2).push(n2); });
+            byB.forEach(ns => {   // 같은 박의 화음은 기둥 방향을 맞춰서
+              const ks = ns.map(n2 => pitchK(n2[2], clef)).filter(v => v != null); const down = ks.length ? ks.reduce((x2, y2) => x2 + y2, 0) / ks.length <= 4 : null;
+              if (ns.length < 2 || !hasStem(DURS[ns[0][1]] ? ns[0][1] : 'q')) { ns.forEach(([b, d, nm]) => arrPitch(st, xAt(b), nm, d, +(b - from * B).toFixed(4), clef, down)); return; }
+              // 화음: 기둥 끝 쪽 음만 기둥·꼬리, 나머지는 머리만 + 머리들을 잇는 기둥
+              const withK = ns.map(n2 => [n2, pitchK(n2[2], clef)]).filter(x2 => x2[1] != null).sort((x2, y2) => x2[1] - y2[1]);
+              if (!withK.length) return;
+              const holder = down ? withK[withK.length - 1] : withK[0];
+              withK.forEach(([[b, d, nm]]) => arrPitch(st, xAt(b), nm, d, +(b - from * B).toFixed(4), clef, down, [b, d, nm] !== holder[0] && !(b === holder[0][0] && nm === holder[0][2])));
+              const g2 = st.gap, x2 = xAt(withK[0][0][0]) + (down ? -0.57 : 0.57) * g2, yA = st.top + withK[0][1] * g2 / 2, yB = st.top + withK[withK.length - 1][1] * g2 / 2;
+              if (yB - yA > 0.5) { const ln = new fabric.Line([x2, yA, x2, yB], { stroke: color, strokeWidth: 0.12 * g2, selectable: false }); prepObj(ln); canvas.add(ln); }
+            });
+            if (p === 'keys' || (p === 'pad' && !parts.includes('keys'))) for (let j = 0; j < n; j++) {   // 코드 이름: 마디 위
               const cs = (a.chords[from + j] || '').split(/\s+/).filter(Boolean);
               cs.forEach((c, q) => arrText(pretty(c), xAt((from + j) * B + q * B / cs.length), st.top - st.gap * 1.9, st.gap * 1.45, { originX: 'left' }));
             }
@@ -2798,7 +2826,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
         } else { fix(cloned); canvas.add(cloned); }
         canvas.setActiveObject(cloned);
         canvas.requestRenderAll();
-      }, ['hl', 'fillMode', 'note', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'tabNum', '_old', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy', 'drumPart', 'keySig', 'drumVel', 'drumFlam', 'dBeat', 'sBarWs', 'sMeter', 'sInst', 'sSys']);
+      }, ['hl', 'fillMode', 'note', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'tabNum', '_old', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy', 'drumPart', 'keySig', 'drumVel', 'drumFlam', 'dBeat', 'sBarWs', 'sMeter', 'sInst', 'sSys', 'sClef']);
     }
     const duplicate = () => {
       const a = canvas.getActiveObject();
@@ -2870,6 +2898,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       <button data-sm="dup" title="복사 (Ctrl+D)"><i data-lucide="copy"></i><span>복사</span></button>
       <button data-sm="nudge" class="sm-nudge" title="화살표로 조금씩 옮기기"><i data-lucide="move"></i><span>미세 이동</span></button>
       <button data-sm="play" class="sm-play" title="이 악보를 소리로 들어 보기"><i data-lucide="play"></i><span>연주 듣기</span></button>
+      <button data-sm="click" class="sm-click" title="연주 듣기·전체 연주에 메트로놈 소리 함께 켜기·끄기"><i data-lucide="timer"></i><span>메트로놈</span></button>
       <button data-sm="alpha" class="sm-alpha" title="투명도"><i data-lucide="droplet"></i><span>투명도</span></button>
       <button data-sm="done" title="선택 해제"><i data-lucide="check"></i></button>
       <div class="sm-alpha-row" hidden><input type="range" min="10" max="100" step="5" value="100" aria-label="투명도"><b>100%</b></div>
@@ -2891,7 +2920,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       $('.sm-nudge', selMenu).classList.toggle('on', padOn);
       $('.sm-edit', selMenu).hidden = !canEditText(o);
       const selStaffs = canvas.getActiveObjects().filter(x => x.staff);
-      $('.sm-play', selMenu).hidden = !selStaffs.length;
+      $('.sm-play', selMenu).hidden = !selStaffs.length; $('.sm-click', selMenu).hidden = !selStaffs.length; $('.sm-click', selMenu).classList.toggle('on', localStorage.getItem('playClick') !== '0');
       { const sp = $('.sm-play span', selMenu); if (sp && !$('.sm-play', selMenu).classList.contains('on')) sp.textContent = selStaffs.length > 1 ? '전체 연주' : '연주 듣기'; }
       if (selMenu.hidden) { alphaRow.hidden = true; $('.sm-alpha', selMenu).classList.remove('on'); return; }
       if (!alphaRow.hidden) syncAlpha();
@@ -2919,6 +2948,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       if (a === 'del') $('.del-sel', el).click();
       else if (a === 'edit') startTextEdit(canvas.getActiveObject());
       else if (a === 'dup') duplicate();
+      else if (a === 'click') { const on = localStorage.getItem('playClick') === '0'; localStorage.setItem('playClick', on ? '1' : '0'); b.classList.toggle('on', on); paintClick(); toast(on ? '메트로놈 켜짐 — 연주할 때 한 마디 세고 박자마다 딸깍' : '메트로놈 꺼짐'); }
       else if (a === 'play') {
         const sel = canvas.getActiveObjects().filter(x => x.staff);
         if (sel.length === 1) playStaff(sel[0], b);
@@ -2981,18 +3011,12 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     const isPitched = t => !!(FIGS[t] || ({ w: 1, h: 1, q: 1, e: 1, s: 1, hd: 1, qd: 1, ed: 1 })[t]);
     // 오선 자리(k: 맨 윗줄 0, 반 칸씩 +1) → MIDI. 곡의 조표 + 그 마디 앞에 붙인 ♯·♭·♮ 반영
     const kLetter = k => ['F', 'E', 'D', 'C', 'B', 'A', 'G'][((k % 7) + 7) % 7];
-    const kMidi = (k, acc) => { const L = kLetter(k), oct = 5 - Math.floor((k + 3) / 7); const a = acc != null ? acc : (keyAccidentals(song.key, song.mode)[L] || 0); return nameToMidi(L, oct, a); };
+    // 낮은음자리표(맨 윗줄 A3) 오선이면 자리 → 음이름이 달라짐
+    const kLetterC = (k, clef) => clef === 'bass' ? ['A', 'G', 'F', 'E', 'D', 'C', 'B'][((k % 7) + 7) % 7] : kLetter(k);
+    const kOct = (k, clef) => clef === 'bass' ? 3 - Math.floor((k + 1) / 7) : 5 - Math.floor((k + 3) / 7);
+    const kMidi = (k, acc, clef) => { const L = kLetterC(k, clef), oct = kOct(k, clef); const a = acc != null ? acc : (keyAccidentals(song.key, song.mode)[L] || 0); return nameToMidi(L, oct, a); };
     const BEATS = { w: 4, h: 2, q: 1, e: 0.5, s: 0.25, hd: 3, qd: 1.5, ed: 0.75, rw: 4, rh: 2, rq: 1, re: 0.5, rs: 0.25 };
-    function playStaff(t, btn) {
-      if (playBtn) { const same = playBtn === btn; stopPlay(); if (same) return; }
-      const { ev } = staffEvents(t);
-      if (!ev.length) { toast(t.staffTab ? '이 TAB 악보에 넣은 숫자가 없어요' : '이 악보에 넣은 음표가 없어요'); return; }
-      ev.sort((a, b) => a[0] - b[0]);
-      const t0 = ev[0][0];
-      playBtn = btn; btn.classList.add('on'); btn.innerHTML = '<i data-lucide="square"></i><span>멈춤</span>'; icons();
-      ev.forEach(([w, f]) => playTimers.push(setTimeout(f, (w - t0) * 1000)));
-      playTimers.push(setTimeout(stopPlay, (ev[ev.length - 1][0] - t0) * 1000 + 1200));
-    }
+    function playStaff(t, btn) { playStaffs([t], btn); }
     // 여러 악보 함께 듣기: 같은 단(AI 반주의 한 단, 또는 왼쪽 끝·폭이 같고 붙어 있는 악보)은 동시에, 단은 위에서 아래로 차례로
     function playStaffs(list, btn) {
       if (playBtn) { const same = playBtn === btn; stopPlay(); if (same) return; }
@@ -3018,13 +3042,15 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
         }
         at += len;
       });
-      if (!notes) { toast('고른 악보에 넣은 음표가 없어요'); return; }
+      if (!notes) { toast(list.length > 1 ? '고른 악보에 넣은 음표가 없어요' : list[0].staffTab ? '이 TAB 악보에 넣은 숫자가 없어요' : '이 악보에 넣은 음표가 없어요'); return; }
       all.sort((a, b) => a[0] - b[0]);
       const t0 = 0;
-      playBtn = btn; btn.hidden = false; clickBtn.hidden = false; btn.classList.add('on'); btn.innerHTML = '<i data-lucide="square"></i><span>전체 연주 멈춤</span>'; icons();
+      const floating = btn === playAllBtn;
+      playBtn = btn; if (floating) { btn.hidden = false; clickBtn.hidden = false; } btn.classList.add('on'); btn.innerHTML = `<i data-lucide="square"></i><span>${floating ? '전체 연주 멈춤' : '멈춤'}</span>`; icons();
       all.forEach(([w, f]) => playTimers.push(setTimeout(f, (w - t0) * 1000)));
       playTimers.push(setTimeout(stopPlay, (all[all.length - 1][0] - t0) * 1000 + 1500));
-      toast(`악보 ${list.length}개를 ${systems.length}단으로 함께 연주해요${click ? ' (메트로놈 한 마디 세고 시작)' : ''}`);
+      if (list.length > 1) toast(`악보 ${list.length}개를 ${systems.length}단으로 함께 연주해요${click ? ' (메트로놈 한 마디 세고 시작)' : ''}`);
+      else if (click) toast('메트로놈이 한 마디 세고 시작해요');
     }
     function staffEvents(t) {
       const r = t.getBoundingRect(true, true), bars = t.staff || 1;
@@ -3066,8 +3092,8 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
           } else {
             const k = Math.round(((n.y ?? hy) - top) / (gap / 2));
             const dur = Math.min(2.5, Math.max(0.25, (BEATS[n.d] || 1) * beatSec));
-            const midi = kMidi(k, accFor(k, n.x));
-            const kind = t.sInst === 'pad' ? 'pad' : 'piano';
+            const midi = kMidi(k, accFor(k, n.x), t.sClef);
+            const kind = t.sInst === 'pad' ? 'pad' : 'piano';   // 메인 건반(오른손·왼손)은 피아노
             ev.push([when, () => playMidi(midi, { dur: kind === 'pad' ? Math.min(4, (BEATS[n.d] || 1) * beatSec) : dur, kind })]);
           }
         }
@@ -3153,7 +3179,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); $('.redo', el).click(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); $('.save', el).click(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicate(); }
-      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && canvas.getActiveObject()) { canvas.getActiveObject().clone(c => { clip = c; }, ['hl', 'fillMode', 'note', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'tabNum', '_old', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy', 'drumPart', 'keySig', 'drumVel', 'drumFlam', 'dBeat', 'sBarWs', 'sMeter', 'sInst', 'sSys']); toast('복사했어요. Ctrl+V로 붙여넣기'); }
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && canvas.getActiveObject()) { canvas.getActiveObject().clone(c => { clip = c; }, ['hl', 'fillMode', 'note', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'tabNum', '_old', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy', 'drumPart', 'keySig', 'drumVel', 'drumFlam', 'dBeat', 'sBarWs', 'sMeter', 'sInst', 'sSys', 'sClef']); toast('복사했어요. Ctrl+V로 붙여넣기'); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v' && clip) { e.preventDefault(); if (tool !== 'select') setTool('select'); cloneInto(clip, unit() * 20); clip.set({ left: clip.left + unit() * 20, top: clip.top + unit() * 20 }); }
       else if ((e.key === 'Delete' || e.key === 'Backspace') && canvas.getActiveObject()) { e.preventDefault(); $('.del-sel', el).click(); }
       else if (e.key === 'Escape') setTool('select');

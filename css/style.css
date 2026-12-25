@@ -2044,3 +2044,4 @@ body.st-live main > :not(.song-tabs):not(.live-tab) { display: none !important; 
 .note-pop.dragging .np-grip { cursor: grabbing; }
 .play-click-btn { position: absolute; left: 50%; bottom: 68px; transform: translateX(-50%); z-index: 30; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line2); background: var(--surface); color: var(--muted); font-weight: 700; font-size: 12.5px; box-shadow: 0 4px 12px rgba(60,40,120,.15); cursor: pointer; }
 .play-click-btn.on { color: var(--primary); border-color: var(--primary); }
+.sel-menu .sm-click.on { color: var(--primary); }

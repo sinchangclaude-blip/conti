@@ -7,7 +7,7 @@ import { FILLS, meterInfo } from './drumfills.js';
 import { api } from './store.js';
 
 export const ARR_KINDS = [['intro', 'AI 인트로'], ['inter', 'AI 인터루드'], ['ending', 'AI 엔딩']];
-export const ARR_PARTS = [['keys', '건반 1 (멜로디·피아노)'], ['pad', '건반 2 (스트링·브라스)'], ['guitar', '일렉 솔로'], ['bass', '베이스'], ['drums', '드럼']];
+export const ARR_PARTS = [['keys', '메인 건반 (오른손·왼손)'], ['pad', '세컨 건반 (스트링·브라스)'], ['guitar', '일렉 솔로'], ['bass', '베이스'], ['drums', '드럼']];
 export const ARR_FEELS = [['soft', '잔잔하게'], ['mid', '보통'], ['big', '힘있게']];
 export const DURS = { w: 4, hd: 3, h: 2, qd: 1.5, q: 1, ed: 0.75, e: 0.5, s: 0.25 };
 
@@ -87,25 +87,39 @@ export function localArrange({ kind = 'intro', bars = 4, ts = '4/4', key = 'C', 
   let rnd = seed * 9973; const rand = () => { rnd = (rnd * 16807 + 11) % 2147483647; return (rnd % 10000) / 10000; };
   const chords = fitChords(src, kind, bars, key, mode);
   const segs = segments(chords, B), last = bars - 1;
-  const out = { ts, bars, key, mode, chords, keys: [], pad: [], guitar: [], bass: [], drums: [], via: 'rule' };
+  const out = { ts, bars, key, mode, chords, keys: [], keysL: [], pad: [], guitar: [], bass: [], drums: [], via: 'rule' };
   const N = m => midiName(m, fl);
-  // 건반: 코드톤을 부드럽게 이어 가는 오른손 라인
+  // 메인 건반: 오른손(코드 보이싱 + 위 음이 멜로디처럼 이어짐) · 왼손(근음·5도·옥타브 반주) — 그대로 반주할 수 있게
   if (parts.includes('keys')) {
-    let prev = 72;
+    let prevTop = 72;
+    const voice = (pcs, top) => {   // 위 음 top 아래로 코드톤 2개 더(2도 겹침은 빼기)
+      const v = [top]; for (let m = top - 1; m >= top - 12 && v.length < 3; m--) if (pcs.includes(((m % 12) + 12) % 12) && v[v.length - 1] - m >= 3) v.push(m);
+      return v.reverse();
+    };
     segs.forEach(([s, L, c, bi]) => {
       const p = parseChord(c); if (!p) return;
-      const pcs = p.tones.map(t => (p.root + t) % 12), ns = inRange(pcs, 62, 81);
-      const top = nearest(ns, prev), below = inRange(pcs, 52, top - 1), b1 = below[below.length - 1] ?? top, b2 = below[below.length - 2] ?? b1;
+      const pcs = [...new Set(p.tones.map(t => (p.root + t) % 12))];
+      const tops = inRange(pcs.slice(0, 4), 67, 79), top = nearest(tops, prevTop), alt = nearest(tops.filter(m => m !== top), top + (rand() < 0.5 ? 3 : -3)) ?? top;
+      prevTop = top;
+      const ch = voice(pcs, top), ch2 = voice(pcs, alt);
       const finalBar = kind === 'ending' && bi === last;
-      let pat;
-      if (finalBar) pat = [[0, L >= 4 ? 'w' : L >= 3 ? 'hd' : 'h', top]];
-      else if (feel === 'soft') pat = L >= 4 ? [[0, 'h', top], [2, 'h', b1]] : L >= 3 ? (cmp ? [[0, 'qd', top], [1.5, 'qd', b1]] : [[0, 'h', top], [2, 'q', b1]]) : [[0, L >= 2 ? 'h' : 'q', top]];
-      else if (cmp) pat = L >= 3 ? [[0, 'e', b2], [0.5, 'e', b1], [1, 'e', top], [1.5, 'e', b1], [2, 'e', top], [2.5, 'e', b1]].slice(0, L / 0.5) : [[0, 'qd', top]];
-      else if (L >= 4) pat = feel === 'big' ? [[0, 'qd', top], [1.5, 'e', b1], [2, 'e', top], [2.5, 'e', b1], [3, 'q', b2]] : [[0, 'qd', top], [1.5, 'e', b1], [2, 'q', b2], [3, 'q', b1]];
-      else if (L >= 3) pat = [[0, 'q', top], [1, 'q', b1], [2, 'q', b2]];
-      else pat = [[0, 'qd', top], [1.5, 'e', b1]];
-      pat.forEach(([o, d, m]) => { if (o < L) out.keys.push([+(s + o).toFixed(4), d, N(m)]); });
-      prev = top + (rand() < 0.3 ? 2 : 0);
+      let rh;
+      if (finalBar) rh = [[0, L >= 4 ? 'w' : L >= 3 ? 'hd' : 'h', ch]];
+      else if (cmp) rh = L >= 3 ? (feel === 'soft' ? [[0, 'hd', ch]].slice(0, 1) : [[0, 'qd', ch], [1.5, 'qd', ch2]]) : [[0, 'qd', ch]];
+      else if (feel === 'soft') rh = L >= 4 ? [[0, 'h', ch], [2, 'h', ch2]] : L >= 3 ? [[0, 'hd', ch]] : [[0, L >= 2 ? 'h' : 'q', ch]];
+      else if (feel === 'big') rh = L >= 4 ? [[0, 'q', ch], [1, 'e', ch], [1.5, 'q', ch2], [2.5, 'e', ch2], [3, 'q', ch]] : L >= 3 ? [[0, 'q', ch], [1, 'q', ch2], [2, 'q', ch]] : [[0, 'q', ch], [1, 'q', ch2]];
+      else rh = L >= 4 ? [[0, 'qd', ch], [1.5, 'e', ch2], [2, 'h', ch]] : L >= 3 ? [[0, 'h', ch], [2, 'q', ch2]] : [[0, 'qd', ch], [1.5, 'e', ch2]];
+      rh.forEach(([o, d, notes]) => { if (o < L) notes.forEach(m => out.keys.push([+(s + o).toFixed(4), d, N(m)])); });
+      // 왼손
+      const root = nearest(inRange([p.bass], 36, 48), 43), fifth = root + 7, oct = root + 12;
+      let lh;
+      if (finalBar) lh = [[0, L >= 4 ? 'w' : L >= 3 ? 'hd' : 'h', [root, oct]]];
+      else if (cmp) lh = L >= 3 ? [[0, 'e', [root]], [0.5, 'e', [fifth]], [1, 'e', [oct]], [1.5, 'e', [oct + 4 - (pcs.includes((p.root + 3) % 12) ? 1 : 0)]], [2, 'e', [oct]], [2.5, 'e', [fifth]]] : [[0, 'qd', [root]]];
+      else if (feel === 'soft') lh = L >= 4 ? [[0, 'w', [root, fifth]]] : L >= 3 ? [[0, 'hd', [root, fifth]]] : [[0, L >= 2 ? 'h' : 'q', [root, fifth]]];
+      else if (feel === 'big') lh = L >= 4 ? [[0, 'e', [root, oct]], [0.5, 'e', [root, oct]], [1, 'q', [root, oct]], [2, 'e', [root, oct]], [2.5, 'e', [root, oct]], [3, 'q', [root, oct]]] : L >= 3 ? [[0, 'q', [root, oct]], [1, 'q', [root, oct]], [2, 'q', [root, oct]]] : [[0, 'q', [root, oct]], [1, 'q', [root, oct]]];
+      else lh = L >= 4 ? [[0, 'qd', [root]], [1.5, 'e', [fifth]], [2, 'h', [oct]]] : L >= 3 ? [[0, 'q', [root]], [1, 'q', [fifth]], [2, 'q', [oct]]] : [[0, 'qd', [root]], [1.5, 'e', [fifth]]];
+      if (cmp && L >= 6) lh = [...lh, ...lh.map(([o, d, n]) => [o + 3, d, n])];
+      lh.forEach(([o, d, notes]) => { if (o < L) notes.forEach(m => out.keysL.push([+(s + o).toFixed(4), d, N(m)])); });
     });
   }
   // 건반 2: 스트링·브라스 패드 — 코드를 길게(3음, 가까운 자리로 이어 가기)
@@ -218,6 +232,7 @@ export function cleanArrangement(o, spec) {
     ts: spec.ts, bars: spec.bars, key: spec.key, mode: spec.mode,
     chords: chords.length === spec.bars ? chords : fitChords(chords, spec.kind, spec.bars, spec.key, spec.mode),
     keys: spec.parts.includes('keys') ? cleanNotes(o.keys, total, 55, 88) : [],
+    keysL: spec.parts.includes('keys') ? cleanNotes(o.keysL || o.left || o.lh, total, 28, 64) : [],
     pad: spec.parts.includes('pad') ? cleanNotes(o.pad, total, 52, 81) : [],
     guitar: spec.parts.includes('guitar') ? cleanNotes(o.guitar, total, 52, 88) : [],
     bass: spec.parts.includes('bass') ? cleanNotes(o.bass, total, 28, 55) : [],
@@ -244,7 +259,8 @@ export async function makeArrangement(spec, { images = [], useAI = true } = {}) 
     const got = spec.parts.filter(p => (a[p] || []).length);
     if (got.length) {
       const miss = spec.parts.filter(p => !(a[p] || []).length);   // 빠진 파트는 규칙으로 채움
-      if (miss.length) { const l = localArrange({ ...spec, parts: miss, chords: a.chords }); miss.forEach(p => a[p] = l[p]); }
+      if (spec.parts.includes('keys') && !(a.keysL || []).length && !miss.includes('keys')) { a.keysL = localArrange({ ...spec, parts: ['keys'], chords: a.chords }).keysL; }
+      if (miss.length) { const l = localArrange({ ...spec, parts: miss, chords: a.chords }); miss.forEach(p => { a[p] = l[p]; if (p === 'keys') a.keysL = l.keysL; }); }
       return a;
     }
   }
