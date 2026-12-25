@@ -304,7 +304,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     const setState = t => $('.save-state', el).textContent = t;
     const markDirty = () => { dirty = true; setState('저장 안 됨'); };
     // 글자 주석의 글자별 꾸밈(styles)이 글자와 어긋나 있으면(예전 버전·다른 기기에서 저장) 저장하다 멈추지 않게 꾸밈만 비우고 다시
-    const SNAP_PROPS = ['hl', 'tempo', 'sf', 'sfPos', 'sfColorSet', 'sfMark', 'fillMode', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'note', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy'];
+    const SNAP_PROPS = ['hl', 'tempo', 'sf', 'sfPos', 'sfColorSet', 'sfMark', 'fillMode', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'note', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy', 'tabNum', 'drumPart', 'keySig'];
     const objJson = o => {
       try { return o.toObject(SNAP_PROPS); }
       catch (e) {
@@ -1179,6 +1179,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     canvas.on('mouse:up', () => {
       if (!staffDrop) return;
       const { g, after } = staffDrop; staffDrop = null; canvas.selection = tool === 'select';
+      addKeySig(g);
       canvas.setActiveObject(g); canvas.requestRenderAll(); pushHist();
       if (after) after(g);
     });
@@ -1220,6 +1221,22 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       restoring = true; canvas.remove(o); canvas.insertAt(g, idx); restoring = false;
       canvas.setActiveObject(g); canvas.requestRenderAll(); pushHist();
       return g;
+    }
+    // 조표: 곡 키에 맞는 ♯·♭을 오선지 앞쪽에 그림(악보와 함께 움직이는 별도 주석)
+    const SHARP_K = [0, 3, -1, 2, 5, 1, 4], FLAT_K = [4, 1, 5, 2, 6, 3, 7];   // 높은음자리표 기준 자리(맨 윗줄 0, 반 칸 1)
+    function addKeySig(o) {
+      if (!o || !o.staff || o.staffDrum || o.staffTab || o.staffLines === 1) return;
+      staffMembers(o).filter(m => m.keySig).forEach(m => canvas.remove(m));
+      const acc = keyAccidentals(song.key, song.mode), n = Object.keys(acc).length;
+      if (!n) { canvas.requestRenderAll(); return; }
+      const sharp = Object.values(acc)[0] > 0, ks = (sharp ? SHARP_K : FLAT_K).slice(0, n);
+      const r = o.getBoundingRect(true, true), st = staffAt({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+      if (!st) return;
+      const g = st.gap, col = o.sColor || color, x0 = r.left + g * 2.6;
+      const objs = [];
+      ks.forEach((k, i) => buildNote(sharp ? 'sharp' : 'flat', g, { color: col }).forEach(ob => { ob.set({ left: ob.left + x0 + i * g * 1.05, top: ob.top + st.top + k * g / 2 }); objs.push(ob); }));
+      const grp = new fabric.Group(objs, { objectCaching: false, keySig: true });
+      prepObj(grp); canvas.add(grp); canvas.requestRenderAll();
     }
     $('.bb-plus', barBar).onclick = () => { const o = staffSel(); if (o) resizeStaff(o, 1); };
     $('.bb-minus', barBar).onclick = () => { const o = staffSel(); if (o) resizeStaff(o, -1); };
@@ -1268,6 +1285,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
           const badge = $('.ed-title .badge.key', el); if (badge) badge.textContent = keyName(k, m);
           window.dispatchEvent(new CustomEvent('sela-song-updated', { detail: { id: song.id } }));
           toast(`조성을 ${keyName(k, m)}(으)로 정했어요 — 음표 소리에 조표(♯·♭)가 붙어요`);
+          canvas.getObjects().filter(o => o.staff && !o.staffDrum && !o.staffTab && o.staffLines !== 1).forEach(addKeySig);   // 넣어 둔 오선지 조표도 바꿈
           paintKey(); drawChords && drawChords();
         };
       } else {
@@ -2243,7 +2261,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
         } else { fix(cloned); canvas.add(cloned); }
         canvas.setActiveObject(cloned);
         canvas.requestRenderAll();
-      }, ['hl', 'fillMode', 'note', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'tabNum', '_old', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy']);
+      }, ['hl', 'fillMode', 'note', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'tabNum', '_old', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy', 'drumPart', 'keySig']);
     }
     const duplicate = () => {
       const a = canvas.getActiveObject();
@@ -2546,7 +2564,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); $('.redo', el).click(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); $('.save', el).click(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicate(); }
-      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && canvas.getActiveObject()) { canvas.getActiveObject().clone(c => { clip = c; }, ['hl', 'fillMode', 'note', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'tabNum', '_old', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy']); toast('복사했어요. Ctrl+V로 붙여넣기'); }
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && canvas.getActiveObject()) { canvas.getActiveObject().clone(c => { clip = c; }, ['hl', 'fillMode', 'note', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'tabNum', '_old', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy', 'drumPart', 'keySig']); toast('복사했어요. Ctrl+V로 붙여넣기'); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v' && clip) { e.preventDefault(); if (tool !== 'select') setTool('select'); cloneInto(clip, unit() * 20); clip.set({ left: clip.left + unit() * 20, top: clip.top + unit() * 20 }); }
       else if ((e.key === 'Delete' || e.key === 'Backspace') && canvas.getActiveObject()) { e.preventDefault(); $('.del-sel', el).click(); }
       else if (e.key === 'Escape') setTool('select');
