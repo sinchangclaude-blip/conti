@@ -720,11 +720,25 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     }
     $('.tools', el).onclick = e => { const b = e.target.closest('[data-tool]'); if (!b) return; if (el._cancelStaffArm) el._cancelStaffArm(); if (b.dataset.tool === 'tsig') return pickTimeSig(); setTool(b.dataset.tool); if (b.dataset.tool === 'stamp') pickStamp(); else if (b.dataset.tool === 'chord') pickChord(); };
     // ---- 박자표: 여러 박자 중 고르면 → 악보를 눌러 넣기(또는 선택한 자리 옆에 바로) ----
+    // 지운 템포 표시(♩=BPM)를 다시 넣기 — 다시 자동으로 넣도록 표시도 되돌림
+    async function reAddTempo() {
+      delete song.tempoMark;
+      try { const s2 = await getSong(song.id); if (s2 && s2.tempoMark === false) { delete s2.tempoMark; await saveSong(s2); } } catch {}
+      canvas.getObjects().filter(o => o.tempo).forEach(o => { restoring = true; canvas.remove(o); restoring = false; });
+      fabric.util.enlivenObjects([tempoObject(song, imgW)], ([o]) => {
+        prepObj(o); canvas.add(o); setTool('select'); canvas.setActiveObject(o); canvas.requestRenderAll(); markDirty();
+        toast(`♩=${song.bpm} 템포 표시를 다시 넣었어요. 끌어서 자리를 옮길 수 있어요`);
+      });
+    }
     function pickTimeSig() {
       const tsHtml = t => t === 'C' || t === '¢' ? `<b class="ts-sym">${t}</b><small>${t === 'C' ? '4/4 (C)' : '2/2 (¢)'}</small>` : `<span class="ts-frac"><b>${t.split('/')[0]}</b><b>${t.split('/')[1]}</b></span>`;
-      const body = h(`<div class="ts-grid">${TIME_SIGS.map(t => `<button type="button" class="ts-btn" data-ts="${t}" title="${t}">${tsHtml(t)}</button>`).join('')}</div><p class="muted small" style="margin:10px 0 0">고른 뒤 악보에서 넣을 자리를 누르세요. 여러 번 누르면 여러 군데 넣어요.</p>`);
+      const tempoBtn = +song.bpm > 0 ? `<button type="button" class="btn ghost ts-tempo" style="width:100%;margin-bottom:10px">♩ 템포 표시 넣기 <b>(♩=${song.bpm})</b></button>` : `<button type="button" class="btn ghost ts-tempo-tap" style="width:100%;margin-bottom:10px">♩ 템포가 없어요 — 메트로놈 탭 템포로 정하기</button>`;
+      const body = h(`<div>${tempoBtn}<div class="ts-grid">${TIME_SIGS.map(t => `<button type="button" class="ts-btn" data-ts="${t}" title="${t}">${tsHtml(t)}</button>`).join('')}</div><p class="muted small" style="margin:10px 0 0">고른 뒤 악보에서 넣을 자리를 누르세요. 여러 번 누르면 여러 군데 넣어요.</p></div>`);
       const m = modal({ title: '박자 넣기', body, className: 'ts-modal', actions: [{ label: '닫기', cls: 'ghost' }] });
-      body.addEventListener('click', e => { const b = e.target.closest('[data-ts]'); if (!b) return; m.close(); STAMP_KIND.set(b.dataset.ts, 'tsig'); if (armed === b.dataset.ts) armed = ''; useStamp(b.dataset.ts); toast(`${b.dataset.ts} — 악보에서 넣을 자리를 누르세요`); });
+      body.addEventListener('click', async e => {
+        if (e.target.closest('.ts-tempo')) { m.close(); await reAddTempo(); return; }
+        if (e.target.closest('.ts-tempo-tap')) { m.close(); const { openTools, setToolSong } = await import('./tools.js'); setToolSong(song); openTools('metro'); return; }
+        const b = e.target.closest('[data-ts]'); if (!b) return; m.close(); STAMP_KIND.set(b.dataset.ts, 'tsig'); if (armed === b.dataset.ts) armed = ''; useStamp(b.dataset.ts); toast(`${b.dataset.ts} — 악보에서 넣을 자리를 누르세요`); });
     }
     $('.colors', el).onclick = e => {
       if (e.target.closest('.picker-btn')) { startPicking(); return; }
