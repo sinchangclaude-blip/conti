@@ -1937,3 +1937,8 @@ body.st-live main > :not(.song-tabs):not(.live-tab) { display: none !important; 
 .tidy-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 6px; border-top: 1px solid var(--line); }
 .tidy-foot .btn.danger { background: #d61f33; color: #fff; border-color: #d61f33; }
 .tidy-foot .btn.danger:disabled { opacity: .45; }
+/* 도구 창 자동 크기: 악보를 만지면 작게(안쪽은 스크롤), 도구를 만지면 다시 크게 */
+.tool-float { transition: max-height .25s ease; }
+.tool-float .tf-body { overflow: auto; min-height: 0; }
+.tool-float.shrunk { max-height: 32vh !important; }
+.tool-float.shrunk .tf-bar::after { content: '눌러서 크게'; position: absolute; right: 48px; top: 14px; font-size: 11px; opacity: .55; pointer-events: none; }

@@ -32,6 +32,7 @@ export function openTools(toolId) {
   if (tp && !document.contains(tp)) { tp = null; cleanup = null; }
   if (tp && !toolId) { closeTools(); return; }   // 다시 누르면 닫기
   if (!tp) build();
+  tp.classList.remove('shrunk');
   toolId ? showTool(toolId) : showList();
 }
 
@@ -93,6 +94,18 @@ function showTool(id) {
   icons();
 }
 
+// 자동 크기 전환: 도구 창을 만지면 도구가 크게, 악보(바깥)를 만지면 도구가 작아지고 악보가 크게
+function setShrunk(on) {
+  if (!tp || !document.contains(tp) || tp.classList.contains('shrunk') === on) return;
+  tp.classList.toggle('shrunk', on);
+  setTimeout(fitStage, 260);   // 크기 바뀐 뒤 악보 다시 맞춤(ResizeObserver도 함께)
+}
+document.addEventListener('pointerdown', e => {
+  if (!tp || !document.contains(tp)) return;
+  if (tp.contains(e.target)) { setShrunk(false); return; }
+  if (e.target.closest && e.target.closest('.tools-btn, .modal-back, .toast')) return;
+  setShrunk(true);
+}, true);
 // 전체 화면(프레젠테이션)이 켜지고 꺼질 때 창을 따라 옮김
 document.addEventListener('fullscreenchange', () => { if (tp && document.contains(tp)) host().appendChild(tp); });
 // 도구들 불러오기(서로 순환 참조라 맨 끝에서)
