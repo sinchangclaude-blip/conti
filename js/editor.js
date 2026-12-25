@@ -70,14 +70,13 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     const el = h(`<div class="editor">
       <header class="ed-top">
         <button class="btn ghost back" title="편집기 닫기 (고친 내용은 저장하고 닫아요)"><i data-lucide="arrow-left"></i><span>닫기</span></button>
-        <button class="ed-title" title="곡 정보 수정: 제목·키·유튜브 링크·송폼·가사 등"><b>${esc(song.title)}</b><span class="badge key">${esc(keyName(song.key, song.mode))}</span><i data-lucide="pencil" class="ed-title-pen"></i></button>
+        <button class="ed-title" title="곡 정보 수정: 제목·키·빠르기·유튜브 링크·송폼·가사·폴더"><b>${esc(song.title)}</b><span class="badge key">${esc(keyName(song.key, song.mode))}</span><i data-lucide="info" class="ed-title-pen"></i></button>
         <div class="ed-pages"></div>
         <div class="ed-ver">
           <select class="ver-select" title="주석 버전"></select>
           <button class="icon-btn ver-menu" title="버전 관리"><i data-lucide="more-vertical"></i></button>
         </div>
         <button class="btn ghost sm tools-btn" title="연주 도구: 메트로놈·튜너·건반·코드 따기"><span class="tb-emoji" aria-hidden="true">🧰</span><span>연주</span></button>
-        <button class="btn ghost sm song-info" title="곡 정보 수정: 제목·키·유튜브 링크·송폼·가사·폴더"><i data-lucide="info"></i><span>곡 정보</span></button>
         <button class="memo-add" title="개인메모: 악기(피아노·드럼 등)를 고르고 내 메모를 따로 써요. 기본 주석은 바뀌지 않아요">✏️ 개인메모</button>
         <button class="btn ghost sm songform-btn" title="송폼을 악보 위나 아래에 글자로 넣기"><i data-lucide="list-ordered"></i><span>송폼</span></button>
         <button class="btn ghost sm ui-mode" title="도구 막대: 최소 보기 ↔ 전체 보기"></button>
@@ -1773,7 +1772,6 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
         if (song.songForm && !canvas.getObjects().some(o => o.sfMark)) { if (await aiSectionMarks(song.songForm)) { markDirty(); save(true); } }
       }
     };
-    $('.song-info', el).onclick = openSongInfo;
     $('.ed-title', el).onclick = openSongInfo;
 
     // ---- 펜으로 문질러 지우기(스크래치): 펜 옆 버튼 신호를 안 주는 기기(갤럭시 일부)도 지울 수 있게 ----
