@@ -1393,6 +1393,11 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
         const v = Math.round(((ev.clientY - y0) / per + start) * 2) / 2;   // 반 칸(줄·칸) 단위
         if (v === last) return;
         last = v; base[i] = v; o = rebuildFig(o, base); changed = true; updFigHandles();
+        try {   // 바꾼 음 소리 들려주기
+          const c = o.getCenterPoint(), hy = c.y + (o.nLy || 0) * (o.scaleY || 1) + v * o.nG * (o.scaleY || 1);
+          const st = staffAt({ x: c.x, y: hy });
+          if (st && !st.drum && !st.tab) playMidi(kMidi(Math.round((hy - st.top) / (st.gap / 2))), { dur: 0.5 });
+        } catch {}
       };
       const up = () => {
         hd.removeEventListener('pointermove', mv); hd.removeEventListener('pointerup', up); hd.removeEventListener('pointercancel', up);
@@ -2595,7 +2600,8 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
         if (!m.note || !isPitched(m.note)) continue;
         const hx = c.x + (m.nLx || 0) * (m.scaleX || 1), hy = c.y + (m.nLy || 0) * (m.scaleY || 1);
         const ng = (m.nG || gap) * (m.scaleX || 1);
-        const seq = FIGS[m.note] ? figLayout(m.note).map(n => ({ x: hx + n.x * ng, d: n.d, rest: n.rest })) : [{ x: hx, d: m.note }];
+        const ys = m.nYs || [], sy = m.scaleY || 1;   // 묶음 음표: 음마다 끌어서 바꾼 높이(줄 간격 단위)
+        const seq = FIGS[m.note] ? figLayout(m.note).map(n => ({ x: hx + n.x * ng, d: n.d, rest: n.rest, y: hy + ((+ys[n.i]) || 0) * (m.nG || gap) * sy })) : [{ x: hx, d: m.note, y: hy }];
         let off = 0;
         for (const n of seq) {
           const when = (m.dBeat != null ? m.dBeat * beatSec : tAt(seq.length > 1 ? hx : n.x)) + off * beatSec;
@@ -2607,7 +2613,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
             const dv = m.drumVel ?? 0.8, df = !!m.drumFlam;
             ev.push([when, () => playDrum(part, dv, df)]);
           } else {
-            const k = Math.round((hy - top) / (gap / 2));
+            const k = Math.round(((n.y ?? hy) - top) / (gap / 2));
             const dur = Math.min(2.5, Math.max(0.25, (BEATS[n.d] || 1) * beatSec));
             const midi = kMidi(k, accFor(k, n.x));
             ev.push([when, () => playMidi(midi, { dur })]);
