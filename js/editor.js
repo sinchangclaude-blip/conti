@@ -1346,7 +1346,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       if (tabGhost) { restoring = true; canvas.remove(tabGhost.grp); restoring = false; }
       const grp = buildTabNum(sp, true);
       restoring = true; canvas.add(grp); restoring = false;
-      tabGhost = { grp, sp };
+      tabGhost = { grp, sp }; tabPop.classList.add('ghosting');
       canvas.requestRenderAll();
       if (sp.k !== null) {
         const v = canvas.viewportTransform, cr = canvas.upperCanvasEl.getBoundingClientRect(), sr = stage.getBoundingClientRect();
@@ -1360,7 +1360,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       if (!tabGhost) return;
       const sp = tabGhost.sp;
       restoring = true; canvas.remove(tabGhost.grp); restoring = false;
-      tabGhost = null; pitchTip.hidden = true;
+      tabGhost = null; pitchTip.hidden = true; tabPop.classList.remove('ghosting');
       if (commit) { const grp = buildTabNum(sp, false); prepObj(grp); canvas.add(grp); }
       canvas.requestRenderAll();
     }
@@ -1994,9 +1994,11 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     stage.addEventListener('pointercancel', endPtr, true);
     const clampZoom = z => { const f = fitVpt()[0]; return Math.min(f * 8, Math.max(f * 0.5, z)); };
     // 마우스 휠: 위아래로 넘겨 보기 · Ctrl(⌘)+휠 또는 터치패드 두 손가락 벌리기: 확대·축소
+    // 아래쪽에 숫자·음표 고르기 창이 떠 있으면 그 높이만큼 악보를 더 올려 볼 수 있게(창에 가려지지 않게)
+    const popPad = () => { const pp = [...el.querySelectorAll('.note-pop')].find(x => !x.hidden && x.offsetHeight); return pp ? pp.offsetHeight + 16 : 40; };
     const panLimit = v => {
-      const H = canvas.getHeight(), W = canvas.getWidth(), ch = imgH * v[0], cw = imgW * v[0];
-      v[5] = ch > H ? Math.min(40, Math.max(H - ch - 40, v[5])) : (H - ch) / 2;
+      const H = canvas.getHeight(), W = canvas.getWidth(), ch = imgH * v[0], cw = imgW * v[0], pb = popPad();
+      v[5] = ch + pb > H ? Math.min(40, Math.max(H - ch - pb, v[5])) : (H - ch) / 2;
       v[4] = cw > W ? Math.min(40, Math.max(W - cw - 40, v[4])) : (W - cw) / 2;
       return v;
     };

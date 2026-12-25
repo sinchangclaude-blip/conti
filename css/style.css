@@ -1953,3 +1953,17 @@ body.st-live main > :not(.song-tabs):not(.live-tab) { display: none !important; 
 @media (max-width: 600px) and (orientation: portrait) {
   .editor .ed-toolbar { transition: max-height .22s ease; }
 }
+/* TAB 숫자 창: 끌어다 놓는 동안 흐리게(악보가 보이게) */
+.tab-pop.ghosting { opacity: .18; pointer-events: none; transition: opacity .12s; }
+/* 폰: TAB 숫자 창을 한 줄로(옆으로 밀어서 고르기) — 악보를 덜 가리게 */
+@media (max-width: 760px) {
+  .tab-pop { padding: 4px 6px 6px; }
+  .tab-pop .np-head { flex-wrap: nowrap; gap: 6px; margin-bottom: 4px; }
+  .tab-pop .tp-title { font-size: 12.5px; white-space: nowrap; }
+  .tab-pop .dp-staff { height: 28px; padding: 0 8px; font-size: 12px; white-space: nowrap; }
+  .tab-pop .np-close { margin-left: auto; }
+  .tab-pop .tp-body { display: flex !important; gap: 4px; overflow-x: auto !important; overflow-y: hidden !important; padding-bottom: 2px; scrollbar-width: thin; }
+  .tab-pop .tp-nums, .tab-pop .tp-syms { flex-wrap: nowrap; flex: none; }
+  .tab-pop .tp-syms { margin: 0; padding: 0 0 0 6px; border-top: 0; border-left: 1px solid var(--line); }
+  .tab-pop .tp-n { width: 38px; height: 38px; flex: none; font-size: 15px; }
+}
