@@ -1,1 +1,1 @@
-export const APP_VERSION = '3.98.2';   // sw.js 의 CACHE 버전과 같게
+export const APP_VERSION = '3.99.0';   // sw.js 의 CACHE 버전과 같게

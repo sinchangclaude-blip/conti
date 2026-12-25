@@ -80,7 +80,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
         <button class="btn ghost sm song-info" title="곡 정보 수정: 제목·키·유튜브 링크·송폼·가사·폴더"><i data-lucide="info"></i><span>곡 정보</span></button>
         <button class="memo-add" title="개인메모: 악기(피아노·드럼 등)를 고르고 내 메모를 따로 써요. 기본 주석은 바뀌지 않아요">✏️ 개인메모</button>
         <button class="btn ghost sm songform-btn" title="송폼을 악보 위나 아래에 글자로 넣기"><i data-lucide="list-ordered"></i><span>송폼</span></button>
-        <button class="btn ghost sm ui-mode" title="도구 막대 크기: 최소 보기 → 부분 보기 → 전체 보기"></button>
+        <button class="btn ghost sm ui-mode" title="도구 막대: 최소 보기 ↔ 전체 보기"></button>
         <button class="btn ghost sm toggle-vis" title="주석 보기/숨기기"><i data-lucide="eye"></i><span>주석 보기</span></button>
         <button class="btn ghost sm share-song" title="이 악보(주석 포함)를 링크로 공유"><i data-lucide="share-2"></i><span>공유</span></button>
         ${ytButton(song, { cls: 'ed-yt' })}
@@ -2318,8 +2318,9 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
 
     // ---- 도구 막대 보기: 전체보기 / 부분보기 / 최소보기 ----
     // 최소 → 부분 → 전체 순서로 점점 많이. 폰은 처음에 최소 보기(악보를 크게)
-    const UI_MODES = [['min', '최소'], ['compact', '부분'], ['full', '전체']];
-    let uiMode = localStorage.getItem('edUi2') || 'min';   // 처음엔 최소 보기(악보를 가장 크게)
+    const UI_MODES = [['compact', '최소'], ['full', '전체']];   // 최소: 도구는 위·악보는 아래(예전 「부분」 배치) / 전체: 도구 모두
+    let uiMode = localStorage.getItem('edUi2') || 'compact';   // 처음엔 최소 보기
+    if (uiMode === 'min') uiMode = 'compact';   // 예전 「최소」는 이제 없어짐
     // ---- 가로 화면 왼쪽 도구 막대 너비: 모니터에 맞춰 자동 + 끌어서 조절 ----
     const tb = $('.ed-toolbar', el), rz = $('.tb-resizer', el);
     const sideMode = () => matchMedia('(orientation: landscape) and (min-width: 640px)').matches;
@@ -2362,7 +2363,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       const n = UI_MODES.findIndex(x => x[0] === m), label = UI_MODES[n][1];
       $('.ui-mode', el).innerHTML = `<span class="ui-badge"><b>${label}</b><small>보기</small></span><span class="ui-dots">${UI_MODES.map((x, k) => `<i class="${k <= n ? 'on' : ''}"></i>`).join('')}</span>`;
     }
-    $('.ui-mode', el).onclick = () => { const i = UI_MODES.findIndex(x => x[0] === uiMode); setUi(UI_MODES[(i + 1) % 3][0]); toast(`도구 막대: ${UI_MODES[(i + 1) % 3][1]} 보기`); };
+    $('.ui-mode', el).onclick = () => { const i = UI_MODES.findIndex(x => x[0] === uiMode); setUi(UI_MODES[(i + 1) % UI_MODES.length][0]); toast(`도구 막대: ${UI_MODES[(i + 1) % UI_MODES.length][1]} 보기`); };
     $('.mini-bar', el).addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.mtool) setTool(b.dataset.mtool);
