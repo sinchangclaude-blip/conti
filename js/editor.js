@@ -1153,7 +1153,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       const g = new fabric.Group(parts, { left: c.x, top: c.y, originX: 'center', originY: 'center', staff: bars, staffLines: lines, staffDrum: drum || undefined, staffTab: tab || undefined, sGap: gap, sW: W, sSw: sw, sColor: color, objectCaching: false });
       prepObj(g); canvas.add(g); el._lastStaff = () => { const r = g.getBoundingRect(); const cr = canvas.upperCanvasEl.getBoundingClientRect(); return { x: cr.x + r.left, y: cr.y + r.top, w: r.width, h: r.height }; };
       setTool('select'); canvas.setActiveObject(g); canvas.requestRenderAll();
-      toast(tab ? `${tab === 6 ? '일렉(기타)' : '베이스'} TAB ${bars}마디를 넣었어요. 숫자를 고르고 줄 위로 끌어다 놓으세요` : drum ? `드럼 악보 ${bars}마디를 넣었어요. 파트와 리듬을 고른 뒤 악보를 누르세요` : `5선지 ${bars}마디를 넣었어요. 끌어서 옮기고 모서리로 크기를 바꾼 뒤, 펜으로 음표를 그려 보세요`);
+      toast(tab ? `${tab === 6 ? '일렉(기타)' : '베이스'} TAB ${bars}마디를 넣었어요(마디 −/+로 조절). 숫자를 고르고 줄 위로 끌어다 놓으세요` : drum ? `드럼 악보 ${bars}마디를 넣었어요. 파트와 리듬을 고른 뒤 악보를 누르세요` : `5선지 ${bars}마디를 넣었어요. 끌어서 옮기고 모서리로 크기를 바꾼 뒤, 펜으로 음표를 그려 보세요`);
       return g;
     }
     // 마디·드럼·일렉·베이스 악보: 버튼을 고른 뒤 넣을 자리를 누르면 그 자리에 만들어짐
@@ -1165,7 +1165,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       if (tool !== 'select') setTool('select');
       canvas.discardActiveObject(); canvas.requestRenderAll();
       const name = spec.tab ? (spec.tab === 6 ? '일렉 TAB' : '베이스 TAB') : spec.drum ? '드럼 악보' : '5선지';
-      toast(`${name} ${spec.bars}마디 — 악보에서 넣을 자리를 누르세요`);
+      toast(`${name} — 악보에서 넣을 자리를 누르거나 끌어다 놓으세요`);
     }
     let staffDrop = null;   // 넣은 악보를 손을 뗄 때까지 끌고 다님
     canvas.on('mouse:move', opt => {
@@ -1193,7 +1193,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       fitWhole(); drumPop.hidden = true; tabPop.hidden = true; notePop.hidden = false; icons();
       if (!armedNote) armedNote = 'q';
       paintNotes && paintNotes();
-      toast('「＋ 4마디」나 「＋ 1마디」를 고른 뒤 악보에 끌어다 놓으세요. 넣은 뒤 음표를 골라 찍어요');
+      toast('「＋ 마디 넣기」를 누르고 악보에 끌어다 놓으세요. 마디 수는 넣은 뒤 마디 −/+로 바꿔요');
     };
     // ---- 오선지 마디 늘이기·줄이기 (선택한 오선지 위에 작은 막대) ----
     const barBar = h(`<div class="bar-bar" hidden><button class="bb-minus" title="마지막 마디 빼기">마디 −</button><b class="bb-n"></b><button class="bb-plus" title="오른쪽에 마디 하나 더하기">마디 +</button></div>`);
@@ -1234,7 +1234,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     // ---- 음표 넣기 ----
     let armedNote = '';
     const notePop = h(`<div class="note-pop" hidden role="dialog" aria-label="음표 넣기">
-      <div class="np-head"><b>♪ 5선 · 음표</b><button class="dp-staff np-staff" data-bars="4">＋ 4마디</button><button class="dp-staff np-staff" data-bars="1">＋ 1마디</button><span class="muted small np-hint">고른 뒤 악보를 누르세요 · 오선지 안에서는 줄·칸에 맞춰져요</span><button class="icon-btn sm np-close" title="음표 판 닫기"><i data-lucide="x"></i></button></div>
+      <div class="np-head"><b>♪ 5선 · 음표</b><button class="dp-staff np-staff" data-bars="4" title="오선지 넣기 — 넣은 뒤 마디 −/+로 마디 수 조절">＋ 마디 넣기</button><span class="muted small np-hint">고른 뒤 악보를 누르세요 · 오선지 안에서는 줄·칸에 맞춰져요</span><button class="icon-btn sm np-close" title="음표 판 닫기"><i data-lucide="x"></i></button></div>
       <div class="np-body">${NOTE_GROUPS.map(([gname, list]) => `<div class="np-row"><span class="np-label">${gname}</span><div class="np-btns">${list.map(t => `<button class="np-b ${FIGS[t] ? 'has-figs' : ''}" data-note="${t}" ${FIGS[t] ? 'data-fig="1"' : ''} title="${FIGS[t] ? FIGS[t][0] + ' — 한 번 더 누르면 다른 리듬 조합 고르기' : (NOTE_TYPES.find(x => x[0] === t) || [, t])[1]}">${noteIconSVG(t)}</button>`).join('')}</div></div>`).join('')}</div>
     </div>`);
     const figPop = h(`<div class="fig-pop" hidden><div class="fig-head"><b>리듬 조합 고르기</b><span class="muted small">한 박 안의 8분·16분 묶음</span></div><div class="fig-grid">${FIG_ORDER.map(f => `<button class="fig-b" data-f="${f}" title="${FIGS[f][0]}">${noteIconSVG(f)}<span>${FIGS[f][0]}</span></button>`).join('')}</div></div>`);
@@ -1343,7 +1343,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     const STR_NAMES = { 6: ['1번 줄 (높은 E)', '2번 줄 (B)', '3번 줄 (G)', '4번 줄 (D)', '5번 줄 (A)', '6번 줄 (낮은 E)'], 4: ['1번 줄 (G)', '2번 줄 (D)', '3번 줄 (A)', '4번 줄 (E)'] };
     const TAB_SYMS = [['X', '뮤트(소리 죽이기)'], ['h', '해머링 온'], ['p', '풀링 오프'], ['/', '슬라이드 업'], ['\\', '슬라이드 다운'], ['~', '비브라토'], ['b', '벤딩'], ['PM', '팜 뮤트'], ['( )', '고스트 노트 괄호']];
     const tabPop = h(`<div class="note-pop tab-pop" hidden role="dialog" aria-label="TAB 악보">
-      <div class="np-head"><b class="tp-title">🎸 일렉 TAB</b><button class="dp-staff" data-bars="4">＋ 4마디</button><button class="dp-staff" data-bars="1">＋ 1마디</button><span class="muted small np-hint">숫자를 고르고 줄 위로 끌어다 놓으세요</span><button class="icon-btn sm np-close" title="닫기"><i data-lucide="x"></i></button></div>
+      <div class="np-head"><b class="tp-title">🎸 일렉 TAB</b><button class="dp-staff" data-bars="4" title="TAB 악보 넣기 — 넣은 뒤 마디 −/+로 마디 수 조절">＋ 마디 넣기</button><span class="muted small np-hint">숫자를 고르고 줄 위로 끌어다 놓으세요</span><button class="icon-btn sm np-close" title="닫기"><i data-lucide="x"></i></button></div>
       <div class="np-body tp-body">
         <div class="tp-nums">${Array.from({ length: 25 }, (_, i) => `<button class="np-b tp-n" data-v="${i}">${i}</button>`).join('')}</div>
         <div class="tp-syms">${TAB_SYMS.map(([v, t]) => `<button class="np-b tp-n sym" data-v="${esc(v)}" title="${t}">${esc(v)}</button>`).join('')}</div>
@@ -1360,7 +1360,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       if (!tabPop.hidden && tabInst === n) { tabPop.hidden = true; if (tool === 'tab') setTool('select'); return; }
       tabInst = n; notePop.hidden = true; drumPop.hidden = true;
       fitWhole(); tabPop.hidden = false; icons(); setTool('tab'); paintTab();
-      if (!canvas.getObjects().some(o => o.staffTab === n)) toast(`위 창의 「＋ 4마디」나 「＋ 1마디」를 고른 뒤, 악보에서 넣을 자리로 끌어다 놓으세요`);
+      if (!canvas.getObjects().some(o => o.staffTab === n)) toast(`「＋ 마디 넣기」를 누르고 악보에 끌어다 놓으세요. 마디 수는 넣은 뒤 마디 −/+로 바꿔요`);
     });
     $('.np-close', tabPop).onclick = () => { tabPop.hidden = true; if (tool === 'tab') setTool('select'); };
     tabPop.addEventListener('click', e => {
@@ -1418,7 +1418,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       return `<svg viewBox="0 -2 34 26" aria-hidden="true"><g stroke="currentColor" fill="none">${lines}${led}${headSvg}</g></svg>`;
     };
     const drumPop = h(`<div class="note-pop drum-pop" hidden role="dialog" aria-label="드럼 악보">
-      <div class="np-head"><b>🥁 드럼 악보</b><button class="dp-staff" data-bars="4" title="드럼 오선지 4마디 넣기">＋ 4마디</button><button class="dp-staff" data-bars="1" title="드럼 오선지 1마디 넣기">＋ 1마디</button><span class="muted small np-hint">파트·리듬을 고르고 드럼 악보를 누르세요</span><button class="icon-btn sm np-close" title="드럼 판 닫기"><i data-lucide="x"></i></button></div>
+      <div class="np-head"><b>🥁 드럼 악보</b><button class="dp-staff" data-bars="4" title="드럼 악보 넣기 — 넣은 뒤 마디 −/+로 마디 수 조절">＋ 마디 넣기</button><span class="muted small np-hint">파트·리듬을 고르고 드럼 악보를 누르세요</span><button class="icon-btn sm np-close" title="드럼 판 닫기"><i data-lucide="x"></i></button></div>
       <div class="np-body">
         <div class="np-row"><span class="np-label">파트</span><div class="np-btns dp-parts">${DRUMS.map(d => `<button class="np-b dp-part" data-part="${d[0]}" title="${d[1]}">${drumIcon(d)}<small>${d[5]}</small></button>`).join('')}</div></div>
         <div class="np-row"><span class="np-label">리듬</span><div class="np-btns">${DRUM_RHYTHMS.map(t => `<button class="np-b dp-rh" data-rh="${t}" title="${FIGS[t] ? FIGS[t][0] : (NOTE_TYPES.find(x => x[0] === t) || [, t])[1]}">${noteIconSVG(t)}</button>`).join('')}</div></div>
@@ -1435,7 +1435,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       if (!notePop.hidden) notePop.hidden = true;
       tabPop.hidden = true;
       fitWhole(); drumPop.hidden = false; icons(); setTool('drum'); paintDrum();
-      if (!canvas.getObjects().some(o => o.staffDrum) && !((song.pages[page] || {}).staves || []).some(x => x.drum)) toast('위 창의 「＋ 4마디」나 「＋ 1마디」를 고른 뒤, 악보에서 넣을 자리로 끌어다 놓으세요');
+      if (!canvas.getObjects().some(o => o.staffDrum) && !((song.pages[page] || {}).staves || []).some(x => x.drum)) toast('「＋ 마디 넣기」를 누르고 악보에 끌어다 놓으세요. 마디 수는 넣은 뒤 마디 −/+로 바꿔요');
     };
     $('.np-close', drumPop).onclick = () => { drumPop.hidden = true; if (tool === 'drum') setTool('select'); };
     drumPop.addEventListener('click', e => {
@@ -1798,8 +1798,8 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       if (staffArm) { const after = staffArm.after; staffArm.after = null; const g = placeArmedStaff(p); if (g) { staffDrop = { g, after }; canvas.selection = false; } return; }
       if (tool === 'stamp') { if (armed) placeStamp(p); else toast('위에서 넣을 송폼 기호를 먼저 고르세요'); return; }
       if (tool === 'chord') { if (armedChord) { const before = new Set(canvas.getObjects()); placeChord(p); selectNew(before); } else toast('위에서 넣을 코드를 먼저 고르세요'); return; }
-      if (tool === 'drum') { if (staffAt(p)) placeDrum(p); else toast('드럼 악보 줄 위를 눌러 주세요. 악보가 없으면 「＋ 4마디」로 먼저 넣으세요'); return; }
-      if (tool === 'tab') { const s0 = staffAt(p); if (s0 && s0.tab) tabMove(p); else toast('TAB 줄 위를 눌러 주세요. 악보가 없으면 「＋ 4마디」로 먼저 넣으세요'); return; }
+      if (tool === 'drum') { if (staffAt(p)) placeDrum(p); else toast('드럼 악보 줄 위를 눌러 주세요. 악보가 없으면 「＋ 마디 넣기」로 먼저 넣으세요'); return; }
+      if (tool === 'tab') { const s0 = staffAt(p); if (s0 && s0.tab) tabMove(p); else toast('TAB 줄 위를 눌러 주세요. 악보가 없으면 「＋ 마디 넣기」로 먼저 넣으세요'); return; }
       if (tool === 'note') { if (armedNote) showGhost(p); else toast('음표 판에서 넣을 음표를 먼저 고르세요'); return; }
       if (tool === 'text') {
         if (opt.target && (opt.target.type === 'i-text' || opt.target.type === 'textbox')) return;
