@@ -72,7 +72,7 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
       <button class="icon-btn v-close" title="끝내기 (Esc)"><i data-lucide="x"></i></button>
       <div class="v-info"></div>
       <div class="v-tools">
-        <button class="v-btn tools-btn" title="도구: 메트로놈·튜너·건반·코드 따기"><i data-lucide="wrench"></i><span>도구</span></button>
+        <button class="v-btn tools-btn" title="연주 도구: 메트로놈·튜너·건반·코드 따기"><span class="tb-emoji" aria-hidden="true">🧰</span><span>연주 도구</span></button>
         <button class="v-btn v-fit" title="화면 맞춤 / 너비 맞춤"><i data-lucide="maximize-2"></i><span></span></button>
         <button class="v-btn v-two" title="두 쪽씩 보기(가로 화면)"><i data-lucide="book-open"></i><span>두 쪽</span></button>
         <button class="v-btn v-sfb" title="송폼 띠 보기/숨기기"><i data-lucide="list-ordered"></i><span>송폼</span></button>

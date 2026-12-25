@@ -39,11 +39,11 @@ export function openTools(toolId) {
 function host() { return document.fullscreenElement || $('#modalRoot') || document.body; }
 
 function build() {
-  tp = h(`<div class="tool-float" role="dialog" aria-label="도구">
+  tp = h(`<div class="tool-float" role="dialog" aria-label="연주 도구">
     <div class="tf-bar">
       <span class="tf-grip"><i data-lucide="grip-horizontal"></i></span>
       <button class="tf-back" title="도구 목록" hidden><i data-lucide="chevron-left"></i></button>
-      <b class="tf-title">🧰 도구</b>
+      <b class="tf-title">🧰 연주 도구</b>
       <button class="tf-x" title="닫기"><i data-lucide="x"></i></button>
     </div>
     <div class="tf-body"></div>
@@ -75,7 +75,7 @@ function build() {
 function showList() {
   if (cleanup) { try { cleanup(); } catch {} cleanup = null; }
   tp.dataset.view = 'list';
-  $('.tf-title', tp).textContent = '🧰 도구';
+  $('.tf-title', tp).textContent = '🧰 연주 도구';
   $('.tf-back', tp).hidden = true;
   $('.tf-body', tp).innerHTML = `<div class="tf-grid">${TOOLS.map(t => `
     <button class="tf-tile" data-tool="${t.id}"><i data-lucide="${t.icon}"></i><b>${esc(t.name)}</b><small>${esc(t.desc)}</small></button>`).join('')}</div>`;

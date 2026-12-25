@@ -1983,3 +1983,4 @@ body.st-live main > :not(.song-tabs):not(.live-tab) { display: none !important; 
 .fill-pick .fr-name small { color: var(--muted); font-size: 12px; }
 .fill-pick .fill-play { color: var(--primary); }
 @media (max-width: 760px) { .drum-pop .dp-fills { height: 28px; font-size: 12px; padding: 0 8px; } }
+.tools-btn .tb-emoji { font-size: 17px; line-height: 1; margin-right: 2px; }
