@@ -1853,13 +1853,18 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
         const used = Math.min(0, ...objs.filter(o => o.top + o.getScaledHeight() <= 2).map(o => o.getBoundingRect(true, true).top));
         y0 = used - needH;
         z.t = Math.max(z.t, -y0 + g);
+      } else if (pos === 'body') {   // 본문(이 페이지 안): 이미 넣은 것 밑부터, 넘치면 아래 여백으로 이어서
+        const inPage = objs.filter(o => !o.sf && !o.tempo && o.top >= -1 && o.top < imgH - 2);
+        const used = Math.max(imgH * 0.03, ...inPage.map(o => { const r = o.getBoundingRect(true, true); return r.top + r.height; }));
+        y0 = used + g;
+        if (y0 + needH > imgH) z.b = Math.max(z.b, y0 + needH - imgH + g);
       } else {
         const used = Math.max(imgH, ...objs.filter(o => o.top >= imgH - 2).map(o => { const r = o.getBoundingRect(true, true); return r.top + r.height; }));
         y0 = used + g;
         z.b = Math.max(z.b, y0 + needH - imgH + g);
       }
       if (z.t > imgH * 3 || z.b > imgH * 3) { toast('여백이 너무 길어져요. 마디 수나 파트를 줄여 주세요', 'error'); return false; }
-      setExtSizes(z);
+      const z0 = extSizes(); if (z.t !== z0.t || z.b !== z0.b) setExtSizes(z);
       const left = imgW * 0.06, Wu = 880;   // 폭: 화면 단위(1/1000)
       arrText(title, left, y0 + g * 1.6, g * 2.1, { fill: '#3b3790', fontWeight: '900' });
       let y = y0 + g * 4.5;
@@ -1944,60 +1949,82 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       prepObj(grp); canvas.add(grp);
     }
     function openArrange() {
-      const S = { kind: localStorage.getItem('arrKind') || 'intro', bars: +(localStorage.getItem('arrBars') || 4), ts: localStorage.getItem('arrTs') || '4/4', feel: localStorage.getItem('arrFeel') || 'mid',
-        parts: (localStorage.getItem('arrParts2') || 'keys,pad,guitar,bass,drums').split(',').filter(Boolean), pos: '' };
-      let result = null, busy = false, playing = false;
-      const posOf = () => S.pos || (S.kind === 'intro' ? 'top' : 'bottom');
+      const blankPg = !!(song.pages[page] || {}).blank;
+      const S = { kinds: (localStorage.getItem('arrKinds') || 'intro').split(',').filter(k => ARR_KINDS.some(x => x[0] === k)), bars: +(localStorage.getItem('arrBars') || 4), ts: localStorage.getItem('arrTs') || '4/4', feel: localStorage.getItem('arrFeel') || 'mid',
+        parts: (localStorage.getItem('arrParts2') || 'keys,pad,guitar,bass,drums').split(',').filter(Boolean), pos: blankPg ? 'body' : '' };
+      if (!S.kinds.length) S.kinds = ['intro'];
+      let results = null, busy = '', playing = '';
+      const kindOrder = ks => ARR_KINDS.map(x => x[0]).filter(k => ks.includes(k));
+      const posOf = () => S.pos || (S.kinds.length === 1 && S.kinds[0] === 'intro' ? 'top' : 'bottom');
+      const kname = k => ARR_KINDS.find(x => x[0] === k)[1].replace('AI ', '');
       const body = h('<div class="arr-dlg"></div>');
       const seg = (key, list, cur) => `<div class="seg arr-seg">${list.map(([k, n]) => `<button type="button" data-${key}="${k}" class="${String(k) === String(cur) ? 'on' : ''}">${n}</button>`).join('')}</div>`;
       const paint = () => {
-        const a = result;
         body.innerHTML = `
-          <div class="arr-kinds">${ARR_KINDS.map(([k, n]) => `<button type="button" class="arr-kind ${k === S.kind ? 'on' : ''}" data-kind="${k}"><i data-lucide="${k === 'intro' ? 'sunrise' : k === 'inter' ? 'repeat' : 'flag'}"></i>${n} 만들기</button>`).join('')}</div>
+          <div class="arr-kinds">${ARR_KINDS.map(([k, n]) => `<button type="button" class="arr-kind ${S.kinds.includes(k) ? 'on' : ''}" data-kind="${k}"><i data-lucide="${S.kinds.includes(k) ? 'check-circle-2' : k === 'intro' ? 'sunrise' : k === 'inter' ? 'repeat' : 'flag'}"></i>${n}</button>`).join('')}</div>
+          <p class="muted small" style="margin:-4px 0 8px">여러 개를 골라 한꺼번에 만들 수 있어요(빈 페이지처럼 공간이 넓을 때 좋아요).</p>
           <div class="arr-row"><b>마디</b>${seg('bars', [[4, '4마디'], [8, '8마디'], [16, '16마디']], S.bars)}</div>
           <div class="arr-row"><b>박자</b>${seg('ts', [['4/4', '4/4'], ['3/4', '3/4'], ['6/8', '6/8'], ['12/8', '12/8']], S.ts)}</div>
           <div class="arr-row"><b>느낌</b>${seg('feel', ARR_FEELS, S.feel)}</div>
           <div class="arr-row"><b>파트</b><div class="arr-parts">${ARR_PARTS.map(([k, n]) => `<button type="button" class="chip ${S.parts.includes(k) ? 'on' : ''}" data-part="${k}">${n}</button>`).join('')}</div></div>
-          <div class="arr-row"><b>넣을 곳</b>${seg('pos', [['top', '⬆ 위 여백'], ['bottom', '⬇ 아래 여백']], posOf())}</div>
-          <p class="muted small" style="margin:6px 0 10px">곡 키 <b>${esc(song.key ? pretty(song.key) + (song.mode === 'minor' ? 'm' : '') : '없음(C로)')}</b> · ♩=${+song.bpm || '?'} — 악보 그림과 코드 따기·악보에 찍은 코드를 참고해요.</p>
-          <button type="button" class="btn primary arr-go" ${busy ? 'disabled' : ''} style="width:100%"><i data-lucide="sparkles"></i>${busy ? 'AI가 만드는 중… (30초~1분)' : a ? '다시 만들기' : '만들기'}</button>
-          ${a ? `<div class="arr-result">
-            <div class="arr-src ${a.via === 'ai' ? 'ai' : ''}">${a.via === 'ai' ? '✨ AI가 악보를 보고 만들었어요' : '🎼 앱 안 규칙으로 만들었어요'}${a.why ? `<small>${esc(a.why)}</small>` : ''}${a.comment ? `<small>${esc(a.comment)}</small>` : ''}</div>
+          <div class="arr-row"><b>넣을 곳</b>${seg('pos', [['top', '⬆ 위 여백'], ['body', '📄 본문'], ['bottom', '⬇ 아래 여백']], posOf())}</div>
+          <p class="muted small" style="margin:6px 0 10px">곡 키 <b>${esc(song.key ? pretty(song.key) + (song.mode === 'minor' ? 'm' : '') : '없음(C로)')}</b> · ♩=${+song.bpm || '?'} — 악보 그림과 코드 따기·악보에 찍은 코드를 참고해요.${posOf() === 'body' ? ' 본문은 이 페이지 안 빈 곳부터 차례로 넣고, 넘치면 아래 여백으로 이어져요.' : ''}</p>
+          <button type="button" class="btn primary arr-go" ${busy ? 'disabled' : ''} style="width:100%"><i data-lucide="sparkles"></i>${busy ? `AI가 ${esc(busy)} 만드는 중… (30초~1분)` : results ? '다시 만들기' : `${S.kinds.length > 1 ? S.kinds.length + '개 한꺼번에 ' : ''}만들기`}</button>
+          ${results ? results.map(({ kind, a }) => `<div class="arr-result">
+            <div class="arr-src ${a.via === 'ai' ? 'ai' : ''}"><span><b class="arr-kname">${esc(kname(kind))}</b> ${a.via === 'ai' ? '✨ AI가 악보를 보고 만들었어요' : '🎼 앱 안 규칙으로 만들었어요'}</span>${a.why ? `<small>${esc(a.why)}</small>` : ''}${a.comment ? `<small>${esc(a.comment)}</small>` : ''}</div>
             <div class="arr-chords">${a.chords.map((c, i) => `<span><em>${i + 1}</em>${esc(c.split(/\s+/).map(pretty).join(' '))}</span>`).join('')}</div>
-            <div class="arr-acts"><button type="button" class="btn ghost arr-play"><i data-lucide="${playing ? 'square' : 'play'}"></i>${playing ? '멈추기' : '전체 미리 듣기'}</button>
-            <button type="button" class="btn primary arr-put"><i data-lucide="file-plus-2"></i>악보에 넣기</button></div></div>` : ''}`;
+            <button type="button" class="btn ghost sm arr-play" data-k="${kind}"><i data-lucide="${playing === kind ? 'square' : 'play'}"></i>${playing === kind ? '멈추기' : '미리 듣기'}</button></div>`).join('') + `
+            <div class="arr-acts">${results.length > 1 ? `<button type="button" class="btn ghost arr-play-all"><i data-lucide="${playing === '*' ? 'square' : 'play'}"></i>${playing === '*' ? '멈추기' : '이어서 미리 듣기'}</button>` : '<span></span>'}
+            <button type="button" class="btn primary arr-put"><i data-lucide="file-plus-2"></i>${results.length > 1 ? results.length + '개 모두 ' : ''}악보에 넣기</button></div>` : ''}`;
         icons();
       };
       paint();
-      const m = modal({ title: '✨ AI 반주 만들기', body, className: 'ts-modal arr-modal', actions: [{ label: '닫기', cls: 'ghost' }], onClose: () => { stopFill(); playing = false; } });
+      const m = modal({ title: '✨ AI 반주 만들기', body, className: 'ts-modal arr-modal', actions: [{ label: '닫기', cls: 'ghost' }], onClose: () => { stopFill(); playing = ''; } });
+      const saveArr = () => { localStorage.setItem('arrKinds', S.kinds.join(',')); ['bars', 'ts', 'feel'].forEach(k => localStorage.setItem('arr' + k[0].toUpperCase() + k.slice(1), S[k])); localStorage.setItem('arrParts2', S.parts.join(',')); };
+      const playChain = (list, i = 0) => { if (i >= list.length) { playing = ''; if (body.isConnected) paint(); return; } previewArr(list[i].a, () => setTimeout(() => playChain(list, i + 1), 400)); };
       body.addEventListener('click', async e => {
         const t = e.target.closest('[data-kind],[data-bars],[data-ts],[data-feel],[data-pos],[data-part]');
         if (t) {
-          if (t.dataset.kind) S.kind = t.dataset.kind; if (t.dataset.bars) S.bars = +t.dataset.bars; if (t.dataset.ts) S.ts = t.dataset.ts; if (t.dataset.feel) S.feel = t.dataset.feel; if (t.dataset.pos) S.pos = t.dataset.pos;
+          if (t.dataset.kind) { const k = t.dataset.kind; S.kinds = S.kinds.includes(k) ? (S.kinds.length > 1 ? S.kinds.filter(x => x !== k) : S.kinds) : kindOrder([...S.kinds, k]); }
+          if (t.dataset.bars) S.bars = +t.dataset.bars; if (t.dataset.ts) S.ts = t.dataset.ts; if (t.dataset.feel) S.feel = t.dataset.feel; if (t.dataset.pos) S.pos = t.dataset.pos;
           if (t.dataset.part) { const p = t.dataset.part; S.parts = S.parts.includes(p) ? S.parts.filter(x => x !== p) : ARR_PARTS.map(x => x[0]).filter(x => x === p || S.parts.includes(x)); }
-          ['kind', 'bars', 'ts', 'feel'].forEach(k => localStorage.setItem('arr' + k[0].toUpperCase() + k.slice(1), S[k])); localStorage.setItem('arrParts2', S.parts.join(','));
-          if (!t.dataset.pos && !t.dataset.part) result = null;
-          stopFill(); playing = false; paint(); return;
+          saveArr();
+          if (!t.dataset.pos && !t.dataset.part) results = null;
+          stopFill(); playing = ''; paint(); return;
         }
         if (e.target.closest('.arr-go')) {
           if (!S.parts.length) { toast('파트를 하나 이상 골라 주세요'); return; }
-          busy = true; paint();
-          const spec = { kind: S.kind, bars: S.bars, ts: S.ts, feel: S.feel, parts: S.parts, key: song.key || 'C', mode: song.mode || 'major', bpm: +song.bpm || 0, title: song.title || '', songForm: song.songForm || '', chords: arrSourceChords(S.kind) };
           let images = [];
           try { const { blob } = await loadPageImage(song.pages[0]); images = [{ data: await blobToBase64(await pageJpeg(blob)), mime: 'image/jpeg' }]; } catch {}
-          try { result = await makeArrangement(spec, { images, useAI: navigator.onLine }); } catch (err) { toast(String(err.message || err), 'error'); }
-          busy = false; paint(); return;
+          const out = [];
+          for (const kind of kindOrder(S.kinds)) {
+            busy = kname(kind); paint();
+            const spec = { kind, bars: S.bars, ts: S.ts, feel: S.feel, parts: S.parts, key: song.key || 'C', mode: song.mode || 'major', bpm: +song.bpm || 0, title: song.title || '', songForm: song.songForm || '', chords: arrSourceChords(kind) };
+            try { out.push({ kind, a: await makeArrangement(spec, { images, useAI: navigator.onLine }) }); } catch (err) { toast(String(err.message || err), 'error'); }
+          }
+          busy = ''; results = out.length ? out : null; paint(); return;
         }
-        if (e.target.closest('.arr-play') && result) {
-          if (playing) { stopFill(); playing = false; paint(); return; }
-          playing = true; paint(); previewArr(result, () => { playing = false; if (body.isConnected) paint(); }); return;
+        const pb = e.target.closest('.arr-play');
+        if (pb && results) {
+          const k = pb.dataset.k; stopFill();
+          if (playing === k) { playing = ''; paint(); return; }
+          playing = k; paint(); previewArr(results.find(r => r.kind === k).a, () => { if (playing === k) { playing = ''; if (body.isConnected) paint(); } }); return;
         }
-        if (e.target.closest('.arr-put') && result) {
-          stopFill(); const kn = ARR_KINDS.find(x => x[0] === S.kind)[1].replace('AI ', '');
-          const title = `${kn} · ${S.bars}마디 · ${song.key ? pretty(song.key) + (song.mode === 'minor' ? 'm' : '') + ' · ' : ''}${S.ts}`;
-          if (insertArrangement(result, S.parts.filter(p => (result[p] || []).length), posOf(), title)) {
+        if (e.target.closest('.arr-play-all') && results) {
+          stopFill(); if (playing === '*') { playing = ''; paint(); return; }
+          playing = '*'; paint(); playChain(results); return;
+        }
+        if (e.target.closest('.arr-put') && results) {
+          stopFill(); playing = '';
+          const pos = posOf(), order = pos === 'top' ? [...results].reverse() : results;   // 위 여백은 거꾸로 넣어야 인트로가 맨 위
+          let ok = 0;
+          for (const { kind, a } of order) {
+            const title = `${kname(kind)} · ${S.bars}마디 · ${song.key ? pretty(song.key) + (song.mode === 'minor' ? 'm' : '') + ' · ' : ''}${S.ts}`;
+            if (insertArrangement(a, S.parts.filter(p => (a[p] || []).length), pos, title)) ok++; else break;
+          }
+          if (ok) {
             m.close(); markDirty();
-            toast(`${kn}을(를) ${posOf() === 'top' ? '위' : '아래'} 여백에 넣었어요. 악보를 고르고 「연주 듣기」로 파트별로 들어 보세요`, 'ok');
+            toast(`${results.map(r => kname(r.kind)).join('·')}을(를) ${pos === 'top' ? '위 여백' : pos === 'body' ? '본문' : '아래 여백'}에 넣었어요. 악보를 끌어 함께 고르고 「전체 연주」로 들어 보세요`, 'ok');
           }
         }
       });

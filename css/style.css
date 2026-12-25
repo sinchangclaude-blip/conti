@@ -2046,3 +2046,7 @@ body.st-live main > :not(.song-tabs):not(.live-tab) { display: none !important; 
 .play-click-btn.on { color: var(--primary); border-color: var(--primary); }
 .sel-menu .sm-click.on { color: var(--primary); }
 .ext-dlg .ext-page { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line2); }
+.arr-dlg .arr-result .arr-play { margin-top: 2px; }
+.arr-dlg .arr-kname { color: var(--text); margin-right: 4px; }
+.arr-dlg .arr-result + .arr-result { margin-top: 8px; }
+.arr-dlg .arr-acts { margin-top: 10px; }
