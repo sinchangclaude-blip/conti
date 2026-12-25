@@ -1885,8 +1885,8 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     canvas.on('after:render', () => {
       if (!imgW || !imgH) return;
       const ctx = canvas.getContext(), v = canvas.viewportTransform;
-      const [t0, b0] = contentY();               // 종이 = 악보 + 위·아래 송폼 칸
-      const x = v[4], y = v[5] + t0 * v[3], w = imgW * v[0], hh = (b0 - t0) * v[3];
+      const [t0, b0] = contentY(), [l0, r0] = contentX();   // 종이 = 악보 + 위·아래·왼쪽·오른쪽 여백
+      const x = v[4] + l0 * v[0], y = v[5] + t0 * v[3], w = (r0 - l0) * v[0], hh = (b0 - t0) * v[3];
       const W = canvas.getWidth(), H = canvas.getHeight();
       const dark = document.documentElement.dataset.theme === 'dark';
       const bg = edBg();
