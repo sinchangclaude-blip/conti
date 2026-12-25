@@ -2035,3 +2035,12 @@ body.st-live main > :not(.song-tabs):not(.live-tab) { display: none !important; 
 .fill-link .fill-row { cursor: pointer; }
 .fill-link .fl-chk { width: 20px; height: 20px; accent-color: var(--primary); }
 .fill-pick .fill-tabs button { white-space: nowrap; font-size: 12.5px; padding-left: 2px; padding-right: 2px; }
+.play-all-btn { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 30; display: inline-flex; align-items: center; gap: 6px; padding: 10px 18px; border-radius: 999px; border: 0; background: var(--primary); color: #fff; font-weight: 800; font-size: 15px; box-shadow: 0 6px 20px rgba(60,40,120,.3); cursor: pointer; }
+.play-all-btn svg { width: 18px; height: 18px; }
+.note-pop .np-grip { flex: none; width: 30px; height: 34px; margin: -4px -4px -4px -6px; border: 0; background: transparent; color: var(--muted); display: flex; align-items: center; justify-content: center; cursor: grab; touch-action: none; border-radius: 8px; }
+.note-pop .np-grip:hover { background: var(--surface2); color: var(--primary); }
+.note-pop .np-grip svg { width: 20px; height: 20px; }
+.note-pop.dragging { opacity: .92; box-shadow: 0 20px 50px rgba(30,20,80,.35); }
+.note-pop.dragging .np-grip { cursor: grabbing; }
+.play-click-btn { position: absolute; left: 50%; bottom: 68px; transform: translateX(-50%); z-index: 30; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line2); background: var(--surface); color: var(--muted); font-weight: 700; font-size: 12.5px; box-shadow: 0 4px 12px rgba(60,40,120,.15); cursor: pointer; }
+.play-click-btn.on { color: var(--primary); border-color: var(--primary); }

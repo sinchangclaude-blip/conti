@@ -7,7 +7,7 @@ import { FILLS, meterInfo } from './drumfills.js';
 import { api } from './store.js';
 
 export const ARR_KINDS = [['intro', 'AI 인트로'], ['inter', 'AI 인터루드'], ['ending', 'AI 엔딩']];
-export const ARR_PARTS = [['keys', '건반 라인'], ['guitar', '일렉 솔로'], ['bass', '베이스 라인'], ['drums', '드럼']];
+export const ARR_PARTS = [['keys', '건반 1 (멜로디·피아노)'], ['pad', '건반 2 (스트링·브라스)'], ['guitar', '일렉 솔로'], ['bass', '베이스'], ['drums', '드럼']];
 export const ARR_FEELS = [['soft', '잔잔하게'], ['mid', '보통'], ['big', '힘있게']];
 export const DURS = { w: 4, hd: 3, h: 2, qd: 1.5, q: 1, ed: 0.75, e: 0.5, s: 0.25 };
 
@@ -82,12 +82,12 @@ const nearest = (cands, target) => cands.reduce((a, b) => (Math.abs(b - target) 
 const inRange = (pcs, lo, hi) => { const out = []; for (let m = lo; m <= hi; m++) if (pcs.includes(((m % 12) + 12) % 12)) out.push(m); return out; };
 
 // ---------- 규칙으로 만들기 ----------
-export function localArrange({ kind = 'intro', bars = 4, ts = '4/4', key = 'C', mode = 'major', feel = 'mid', parts = ['keys', 'guitar', 'bass', 'drums'], chords: src = null, seed = Math.random() }) {
+export function localArrange({ kind = 'intro', bars = 4, ts = '4/4', key = 'C', mode = 'major', feel = 'mid', parts = ['keys', 'pad', 'guitar', 'bass', 'drums'], chords: src = null, seed = Math.random() }) {
   const B = meterInfo(ts).bpb, cmp = meterInfo(ts).compound, fl = flatKey(key, mode);
   let rnd = seed * 9973; const rand = () => { rnd = (rnd * 16807 + 11) % 2147483647; return (rnd % 10000) / 10000; };
   const chords = fitChords(src, kind, bars, key, mode);
   const segs = segments(chords, B), last = bars - 1;
-  const out = { ts, bars, key, mode, chords, keys: [], guitar: [], bass: [], drums: [], via: 'rule' };
+  const out = { ts, bars, key, mode, chords, keys: [], pad: [], guitar: [], bass: [], drums: [], via: 'rule' };
   const N = m => midiName(m, fl);
   // 건반: 코드톤을 부드럽게 이어 가는 오른손 라인
   if (parts.includes('keys')) {
@@ -107,6 +107,24 @@ export function localArrange({ kind = 'intro', bars = 4, ts = '4/4', key = 'C', 
       pat.forEach(([o, d, m]) => { if (o < L) out.keys.push([+(s + o).toFixed(4), d, N(m)]); });
       prev = top + (rand() < 0.3 ? 2 : 0);
     });
+  }
+  // 건반 2: 스트링·브라스 패드 — 코드를 길게(3음, 가까운 자리로 이어 가기)
+  if (parts.includes('pad')) {
+    let center = 64;
+    const durOf = L => L >= 4 ? 'w' : L >= 3 ? 'hd' : L >= 2 ? 'h' : L >= 1.5 ? 'qd' : 'q';
+    segs.forEach(([s, L, c, bi]) => {
+      const p = parseChord(c); if (!p) return;
+      const pcs = [...new Set(p.tones.map(t => (p.root + t) % 12))].slice(0, 4);
+      const pool = inRange(pcs, 55, 76);
+      const start = nearest(pool.filter(m => pcs.slice(0, 3).includes(m % 12)), center - 4);
+      const v = []; for (const m of pool) { if (m < start) continue; if (v.length && m - v[v.length - 1] < 3) continue; v.push(m); if (v.length === 3) break; }
+      if (!v.length) return;
+      center = v[1] ?? v[0];
+      const parts2 = L >= 6 ? [[0, L / 2], [L / 2, L / 2]] : [[0, L]];
+      parts2.forEach(([o, l]) => v.forEach(m => out.pad.push([+(s + o).toFixed(4), durOf(l), N(m)])));
+      if (feel === 'big' && !(kind === 'ending' && bi === last) && L >= 4) v.forEach(m => out.pad.push([+(s + L - 0.5).toFixed(4), 'e', N(m)]));   // 브라스 푸시
+    });
+    out.pad.sort((x, y) => x[0] - y[0]);
   }
   // 베이스: 근음 중심 + 다음 코드로 이어 주는 음
   if (parts.includes('bass')) {
@@ -200,6 +218,7 @@ export function cleanArrangement(o, spec) {
     ts: spec.ts, bars: spec.bars, key: spec.key, mode: spec.mode,
     chords: chords.length === spec.bars ? chords : fitChords(chords, spec.kind, spec.bars, spec.key, spec.mode),
     keys: spec.parts.includes('keys') ? cleanNotes(o.keys, total, 55, 88) : [],
+    pad: spec.parts.includes('pad') ? cleanNotes(o.pad, total, 52, 81) : [],
     guitar: spec.parts.includes('guitar') ? cleanNotes(o.guitar, total, 52, 88) : [],
     bass: spec.parts.includes('bass') ? cleanNotes(o.bass, total, 28, 55) : [],
     drums: spec.parts.includes('drums') ? drums : [],

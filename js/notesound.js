@@ -16,6 +16,7 @@ const hz = m => 440 * Math.pow(2, (m - 69) / 12);
 // 음 높이(MIDI 번호) — 피아노·기타처럼 들리게 두 겹 소리 + 빠른 감쇠
 export function playMidi(m, { dur = 0.9, kind = 'piano' } = {}) {
   if (!on() || !isFinite(m)) return;
+  if (kind === 'pad') return playPad(m, dur);
   try {
     const a = ctx(), t = a.currentTime;
     const g = a.createGain(); g.connect(master);
@@ -29,6 +30,30 @@ export function playMidi(m, { dur = 0.9, kind = 'piano' } = {}) {
       else o.connect(og);
       og.connect(g); o.start(t); o.stop(t + dur + 0.05);
     });
+  } catch {}
+}
+
+// 건반 2(스트링·브라스 패드): 천천히 커지고 길게 울리는 디튠 톱니파 + 저역통과
+function playPad(m, dur) {
+  try {
+    const a = ctx(), t = a.currentTime, f = hz(m), d = Math.max(0.6, dur);
+    const g = a.createGain(); g.connect(master);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16, t + Math.min(0.35, d * 0.3));
+    g.gain.setValueAtTime(0.16, t + d * 0.8); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.35);
+    const lp = a.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = Math.min(4200, f * 4); lp.Q.value = 0.5; lp.connect(g);
+    [-7, 0, 7].forEach(c => { const o = a.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = c; o.connect(lp); o.start(t); o.stop(t + d + 0.4); });
+  } catch {}
+}
+
+// 메트로놈 딸깍(첫 박은 높게)
+export function playClick(accent = false) {
+  if (!on()) return;
+  try {
+    const a = ctx(), t = a.currentTime, o = a.createOscillator(), g = a.createGain();
+    o.type = 'square'; o.frequency.value = accent ? 1760 : 1175;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(accent ? 0.32 : 0.2, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+    const hp = a.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 600;
+    o.connect(hp); hp.connect(g); g.connect(master); o.start(t); o.stop(t + 0.07);
   } catch {}
 }
 
