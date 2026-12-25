@@ -2307,9 +2307,12 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       const setH = v => { el.style.setProperty('--tbh', Math.round(v) + 'px'); el.classList.add('tb-sized'); };
       let focus = '';
       const toTools = () => { if (focus === 'tools') return; focus = 'tools'; setH(Math.min(innerHeight * 0.62, tbr.scrollHeight + 2)); };
-      el._tbToScore = () => { if (phone() && el.dataset.ui !== 'full') { focus = ''; toScore(); } };
+      el._tbToScore = () => { if (phone()) { focus = ''; toScore(); } };
       el._tbFull = () => { if (phone()) { focus = ''; toTools(); } };   // 전체 보기: 도구를 다 보이게
-      const toScore = () => { if (focus === 'score' || el.dataset.ui === 'full') return; focus = 'score'; setH(Math.min(tbr.scrollHeight, el.dataset.ui === 'min' ? 64 : 104)); };
+      const toScore = () => {
+        if (focus === 'score') return;
+        if (el.dataset.ui === 'full') setTimeout(() => { const z = $('.zoom-width', el); if (z && !z.classList.contains('on')) z.click(); }, 260);   // 전체 보기에서도 악보를 만지면 악보를 최대로
+        focus = 'score'; setH(Math.min(tbr.scrollHeight, el.dataset.ui === 'min' ? 64 : 104)); };
       el.addEventListener('pointerup', e => {
         if (!phone() || drag || sp.contains(e.target)) return;
         if (tbr.contains(e.target)) setTimeout(toTools, 30);
