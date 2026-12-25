@@ -80,7 +80,6 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
         <button class="btn ghost sm song-info" title="곡 정보 수정: 제목·키·유튜브 링크·송폼·가사·폴더"><i data-lucide="info"></i><span>곡 정보</span></button>
         <button class="memo-add" title="개인메모: 악기(피아노·드럼 등)를 고르고 내 메모를 따로 써요. 기본 주석은 바뀌지 않아요">✏️ 개인메모</button>
         <button class="btn ghost sm songform-btn" title="송폼을 악보 위나 아래에 글자로 넣기"><i data-lucide="list-ordered"></i><span>송폼</span></button>
-        <button class="btn primary-soft sm sf-ai-run sf-ai-top" title="AI가 악보를 보고 송폼대로 Intro·Verse·Chorus·Bridge 섹션 표시를 주석으로 넣어요(지금 보는 쪽)"><i data-lucide="wand-sparkles"></i><span>섹션 표시 AI</span></button>
         <button class="btn ghost sm ui-mode" title="도구 막대 크기: 최소 보기 → 부분 보기 → 전체 보기"></button>
         <button class="btn ghost sm toggle-vis" title="주석 보기/숨기기"><i data-lucide="eye"></i><span>주석 보기</span></button>
         <button class="btn ghost sm share-song" title="이 악보(주석 포함)를 링크로 공유"><i data-lucide="share-2"></i><span>공유</span></button>
@@ -116,7 +115,6 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
           <span class="im-label">송폼 기호</span>
           <div class="stamp-recent"></div>
           <button class="btn ghost sm stamp-more" title="구간·반복 기호·자주 쓰는 말 모두 보기, 내 기호 추가"><i data-lucide="sparkles"></i>기호 더보기</button>
-          <button class="btn primary-soft sm sf-ai-run" title="AI가 악보를 보고 Intro·Verse·Chorus·Bridge 시작 자리에 섹션 표시를 주석으로 넣어요(지금 보는 쪽)"><i data-lucide="wand-sparkles"></i>송폼대로 섹션 넣기 (AI)</button>
         </div>
         <div class="tool-group widths">
           <button class="wbtn" data-w="1" title="가늘게"><span style="height:2px"></span></button>
@@ -1076,7 +1074,6 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
         <div class="sf-ai-box">
           <label class="mini"><input type="checkbox" class="sf-ai" ${localStorage.getItem('sfAi') === '0' ? '' : 'checked'}> <b>✨ 악보에도 섹션 표시 넣기 (AI)</b></label>
           <p class="muted small">AI가 악보를 보고 Intro · Verse 1 · Chorus · Bridge 가 시작하는 자리에 <b>섹션 네모</b>를 주석으로 넣어요(지금 보는 쪽). 넣은 뒤 옮기거나 지울 수 있어요.</p>
-          <button type="button" class="btn ghost sm sf-ai-only"><i data-lucide="sparkles"></i>섹션 표시만 넣기</button>
         </div>
       </div>`);
       const ta = $('.sf-text', body);
@@ -1134,7 +1131,6 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       } });
       const dlg = modal({ title: '송폼 넣기', body, actions });
       icons();
-      $('.sf-ai-only', body).onclick = () => { dlg.close(); aiSectionMarks(ta.value.trim(), sfColor); };
       setTimeout(() => ta.focus(), 50);
     };
     $(`[data-w="${wLevel}"]`, el).classList.add('on');
