@@ -75,6 +75,7 @@ export function initConti(d) {
     }
     await refreshSongs(); renderItems();
   }
+  $('#btnContiScores').onclick = () => { if (!cur || !cur.items.length) return toast('먼저 곡을 넣어 주세요'); editFromConti(0); };   // 1번 곡부터 악보 수정
   list.addEventListener('click', async e => {
     const li = e.target.closest('li[data-i]'); if (!li) return;
     const i = +li.dataset.i, it = cur.items[i];

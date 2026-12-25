@@ -1987,3 +1987,8 @@ body.st-live main > :not(.song-tabs):not(.live-tab) { display: none !important; 
 /* 연주 도구 버튼: 좁은 화면에서 글자를 숨겨도 🧰 아이콘은 보이게 */
 .v-btn span.tb-emoji, .presenter .pr-btn span.tb-emoji, .tools-btn span.tb-emoji { display: inline-block !important; font-size: 18px; line-height: 1; }
 .editor .ed-nav.add { left: 50%; transform: translateX(-50%); padding: 0 12px 0 8px; background: var(--primary); color: #fff; opacity: .92; }
+/* 콘티 편집: 「악보 수정」·「저장」을 맨 앞에(폰에서도 바로 보이게) */
+@media (max-width: 760px) {
+  #contiView .head-actions, .view-head .head-actions:has(#btnContiSave) { display: flex; flex-wrap: wrap; }
+  #btnContiScores, #btnContiSave { order: -1; }
+}
