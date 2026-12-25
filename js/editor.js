@@ -1161,6 +1161,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     function armStaff(spec) {
       if (!visible) { toast('주석이 숨겨져 있어요. 눈 버튼을 눌러 다시 보이게 하세요'); return; }
       staffArm = spec; el.classList.add('staff-arming');
+      setTimeout(() => el._tbToScore && el._tbToScore(), 60);   // 폰: 도구 막대를 접어 악보를 크게
       if (tool !== 'select') setTool('select');
       canvas.discardActiveObject(); canvas.requestRenderAll();
       const name = spec.tab ? (spec.tab === 6 ? '일렉 TAB' : '베이스 TAB') : spec.drum ? '드럼 악보' : '5선지';
@@ -1186,7 +1187,12 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       if (g && a.after) a.after(g);
       return g;
     }
-    $$('.staff-btn[data-staff]', el).forEach(b => b.onclick = () => armStaff({ bars: +b.dataset.staff, lines: +(b.dataset.lines || 5) }));
+    // 악보 전체가 보이게(한 장 보기) — 넣을 자리를 고르기 쉽게
+    const fitWhole = () => { const z = $('.zoom-fit', el); if (z) z.click(); };
+    $$('.staff-btn[data-staff]', el).forEach(b => b.onclick = () => {
+      fitWhole(); drumPop.hidden = true; tabPop.hidden = true; notePop.hidden = false; icons();
+      armStaff({ bars: +b.dataset.staff, lines: +(b.dataset.lines || 5), after: () => { canvas.discardActiveObject(); notePop.hidden = false; } });
+    });
     // ---- 오선지 마디 늘이기·줄이기 (선택한 오선지 위에 작은 막대) ----
     const barBar = h(`<div class="bar-bar" hidden><button class="bb-minus" title="마지막 마디 빼기">마디 −</button><b class="bb-n"></b><button class="bb-plus" title="오른쪽에 마디 하나 더하기">마디 +</button></div>`);
     stage.append(barBar);
@@ -1224,7 +1230,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     // ---- 음표 넣기 ----
     let armedNote = '';
     const notePop = h(`<div class="note-pop" hidden role="dialog" aria-label="음표 넣기">
-      <div class="np-head"><b>♪ 음표 넣기</b><span class="muted small np-hint">고른 뒤 악보를 누르세요 · 오선지 안에서는 줄·칸에 맞춰져요</span><button class="icon-btn sm np-close" title="음표 판 닫기"><i data-lucide="x"></i></button></div>
+      <div class="np-head"><b>♪ 5선 · 음표</b><button class="dp-staff np-staff" data-bars="4">＋ 4마디</button><button class="dp-staff np-staff" data-bars="1">＋ 1마디</button><span class="muted small np-hint">고른 뒤 악보를 누르세요 · 오선지 안에서는 줄·칸에 맞춰져요</span><button class="icon-btn sm np-close" title="음표 판 닫기"><i data-lucide="x"></i></button></div>
       <div class="np-body">${NOTE_GROUPS.map(([gname, list]) => `<div class="np-row"><span class="np-label">${gname}</span><div class="np-btns">${list.map(t => `<button class="np-b ${FIGS[t] ? 'has-figs' : ''}" data-note="${t}" ${FIGS[t] ? 'data-fig="1"' : ''} title="${FIGS[t] ? FIGS[t][0] + ' — 한 번 더 누르면 다른 리듬 조합 고르기' : (NOTE_TYPES.find(x => x[0] === t) || [, t])[1]}">${noteIconSVG(t)}</button>`).join('')}</div></div>`).join('')}</div>
     </div>`);
     const figPop = h(`<div class="fig-pop" hidden><div class="fig-head"><b>리듬 조합 고르기</b><span class="muted small">한 박 안의 8분·16분 묶음</span></div><div class="fig-grid">${FIG_ORDER.map(f => `<button class="fig-b" data-f="${f}" title="${FIGS[f][0]}">${noteIconSVG(f)}<span>${FIGS[f][0]}</span></button>`).join('')}</div></div>`);
@@ -1243,12 +1249,14 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     const paintNotes = () => $$('.np-b', notePop).forEach(b => b.classList.toggle('on', b.dataset.note === armedNote && tool === 'note'));
     $('.note-btn', el).onclick = () => {
       if (!notePop.hidden) { notePop.hidden = true; if (tool === 'note') setTool('select'); return; }
-      notePop.hidden = false; drumPop.hidden = true; tabPop.hidden = true; icons();
+      fitWhole(); notePop.hidden = false; drumPop.hidden = true; tabPop.hidden = true; icons();
       if (!armedNote) armedNote = 'q';
       setTool('note'); paintNotes();
     };
     $('.np-close', notePop).onclick = () => { notePop.hidden = true; if (tool === 'note') setTool('select'); };
     notePop.addEventListener('click', e => {
+      const st = e.target.closest('.np-staff');
+      if (st) { armStaff({ bars: +st.dataset.bars, lines: 5, after: () => { canvas.discardActiveObject(); notePop.hidden = false; } }); return; }
       const b = e.target.closest('.np-b'); if (!b) return;
       if (b.dataset.fig && armedNote === b.dataset.note && tool === 'note') {   // 묶음 음표를 한 번 더 누르면 리듬 조합 판
         figBtn = b; figPop.hidden = !figPop.hidden;
@@ -1347,8 +1355,8 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       const n = +b.dataset.tab;
       if (!tabPop.hidden && tabInst === n) { tabPop.hidden = true; if (tool === 'tab') setTool('select'); return; }
       tabInst = n; notePop.hidden = true; drumPop.hidden = true;
-      tabPop.hidden = false; icons(); setTool('tab'); paintTab();
-      if (!canvas.getObjects().some(o => o.staffTab === n)) armStaff({ bars: 4, tab: n, after: () => { tabInst = n; canvas.discardActiveObject(); setTool('tab'); tabPop.hidden = false; paintTab(); } });
+      fitWhole(); tabPop.hidden = false; icons(); setTool('tab'); paintTab();
+      if (!canvas.getObjects().some(o => o.staffTab === n)) toast(`위 창의 「＋ 4마디」나 「＋ 1마디」를 고른 뒤, 악보에서 넣을 자리로 끌어다 놓으세요`);
     });
     $('.np-close', tabPop).onclick = () => { tabPop.hidden = true; if (tool === 'tab') setTool('select'); };
     tabPop.addEventListener('click', e => {
@@ -1422,8 +1430,8 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       if (!drumPop.hidden) { drumPop.hidden = true; if (tool === 'drum') setTool('select'); return; }
       if (!notePop.hidden) notePop.hidden = true;
       tabPop.hidden = true;
-      drumPop.hidden = false; icons(); setTool('drum'); paintDrum();
-      if (!canvas.getObjects().some(o => o.staffDrum) && !((song.pages[page] || {}).staves || []).some(x => x.drum)) armStaff({ bars: 4, drum: true, after: () => { canvas.discardActiveObject(); setTool('drum'); drumPop.hidden = false; paintDrum(); } });
+      fitWhole(); drumPop.hidden = false; icons(); setTool('drum'); paintDrum();
+      if (!canvas.getObjects().some(o => o.staffDrum) && !((song.pages[page] || {}).staves || []).some(x => x.drum)) toast('위 창의 「＋ 4마디」나 「＋ 1마디」를 고른 뒤, 악보에서 넣을 자리로 끌어다 놓으세요');
     };
     $('.np-close', drumPop).onclick = () => { drumPop.hidden = true; if (tool === 'drum') setTool('select'); };
     drumPop.addEventListener('click', e => {
@@ -2113,6 +2121,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       const setH = v => { el.style.setProperty('--tbh', Math.round(v) + 'px'); el.classList.add('tb-sized'); };
       let focus = '';
       const toTools = () => { if (focus === 'tools') return; focus = 'tools'; setH(Math.min(innerHeight * 0.62, tbr.scrollHeight + 2)); };
+      el._tbToScore = () => { if (phone()) { focus = ''; toScore(); } };
       const toScore = () => { if (focus === 'score') return; focus = 'score'; setH(Math.min(tbr.scrollHeight, el.dataset.ui === 'min' ? 64 : 104)); };
       el.addEventListener('pointerup', e => {
         if (!phone() || drag || sp.contains(e.target)) return;
