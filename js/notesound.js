@@ -46,32 +46,56 @@ export function playTab(strings, k, fret) {
   playMidi(OPEN[strings][k] + f, { kind: strings === 4 ? 'bass' : 'guitar', dur: strings === 4 ? 1.1 : 1.2 });
 }
 
-// 드럼: 파트별로 합성
+// 드럼: 파트별로 합성(실제 킷에 가깝게 — 킥 어택·바디, 스네어 몸통+스냅, 탐 피치 드롭, 금속성 심벌) + 짧은 룸 울림
+let verb = null;
+function room(a) {
+  if (verb) return verb;
+  const len = Math.floor(a.sampleRate * 0.9), ir = a.createBuffer(2, len, a.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
+  const cv = a.createConvolver(); cv.buffer = ir;
+  const wet = a.createGain(); wet.gain.value = 0.16; cv.connect(wet); wet.connect(master);
+  verb = cv; return verb;
+}
 function noise(a, dur) {
   const b = a.createBuffer(1, Math.max(1, Math.floor(a.sampleRate * dur)), a.sampleRate), d = b.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   const s = a.createBufferSource(); s.buffer = b; return s;
 }
-export function playDrum(part) {
+function drumHit(part, vel, t) {
+  const a = ac, v = Math.max(0.08, Math.min(1.2, vel));
+  const out = a.createGain(); out.gain.value = v; out.connect(master); out.connect(room(a));
+  const env = (node, peak, dur, at = t, attack = 0.002) => { const g = a.createGain(); g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(peak, at + attack); g.gain.exponentialRampToValueAtTime(0.0001, at + dur); node.connect(g); g.connect(out); return g; };
+  const osc = (type, f0, f1, drop, dur, peak) => { const o = a.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + drop); env(o, peak, dur); o.start(t); o.stop(t + dur + 0.05); };
+  const hiss = (dur, peak, type, freq, q = 0.8, attack = 0.001) => { const n = noise(a, dur + 0.05), fl = a.createBiquadFilter(); fl.type = type; fl.frequency.value = freq; fl.Q.value = q; n.connect(fl); env(fl, peak, dur, t, attack); n.start(t); };
+  const metal = (dur, peak, hp, bp) => {   // 심벌: 서로 어긋난 사각파 6개 → 금속성 울림
+    const mix = a.createGain(); mix.gain.value = 0.18;
+    [2, 3, 4.16, 5.43, 6.79, 8.21].forEach(r => { const o = a.createOscillator(); o.type = 'square'; o.frequency.value = 40 * r * (1 + Math.random() * 0.01); o.connect(mix); o.start(t); o.stop(t + dur + 0.05); });
+    const f1 = a.createBiquadFilter(); f1.type = 'bandpass'; f1.frequency.value = bp; f1.Q.value = 0.6;
+    const f2 = a.createBiquadFilter(); f2.type = 'highpass'; f2.frequency.value = hp;
+    mix.connect(f1); f1.connect(f2); env(f2, peak, dur);
+  };
+  switch (part) {
+    case 'bd': osc('sine', 160, 48, 0.09, 0.42, 1.2); osc('triangle', 95, 45, 0.06, 0.18, 0.4); hiss(0.012, 0.5, 'highpass', 3500); break;
+    case 'sn': osc('triangle', 210, 175, 0.05, 0.12, 0.7); osc('sine', 340, 300, 0.04, 0.08, 0.35); hiss(0.2, 0.75, 'highpass', 1400); hiss(0.08, 0.4, 'bandpass', 4200, 1.2); break;
+    case 'xs': osc('sine', 1650, 1500, 0.02, 0.05, 0.6); osc('triangle', 520, 480, 0.02, 0.04, 0.4); hiss(0.025, 0.3, 'bandpass', 3000, 2); break;
+    case 't1': osc('sine', 330, 205, 0.06, 0.5, 1); hiss(0.03, 0.25, 'bandpass', 1500); break;
+    case 't2': osc('sine', 250, 150, 0.07, 0.58, 1); hiss(0.03, 0.22, 'bandpass', 1200); break;
+    case 'ft': osc('sine', 165, 92, 0.09, 0.75, 1.1); hiss(0.035, 0.2, 'bandpass', 900); break;
+    case 'hh': metal(0.06, 0.55, 7000, 10000); hiss(0.04, 0.25, 'highpass', 8000); break;
+    case 'hp': metal(0.05, 0.35, 7000, 9000); break;
+    case 'ohh': metal(0.45, 0.45, 6500, 9500); hiss(0.4, 0.18, 'highpass', 7500); break;
+    case 'ride': metal(1.1, 0.28, 4000, 6000); osc('sine', 2480, 2450, 0.5, 0.6, 0.08); break;
+    case 'crash': metal(1.7, 0.42, 3500, 8000); hiss(1.5, 0.35, 'highpass', 4500, 0.7, 0.004); break;
+    default: hiss(0.1, 0.3, 'bandpass', 3000);
+  }
+}
+// vel: 0.25 고스트 · 0.7 보통 · 1 악센트 / flam: 바로 앞 꾸밈음
+export function playDrum(part, vel = 0.8, flam = false) {
   if (!on()) return;
   try {
-    const a = ctx(), t = a.currentTime;
-    const env = (node, peak, dur) => { const g = a.createGain(); g.gain.setValueAtTime(peak, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); node.connect(g); g.connect(master); return g; };
-    const tone = (f0, f1, dur, peak) => { const o = a.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur); env(o, peak, dur); o.start(t); o.stop(t + dur + 0.02); };
-    const hiss = (dur, peak, freq, type = 'highpass') => { const n = noise(a, dur), fl = a.createBiquadFilter(); fl.type = type; fl.frequency.value = freq; n.connect(fl); env(fl, peak, dur); n.start(t); };
-    switch (part) {
-      case 'bd': tone(140, 45, 0.35, 1); break;
-      case 'sn': tone(220, 160, 0.12, 0.5); hiss(0.18, 0.6, 1800, 'bandpass'); break;
-      case 'xs': tone(900, 700, 0.05, 0.5); hiss(0.04, 0.3, 2500, 'bandpass'); break;
-      case 't1': tone(260, 180, 0.3, 0.8); break;
-      case 't2': tone(200, 140, 0.32, 0.8); break;
-      case 'ft': tone(130, 90, 0.4, 0.9); break;
-      case 'hh': case 'hp': hiss(0.06, 0.45, 7000); break;
-      case 'ohh': hiss(0.35, 0.4, 6500); break;
-      case 'ride': hiss(0.5, 0.25, 5000, 'bandpass'); tone(3200, 3000, 0.4, 0.06); break;
-      case 'crash': hiss(1.1, 0.45, 4000); break;
-      default: hiss(0.1, 0.3, 3000);
-    }
+    const a = ctx(), t = a.currentTime + 0.005;
+    if (flam) drumHit(part, vel * 0.35, t);
+    drumHit(part, vel, t + (flam ? 0.028 : 0));
   } catch {}
 }
 

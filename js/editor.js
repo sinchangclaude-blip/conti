@@ -306,7 +306,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     const setState = t => $('.save-state', el).textContent = t;
     const markDirty = () => { dirty = true; setState('저장 안 됨'); };
     // 글자 주석의 글자별 꾸밈(styles)이 글자와 어긋나 있으면(예전 버전·다른 기기에서 저장) 저장하다 멈추지 않게 꾸밈만 비우고 다시
-    const SNAP_PROPS = ['hl', 'tempo', 'sf', 'sfPos', 'sfColorSet', 'sfMark', 'fillMode', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'note', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy', 'tabNum', 'drumPart', 'keySig'];
+    const SNAP_PROPS = ['hl', 'tempo', 'sf', 'sfPos', 'sfColorSet', 'sfMark', 'fillMode', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'note', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy', 'tabNum', 'drumPart', 'keySig', 'drumVel', 'drumFlam'];
     const objJson = o => {
       try { return o.toObject(SNAP_PROPS); }
       catch (e) {
@@ -1468,7 +1468,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     }
 
     // ---- 드럼 악보 ----
-    let drumPart = 'hh', drumRh = 'ee';
+    let drumPart = 'hh', drumRh = 'ee', drumVel = 0.8, drumFlam = 0;
     const drumIcon = ([, , pos, hd]) => {
       const y0 = 4, gp = 4, yy = y0 + pos * gp / 2;
       const lines = [0, 1, 2, 3, 4].map(i => `<path d="M2 ${y0 + i * gp}h30" stroke-width=".7" opacity=".55"/>`).join('');
@@ -1514,13 +1514,16 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     function previewFill(f) {
       stopFill();
       const sec = 60 / (+song.bpm || 90);
-      f.hits.forEach(([b, part]) => fillTimers.push(setTimeout(() => playDrum(part), b * sec * 1000)));
+      f.hits.forEach(([b, part, , v, fl]) => fillTimers.push(setTimeout(() => playDrum(part, v ?? 0.8, !!fl), b * sec * 1000)));
     }
     function renderFill(g, f) {
       const r = g.getBoundingRect(true, true), total = 4 * f.bars;
-      const y = r.top + r.height / 2, keep = [drumPart, drumRh];
-      f.hits.forEach(([b, part, d]) => { drumPart = part; drumRh = d; placeDrum({ x: r.left + (b + 0.4) / total * r.width, y }, true); });
-      [drumPart, drumRh] = keep;
+      const y = r.top + r.height / 2, keep = [drumPart, drumRh, drumVel, drumFlam];
+      const xAt = b => r.left + (b + 0.4) / total * r.width;
+      f.hits.forEach(([b, part, d, v, fl]) => { drumPart = part; drumRh = d; drumVel = v ?? 0.8; drumFlam = fl ? 1 : 0; placeDrum({ x: xAt(b), y }, true); });
+      // 악센트(>) 표시: 스네어·탐의 센 타
+      f.hits.filter(([, part, , v]) => (v ?? 0) >= 1 && ['sn', 't1', 't2', 'ft'].includes(part)).forEach(([b]) => { drumRh = 'accent'; drumVel = 0.8; drumFlam = 0; placeDrum({ x: xAt(b), y }, true); });
+      [drumPart, drumRh, drumVel, drumFlam] = keep;
       setTool('select'); canvas.setActiveObject(g); canvas.requestRenderAll(); pushHist();
       toast(`「${f.name}」 필인을 넣었어요. 악보를 고르고 「연주 듣기」로 들어 보세요`);
     }
@@ -1529,7 +1532,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       const body = h('<div class="fill-pick"></div>');
       const paint = () => {
         body.innerHTML = `<div class="seg fill-tabs">${FILL_CATS.map(([k, n]) => `<button type="button" data-cat="${k}" class="${k === cat ? 'on' : ''}">${n}</button>`).join('')}</div>
-          <div class="fill-list">${FILLS.map((f, i) => [f, i]).filter(([f]) => f.cat === cat).map(([f, i]) => `<div class="fill-row"><button type="button" class="icon-btn fill-play" data-i="${i}" title="미리 듣기"><i data-lucide="play"></i></button><span class="fr-name"><b>${esc(f.name)}</b><small>${f.bars}마디</small></span><button type="button" class="btn sm primary fill-add" data-i="${i}">넣기</button></div>`).join('')}</div>
+          <div class="fill-list">${FILLS.map((f, i) => [f, i]).filter(([f]) => f.cat === cat).map(([f, i]) => `<div class="fill-row"><button type="button" class="icon-btn fill-play" data-i="${i}" title="미리 듣기"><i data-lucide="play"></i></button><span class="fr-name"><b>${esc(f.name)}</b><small>${f.bars}마디${f.desc ? ' · ' + esc(f.desc) : ''}</small></span><button type="button" class="btn sm primary fill-add" data-i="${i}">넣기</button></div>`).join('')}</div>
           <p class="muted small" style="margin:8px 0 0">▶로 미리 들어 보고 「넣기」를 누른 뒤, 악보에서 넣을 자리를 누르거나 끌어다 놓으세요. 빠르기는 곡 BPM(없으면 90).</p>`;
         icons();
       };
@@ -1559,7 +1562,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
         for (let ly = s.top + 5 * g; ly <= y + 0.01; ly += g) objs.push(new F.Line([-g, ly - y, g, ly - y], { stroke: color, strokeWidth: lw, selectable: false }));
         if (d[0] === 'ohh') objs.push(new F.Circle({ left: 0.46 * g, top: -4.1 * g, radius: 0.38 * g, originX: 'center', originY: 'center', fill: '', stroke: color, strokeWidth: 0.13 * g, selectable: false }));
       }
-      const grp = noteGroup(objs, t, { g, down: hasStem(t) && down, head: headS }, p.x, y); grp.drumPart = drumPart;
+      const grp = noteGroup(objs, t, { g, down: hasStem(t) && down, head: headS }, p.x, y); grp.drumPart = drumPart; if (drumVel !== 0.8) grp.drumVel = drumVel; if (drumFlam) grp.drumFlam = 1;
       prepObj(grp); canvas.add(grp); canvas.requestRenderAll();
       if (!silent && !isRest(t) && t !== 'accent') playDrum(drumPart);   // 넣은 드럼 소리
     }
@@ -2314,7 +2317,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
         } else { fix(cloned); canvas.add(cloned); }
         canvas.setActiveObject(cloned);
         canvas.requestRenderAll();
-      }, ['hl', 'fillMode', 'note', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'tabNum', '_old', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy', 'drumPart', 'keySig']);
+      }, ['hl', 'fillMode', 'note', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'tabNum', '_old', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy', 'drumPart', 'keySig', 'drumVel', 'drumFlam']);
     }
     const duplicate = () => {
       const a = canvas.getActiveObject();
@@ -2522,7 +2525,8 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
           if (t.staffDrum) {
             let part = m.drumPart;
             if (!part) { const pos = Math.round((hy - top) / (gap / 2)); part = (DRUMS.slice().sort((a, b) => Math.abs(a[2] - pos) - Math.abs(b[2] - pos))[0] || [])[0]; }
-            ev.push([when, () => playDrum(part)]);
+            const dv = m.drumVel ?? 0.8, df = !!m.drumFlam;
+            ev.push([when, () => playDrum(part, dv, df)]);
           } else {
             const k = Math.round((hy - top) / (gap / 2));
             const dur = Math.min(2.5, Math.max(0.25, (BEATS[n.d] || 1) * beatSec));
@@ -2617,7 +2621,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); $('.redo', el).click(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); $('.save', el).click(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicate(); }
-      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && canvas.getActiveObject()) { canvas.getActiveObject().clone(c => { clip = c; }, ['hl', 'fillMode', 'note', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'tabNum', '_old', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy', 'drumPart', 'keySig']); toast('복사했어요. Ctrl+V로 붙여넣기'); }
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && canvas.getActiveObject()) { canvas.getActiveObject().clone(c => { clip = c; }, ['hl', 'fillMode', 'note', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'tabNum', '_old', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy', 'drumPart', 'keySig', 'drumVel', 'drumFlam']); toast('복사했어요. Ctrl+V로 붙여넣기'); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v' && clip) { e.preventDefault(); if (tool !== 'select') setTool('select'); cloneInto(clip, unit() * 20); clip.set({ left: clip.left + unit() * 20, top: clip.top + unit() * 20 }); }
       else if ((e.key === 'Delete' || e.key === 'Backspace') && canvas.getActiveObject()) { e.preventDefault(); $('.del-sel', el).click(); }
       else if (e.key === 'Escape') setTool('select');
