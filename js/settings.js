@@ -49,6 +49,13 @@ export async function renderSettings() {
       </div>
     </section>
     <section class="card set-card">
+      <h2><i data-lucide="bell"></i>새 콘티 알림</h2>
+      <p class="muted">다른 단원이 새 콘티를 올리면 알려 드려요. 앱을 보고 있으면 화면 위 안내로, 다른 앱을 쓰는 중이면 휴대폰 알림으로 와요.</p>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn primary" id="notifyOn"><i data-lucide="bell-ring"></i>알림 받기</button><button class="btn ghost" id="notifyOff"><i data-lucide="bell-off"></i>끄기</button></div>
+      <div id="notifyState" class="muted small" style="margin-top:6px"></div>
+    </section>
+
+    <section class="card set-card">
       <h2><i data-lucide="wifi-off"></i>오프라인 준비</h2>
       <p class="muted">예배당 인터넷이 불안할 때를 대비해, 모든 악보와 주석을 이 기기에 미리 받아 둬요. 한 번 본 악보는 자동으로 저장돼요.</p>
       <button class="btn ghost" id="prefetch" ${cfg.connected ? '' : 'disabled'}><i data-lucide="download-cloud"></i>모든 악보 미리 받기</button>
@@ -216,6 +223,14 @@ export async function renderSettings() {
   $('#gsFull').onclick = async () => { try { const { fullResync } = await import('./store.js'); const r = await fullResync(); toast(`서버에서 다시 받았어요 — 악보 ${r.songs}곡 · 콘티 ${r.contis}개`, 'ok'); } catch (e) { toast('받지 못했어요: ' + e.message, 'error'); } renderSettings(); };
   $('#gsSync').onclick = async () => { try { await sync(); toast('동기화 완료', 'ok'); } catch (e) { toast('동기화 오류: ' + e.message, 'error'); } renderSettings(); };
   $('#gsGuide').onclick = showGuide;
+  {
+    const st = $('#notifyState');
+    const paintN = () => { const on = localStorage.getItem('notifyConti') !== '0', perm = 'Notification' in window ? Notification.permission : 'unsupported';
+      st.innerHTML = !on ? '꺼져 있어요' : perm === 'granted' ? '🔔 켜져 있어요 · 설치한 앱은 닫아 둬도 가끔(몇 시간마다) 확인해 알려 줘요' : perm === 'denied' ? '⚠ 휴대폰에서 알림이 막혀 있어요. 휴대폰 설정 → 앱 → 크롬(또는 이 앱) → 알림에서 켜 주세요' : perm === 'unsupported' ? '이 브라우저는 휴대폰 알림을 지원하지 않아요. 앱을 열면 화면 안내로 알려 드려요' : '「알림 받기」를 눌러 휴대폰 알림을 허용해 주세요 (지금은 앱을 열었을 때만 화면 안내)'; };
+    paintN();
+    $('#notifyOn').onclick = async () => { const m = await import('./notify.js'); await m.enableNotify(); paintN(); };
+    $('#notifyOff').onclick = async () => { const m = await import('./notify.js'); m.disableNotify(); toast('새 콘티 알림을 껐어요'); paintN(); };
+  }
   const afState = async () => {
     const el = $('#afState');
     if (!cfg.connected) { el.textContent = '구글 시트에 연결하면 확인할 수 있어요'; return; }

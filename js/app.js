@@ -37,6 +37,12 @@ $('#tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) goT
 const view = (conti, o = {}) => openViewer(conti, { onExport: () => exportDialog(conti), ...o });
 const liveStart = async conti => { const { liveDialog } = await import('./livedlg.js'); liveDialog(conti, view); };
 initConti({ openEditor, view, live: liveStart, exportConti: c => exportDialog(c), goTab });
+import('./notify.js').then(m => {
+  m.initNotify({ goTab });
+  const oc = new URLSearchParams(location.search).get('openConti');   // 알림을 눌러 열었을 때
+  if (oc) { history.replaceState(null, '', location.pathname + location.hash); setTimeout(() => m.openConti(oc), 1200); }
+  navigator.serviceWorker?.addEventListener('message', e => { if (e.data && e.data.openConti) m.openConti(e.data.openConti); });
+}).catch(() => {});
 
 // 동기화 표시
 const ind = h(`<button class="sync-ind" title="동기화 상태"><i data-lucide="cloud"></i><span></span></button>`);

@@ -91,6 +91,7 @@ export async function saveSong(song) {
 }
 export async function saveConti(c) {
   if (!c.id) { c.id = uid(); c.createdAt = Date.now(); }
+  try { const k = 'notifSeenContis', a = JSON.parse(localStorage.getItem(k) || '[]'); if (!a.includes(c.id)) { a.push(c.id); localStorage.setItem(k, JSON.stringify(a.slice(-500))); } } catch {}   // 내가 만든 콘티는 「새 콘티」 알림에서 빼기
   return putRecord('contis', c);
 }
 export async function saveAnnoMeta(a) {

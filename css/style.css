@@ -2000,3 +2000,7 @@ body.st-live main > :not(.song-tabs):not(.live-tab) { display: none !important; 
 .hs-l::before, .hs-r::after { position: sticky; z-index: 3; flex: none; align-self: stretch; width: 30px; display: flex; align-items: center; pointer-events: none; font-size: 24px; font-weight: 900; line-height: 1; color: var(--primary); }
 .hs-l::before { content: '‹'; left: 0; order: -999; margin-right: -30px; justify-content: flex-start; padding-left: 2px; background: linear-gradient(to left, transparent, var(--surface) 60%); }
 .hs-r::after { content: '›'; right: 0; order: 999; margin-left: -30px; justify-content: flex-end; padding-right: 2px; background: linear-gradient(to right, transparent, var(--surface) 60%); }
+/* 새 콘티 알림 안내 */
+.new-conti-banner { position: fixed; z-index: 9800; left: 50%; top: max(10px, env(safe-area-inset-top)); transform: translateX(-50%); width: min(460px, calc(100vw - 20px)); display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 14px; border-radius: 16px; background: var(--surface); box-shadow: 0 14px 40px rgba(30,20,80,.28); border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--line)); animation: tfIn .25s ease-out; }
+.new-conti-banner > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.new-conti-banner small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
