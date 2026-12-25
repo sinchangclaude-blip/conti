@@ -1942,3 +1942,11 @@ body.st-live main > :not(.song-tabs):not(.live-tab) { display: none !important; 
 .tool-float .tf-body { overflow: auto; min-height: 0; }
 .tool-float.shrunk { max-height: 32vh !important; }
 .tool-float.shrunk .tf-bar::after { content: '눌러서 크게'; position: absolute; right: 48px; top: 14px; font-size: 11px; opacity: .55; pointer-events: none; }
+/* 송폼 기호·코드 고르기 창(박자 넣기처럼) */
+.pick-modal .stamp-panel.inmodal { position: static; width: auto; max-height: none; box-shadow: none; border: 0; padding: 0; }
+.pick-modal .modal-body { max-height: 70vh; overflow: auto; }
+.pick-modal .sp-title { display: flex; align-items: center; gap: 8px; }
+.pick-modal .chord-pick { display: flex; flex-wrap: wrap; gap: 6px; }
+.pick-modal .chord-pick .chordb { min-width: 54px; height: 44px; font-size: 17px; font-weight: 800; }
+.pick-modal .seven-toggle { height: 26px; padding: 0 10px; border-radius: 99px; border: 1px solid var(--line2); background: var(--surface); font-weight: 800; font-size: 12px; }
+.pick-modal .seven-toggle.on { background: var(--primary); color: #fff; border-color: var(--primary); }

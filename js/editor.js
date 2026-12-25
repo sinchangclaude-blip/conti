@@ -717,7 +717,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       $$('[data-mtool]', el).forEach(b => b.classList.toggle('on', b.dataset.mtool === t));
       const mc = $('.m-color span', el); if (mc) mc.style.background = curColor();
     }
-    $('.tools', el).onclick = e => { const b = e.target.closest('[data-tool]'); if (!b) return; if (b.dataset.tool === 'tsig') return pickTimeSig(); setTool(b.dataset.tool); };
+    $('.tools', el).onclick = e => { const b = e.target.closest('[data-tool]'); if (!b) return; if (b.dataset.tool === 'tsig') return pickTimeSig(); setTool(b.dataset.tool); if (b.dataset.tool === 'stamp') pickStamp(); else if (b.dataset.tool === 'chord') pickChord(); };
     // ---- 박자표: 여러 박자 중 고르면 → 악보를 눌러 넣기(또는 선택한 자리 옆에 바로) ----
     function pickTimeSig() {
       const tsHtml = t => t === 'C' || t === '¢' ? `<b class="ts-sym">${t}</b><small>${t === 'C' ? '4/4 (C)' : '2/2 (¢)'}</small>` : `<span class="ts-frac"><b>${t.split('/')[0]}</b><b>${t.split('/')[1]}</b></span>`;
@@ -813,43 +813,6 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       armed = armed === t ? '' : t;
       el.classList.toggle('stamp-armed', !!armed);
       drawStamps();
-
-    // ---- 코드 넣기 ----
-    let armedChord = '', sevenths = localStorage.getItem('chord7') === '1';
-    const recentChords = () => JSON.parse(localStorage.getItem('recentChords') || '[]').slice(0, 8);
-    function drawChords() {
-      const dia = diatonic(song.key, song.mode, sevenths);
-      $('.chords .ck', el).textContent = song.key ? `키 ${pretty(song.key)}${song.mode === 'minor' ? 'm' : ''}` : '';
-      $('.chord-row.diat', el).innerHTML = dia.length ? dia.map(c => `<button class="chordb ${armedChord === c ? 'on' : ''}" data-chord="${esc(c)}">${esc(pretty(c))}</button>`).join('')
-        : '<span class="muted small">곡 정보에서 키를 정하면 키에 맞는 코드가 나와요</span>';
-      const rc = recentChords().filter(c => !dia.includes(c));
-      $('.chord-row.recent', el).innerHTML = rc.map(c => `<button class="chordb recent ${armedChord === c ? 'on' : ''}" data-chord="${esc(c)}">${esc(pretty(c))}</button>`).join('');
-      $('.seven-toggle', el).classList.toggle('on', sevenths);
-    }
-    function armChord(c) {
-      armedChord = armedChord === c && tool === 'chord' ? '' : c;
-      if (tool !== 'chord') setTool('chord');
-      el.classList.toggle('stamp-armed', !!armedChord);
-      drawChords();
-      if (armedChord) toast(`${pretty(c)} — 악보에서 넣을 곳을 누르세요 (여러 번 가능)`);
-    }
-    function placeChord(p) {
-      const fs = fontSize() * 1.05;
-      const t = new fabric.IText(pretty(armedChord), {
-        fontSize: fs, fill: color, fontFamily: 'Pretendard Variable, Pretendard, sans-serif', fontWeight: '800',
-        stroke: '#ffffff', strokeWidth: fs * 0.14, paintFirst: 'stroke', originX: 'center', originY: 'center', left: p.x, top: p.y
-      });
-      prepObj(t); canvas.add(t); canvas.requestRenderAll();
-      localStorage.setItem('recentChords', JSON.stringify([armedChord, ...recentChords().filter(x => x !== armedChord)].slice(0, 8)));
-      drawChords();
-    }
-    $('.chords', el).addEventListener('click', e => {
-      const b = e.target.closest('[data-chord]');
-      if (b) return armChord(b.dataset.chord);
-      if (e.target.closest('.seven-toggle')) { sevenths = !sevenths; localStorage.setItem('chord7', sevenths ? '1' : '0'); drawChords(); return; }
-      if (e.target.closest('.chord-more')) openChordBuilder(e.target.closest('.chord-more'), { key: song.key, onPick: c => { armedChord = ''; armChord(c); } });
-    });
-    drawChords();
       if (armed) toast(`"${t}" — 악보에서 넣을 곳을 누르세요 (여러 번 가능)`);
     }
     function makeBoxStamp(text, kind, p, col, origin = 'center', size = 0) {
@@ -952,10 +915,35 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       if (b) return useStamp(b.dataset.stamp);
       if (e.target.closest('.stamp-more')) openStampPanel(e.target.closest('.stamp-more'));
     });
-    function openStampPanel(anchor) {
+    function stampPanelHtml(cls = '') {
       const sets = [['섹션 (네모 표시)', SECTION_BOX], STAMP_SETS[0], ['악기 In · Out', 'CUE'], ['🥁 드럼 (악기·주법)', DRUM_PARTS], ['🥁 드럼 (리듬·필인)', DRUM_GROOVES], ['셈여림 · 연주법', DYNAMICS], ['톤 · 음색', TONES], STAMP_SETS[1], STAMP_SETS[2], ['내 기호', customStamps()]];
       const cueHtml = `<div class="cue-grid"><span></span>${CUE_ACTS.map(a => `<span class="cue-h">${a}</span>`).join('')}${CUE_INST.map(([e, k]) => `<span class="cue-name">${k}<small>${e}</small></span>${CUE_ACTS.map(a => `<button class="stamp cue" data-stamp="${e} ${a}">${a}</button>`).join('')}`).join('')}</div><div class="sp-list" style="margin-top:6px">${CUE_ALL.map(t => `<button class="stamp cue" data-stamp="${esc(t)}">${esc(t)}</button>`).join('')}</div>`;
-      const m = h(`<div class="stamp-panel">${sets.map(([name, list]) => `<div class="sp-group"><div class="sp-title">${name}</div>${list === 'CUE' ? cueHtml : `<div class="sp-list">${list.map(t => `<button class="stamp ${STAMP_KIND.get(t) || ''}" data-stamp="${esc(t)}">${esc(t)}</button>`).join('')}`}${name === '내 기호' ? '<button class="stamp add" data-add="1">+ 직접 추가</button>' + (list.length ? '<button class="stamp del" data-del="1">지우기</button>' : '') : ''}${list === 'CUE' ? '' : '</div>'}</div>`).join('')}</div>`);
+      return `<div class="stamp-panel ${cls}">${sets.map(([name, list]) => `<div class="sp-group"><div class="sp-title">${name}</div>${list === 'CUE' ? cueHtml : `<div class="sp-list">${list.map(t => `<button class="stamp ${STAMP_KIND.get(t) || ''}" data-stamp="${esc(t)}">${esc(t)}</button>`).join('')}`}${name === '내 기호' ? '<button class="stamp add" data-add="1">+ 직접 추가</button>' + (list.length ? '<button class="stamp del" data-del="1">지우기</button>' : '') : ''}${list === 'CUE' ? '' : '</div>'}</div>`).join('')}</div>`;
+    }
+    async function stampPanelExtra(b) {   // 「직접 추가」·「지우기」
+      if (b.dataset.add) {
+        const t = (await promptDialog('자주 쓰는 글자나 기호 (예: 2절은 여자만, 간주 4마디)', '', { title: '내 기호 추가' }) || '').trim();
+        if (t) { localStorage.setItem('customStamps', JSON.stringify([...new Set([...customStamps(), t])])); armed = ''; useStamp(t); }
+        return true;
+      }
+      if (b.dataset.del) { if (await confirmDialog('내가 추가한 기호를 모두 지울까요?', { ok: '지우기', danger: true })) localStorage.removeItem('customStamps'); return true; }
+      return false;
+    }
+    // 송폼 기호 고르기: 박자 넣기처럼 떠 있는 창 → 고르면 닫히고, 악보에서 넣을 자리를 누름
+    function pickStamp() {
+      const rec = recentStamps();
+      const body = h(`<div>${rec.length ? `<div class="sp-group"><div class="sp-title">최근</div><div class="sp-list">${rec.map(t => `<button class="stamp ${STAMP_KIND.get(t) || ''}" data-stamp="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>` : ''}${stampPanelHtml('inmodal')}<p class="muted small" style="margin:10px 0 0">고르면 창이 닫혀요. 악보에서 넣을 자리를 누르세요.</p></div>`);
+      const m = modal({ title: '송폼 기호 넣기', body, className: 'ts-modal pick-modal', actions: [{ label: '닫기', cls: 'ghost' }] });
+      body.addEventListener('click', async ev => {
+        const b = ev.target.closest('button'); if (!b) return;
+        m.close();
+        if (await stampPanelExtra(b)) return;
+        if (!b.dataset.stamp) return;
+        armed = ''; useStamp(b.dataset.stamp);
+      });
+    }
+    function openStampPanel(anchor) {
+      const m = h(stampPanelHtml());
       el.appendChild(m);
       const r = anchor.getBoundingClientRect();
       const left = Math.min(r.left, innerWidth - 400), top = Math.min(r.bottom + 6, innerHeight - m.offsetHeight - 10);
@@ -964,18 +952,8 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       setTimeout(() => document.addEventListener('pointerdown', off, true));
       m.addEventListener('click', async ev => {
         const b = ev.target.closest('button'); if (!b) return;
-        if (b.dataset.add) {
-          m.remove(); document.removeEventListener('pointerdown', off, true);
-          const t = (await promptDialog('자주 쓰는 글자나 기호 (예: 2절은 여자만, 간주 4마디)', '', { title: '내 기호 추가' }) || '').trim();
-          if (t) { localStorage.setItem('customStamps', JSON.stringify([...new Set([...customStamps(), t])])); useStamp(t); }
-          return;
-        }
-        if (b.dataset.del) {
-          m.remove(); document.removeEventListener('pointerdown', off, true);
-          if (await confirmDialog('내가 추가한 기호를 모두 지울까요?', { ok: '지우기', danger: true })) localStorage.removeItem('customStamps');
-          return;
-        }
         m.remove(); document.removeEventListener('pointerdown', off, true);
+        if (await stampPanelExtra(b)) return;
         useStamp(b.dataset.stamp);
       });
     }
@@ -1017,6 +995,26 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       if (e.target.closest('.chord-more')) openChordBuilder(e.target.closest('.chord-more'), { key: song.key, onPick: c => { armedChord = ''; armChord(c); } });
     });
     drawChords();
+    // 코드 고르기: 떠 있는 창 → 고르면 닫히고, 악보에서 넣을 자리를 누름
+    function pickChord() {
+      const paint = body => {
+        const dia = diatonic(song.key, song.mode, sevenths), rc = recentChords().filter(c => !dia.includes(c));
+        body.innerHTML = `<div class="sp-group"><div class="sp-title">${song.key ? `키 ${esc(pretty(song.key))}${song.mode === 'minor' ? 'm' : ''} 코드` : '코드'} <button type="button" class="seven-toggle chip ${sevenths ? 'on' : ''}">7th</button></div>
+          <div class="sp-list chord-pick">${dia.length ? dia.map(c => `<button class="chordb" data-chord="${esc(c)}">${esc(pretty(c))}</button>`).join('') : '<span class="muted small">곡 정보에서 키를 정하면 키에 맞는 코드가 나와요</span>'}</div></div>
+          ${rc.length ? `<div class="sp-group"><div class="sp-title">최근</div><div class="sp-list chord-pick">${rc.map(c => `<button class="chordb recent" data-chord="${esc(c)}">${esc(pretty(c))}</button>`).join('')}</div></div>` : ''}
+          <button type="button" class="btn ghost chord-more-pick" style="width:100%;margin-top:8px"><i data-lucide="plus"></i>다른 코드 (텐션·재즈·분수 코드)</button>
+          <p class="muted small" style="margin:10px 0 0">고르면 창이 닫혀요. 악보에서 넣을 자리를 누르세요.</p>`;
+        icons();
+      };
+      const body = h('<div></div>'); paint(body);
+      const m = modal({ title: '코드 넣기', body, className: 'ts-modal pick-modal', actions: [{ label: '닫기', cls: 'ghost' }] });
+      body.addEventListener('click', ev => {
+        if (ev.target.closest('.seven-toggle')) { sevenths = !sevenths; localStorage.setItem('chord7', sevenths ? '1' : '0'); paint(body); drawChords(); return; }
+        if (ev.target.closest('.chord-more-pick')) { m.close(); openChordBuilder($('.tool[data-tool="chord"]', el) || stage, { key: song.key, onPick: c => { armedChord = ''; armChord(c); } }); return; }
+        const b = ev.target.closest('[data-chord]'); if (!b) return;
+        m.close(); armedChord = ''; armChord(b.dataset.chord);
+      });
+    }
 
     // ---- 송폼 ----
     // 송폼은 악보 그림 위(또는 아래)에 따로 둔 여백 칸에 — 악보 제목을 가리지 않게
