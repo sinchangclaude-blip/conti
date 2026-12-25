@@ -40,6 +40,7 @@ export async function renderComposite(img, objects, w, h, scale, opts = {}) {
   const W = Math.round(w * scale), H = Math.round(h * scale);
   let list = (objects || []).filter(o => !(o.sf && (opts.plain || opts.sf === false)));
   const objs = await enliven(list);
+  objs.forEach(o => { if (o.pageExt) o.set({ stroke: null, strokeWidth: 0, strokeDashArray: null }); });   // 늘린 여백: 점선 없이 흰 종이로
   let sfo = objs.find(o => o.sf);
   const want = !opts.plain && opts.sf && opts.sf.text ? opts.sf : null;
   if (want && !sfo) {   // 주석엔 없고 곡 송폼만 있을 때: 편집기에서 「송폼 넣기」 한 것과 같은 모양

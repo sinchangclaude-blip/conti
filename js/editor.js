@@ -141,6 +141,10 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
             <button class="vs-btn zoom-out" title="조금 작게"><i data-lucide="minus"></i><span>작게</span></button>
             <button class="vs-btn zoom-in" title="조금 크게"><i data-lucide="plus"></i><span>크게</span></button>
           </div>
+          <div class="view-size ext-group" role="group" aria-label="악보 여백">
+            <button class="vs-btn ext-add" title="악보 아래에 빈 종이를 늘려서 드럼·일렉·베이스 악보나 메모를 더 넣기(인쇄·프레젠테이션에도 함께 나와요)"><i data-lucide="file-plus-2"></i><span>여백 추가</span></button>
+            <button class="vs-btn ext-less" title="늘린 여백 줄이기" hidden><i data-lucide="file-minus-2"></i><span>여백 줄이기</span></button>
+          </div>
           <button class="icon-btn bg-pick" title="악보 바깥 배경색 고르기"><i data-lucide="paint-bucket"></i></button>
         </div>
       </div>
@@ -282,6 +286,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     // 화면에 맞출 범위: 악보 + 위·아래 송폼 칸
     const contentY = () => {
       let t = 0, b = imgH;
+      canvas.getObjects().forEach(o => { if (o.pageExt) b = Math.max(b, o.top + o.height * (o.scaleY || 1)); });
       canvas.getObjects().forEach(o => { if (o.sf && o.visible !== false) { const hh = o.height * (o.scaleY || 1); t = Math.min(t, o.top); b = Math.max(b, o.top + hh); } });
       return [t, b];
     };
@@ -306,7 +311,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     const setState = t => $('.save-state', el).textContent = t;
     const markDirty = () => { dirty = true; setState('저장 안 됨'); };
     // 글자 주석의 글자별 꾸밈(styles)이 글자와 어긋나 있으면(예전 버전·다른 기기에서 저장) 저장하다 멈추지 않게 꾸밈만 비우고 다시
-    const SNAP_PROPS = ['hl', 'tempo', 'sf', 'sfPos', 'sfColorSet', 'sfMark', 'fillMode', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'note', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy', 'tabNum', 'drumPart', 'keySig', 'drumVel', 'drumFlam', 'dBeat', 'sBarWs'];
+    const SNAP_PROPS = ['hl', 'tempo', 'sf', 'sfPos', 'sfColorSet', 'sfMark', 'fillMode', 'staff', 'staffLines', 'staffDrum', 'staffTab', 'sGap', 'sW', 'sSw', 'sColor', 'note', 'nG', 'nDown', 'nHead', 'nColor', 'nYs', 'nLx', 'nLy', 'tabNum', 'drumPart', 'keySig', 'drumVel', 'drumFlam', 'dBeat', 'sBarWs', 'pageExt'];
     const objJson = o => {
       try { return o.toObject(SNAP_PROPS); }
       catch (e) {
@@ -400,7 +405,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       applyToolToObj(o);
     }
     function applyToolToObj(o) {
-      if (o._ref) { o.selectable = false; o.evented = false; o.erasable = false; return; }
+      if (o._ref || o.pageExt) { o.selectable = false; o.evented = false; o.erasable = false; return; }
       const sel = tool === 'select' || (tool === 'text' && (o.type === 'i-text' || o.type === 'textbox'));
       o.selectable = sel && visible;
       o.evented = (sel || tool === 'objEraser') && visible;
@@ -2167,8 +2172,9 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     // 아래쪽에 숫자·음표 고르기 창이 떠 있으면 그 높이만큼 악보를 더 올려 볼 수 있게(창에 가려지지 않게)
     const popPad = () => { const pp = [...el.querySelectorAll('.note-pop')].find(x => !x.hidden && x.offsetHeight); return pp ? pp.offsetHeight + 16 : 40; };
     const panLimit = v => {
-      const H = canvas.getHeight(), W = canvas.getWidth(), ch = imgH * v[0], cw = imgW * v[0], pb = popPad();
-      v[5] = ch + pb > H ? Math.min(40, Math.max(H - ch - pb, v[5])) : (H - ch) / 2;
+      const [ct, cb] = contentY(), z = v[0];
+      const H = canvas.getHeight(), W = canvas.getWidth(), ch = (cb - ct) * z, cw = imgW * z, pb = popPad();
+      v[5] = ch + pb > H ? Math.min(40 - ct * z, Math.max(H - cb * z - pb, v[5])) : (H - ch) / 2 - ct * z;
       v[4] = cw > W ? Math.min(40, Math.max(W - cw - 40, v[4])) : (W - cw) / 2;
       return v;
     };
@@ -2188,6 +2194,22 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     });
     const zoomBy = k => { canvas.zoomToPoint({ x: canvas.getWidth() / 2, y: canvas.getHeight() / 2 }, clampZoom(canvas.getZoom() * k)); viewMode = 'free'; paintView(); };
     $('.zoom-in', el).onclick = () => zoomBy(1.25);
+    // ---- 여백 추가: 악보 아래로 빈 종이를 늘림(한 번에 악보 높이의 30%) ----
+    const extObj = () => canvas.getObjects().find(o => o.pageExt);
+    const paintExt = () => { const e = extObj(); $('.ext-less', el).hidden = !e; };
+    function setExt(hpx) {
+      let e = extObj();
+      if (hpx <= imgH * 0.02) { if (e) canvas.remove(e); }
+      else if (!e) {
+        e = new fabric.Rect({ left: 0, top: imgH, width: imgW, height: hpx, fill: '#ffffff', stroke: '#b9b2ee', strokeWidth: Math.max(1, unit() * 1.4), strokeDashArray: [unit() * 10, unit() * 7], objectCaching: false });
+        e.pageExt = true; prepObj(e); canvas.add(e); canvas.sendToBack(e);
+      } else { e.set({ height: hpx, width: imgW, top: imgH }); e.setCoords(); }
+      canvas.requestRenderAll(); markDirty(); pushHist(); paintExt();
+      $('.zoom-fit', el).click();
+    }
+    $('.ext-add', el).onclick = () => { const e = extObj(); setExt((e ? e.height * (e.scaleY || 1) : 0) + imgH * 0.3); toast('악보 아래에 여백을 늘렸어요. 여기에 드럼·일렉·베이스 악보나 메모를 넣으면 인쇄·프레젠테이션에도 함께 나와요'); };
+    $('.ext-less', el).onclick = () => { const e = extObj(); if (e) setExt(e.height * (e.scaleY || 1) - imgH * 0.3); };
+    canvas.on('after:render', paintExt);
     $('.zoom-out', el).onclick = () => zoomBy(0.8);
     $('.zoom-fit', el).onclick = () => { viewMode = 'page'; canvas.setViewportTransform(fitVpt()); paintView(); };
     $('.zoom-width', el).onclick = () => { viewMode = 'width'; canvas.setViewportTransform(widthVpt()); paintView(); };
@@ -2500,7 +2522,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     // 악보(오선·드럼·TAB) 위에 넣은 것들: 함께 옮기기·크기 바꾸기·지우기
     function staffMembers(t) {
       const r = t.getBoundingRect(true, true), padY = (t.sGap || unit() * 8) * 3.2 * (t.scaleY || 1), padX = (t.sGap || unit() * 8) * 0.6;
-      return canvas.getObjects().filter(o => o !== t && !o.staff && !o.sf && !o.isBg && o.visible !== false && (() => {
+      return canvas.getObjects().filter(o => o !== t && !o.staff && !o.sf && !o.isBg && !o.pageExt && o.visible !== false && (() => {
         const c = o.getCenterPoint();
         return c.x >= r.left - padX && c.x <= r.left + r.width + padX && c.y >= r.top - padY && c.y <= r.top + r.height + padY;
       })());
