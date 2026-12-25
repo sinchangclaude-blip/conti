@@ -74,3 +74,17 @@ export function playDrum(part) {
     }
   } catch {}
 }
+
+// 조성(키)에 따른 조표: 글자 → +1(♯) / -1(♭)
+const MAJ = { C: 0, G: 1, D: 2, A: 3, E: 4, B: 5, 'F#': 6, 'C#': 7, F: -1, Bb: -2, Eb: -3, Ab: -4, Db: -5, Gb: -6, Cb: -7 };
+const MIN = { A: 0, E: 1, B: 2, 'F#': 3, 'C#': 4, 'G#': 5, 'D#': 6, 'A#': 7, D: -1, G: -2, C: -3, F: -4, Bb: -5, Eb: -6, Ab: -7 };
+export function keyAccidentals(key, mode) {
+  const k = String(key || '').trim().replace('♯', '#').replace('♭', 'b').replace(/m$/, '');
+  if (!k) return {};
+  const n = (mode === 'minor' ? MIN : MAJ)[k];
+  if (n == null) return {};
+  const out = {};
+  if (n > 0) 'FCGDAEB'.slice(0, n).split('').forEach(L => out[L] = 1);
+  if (n < 0) 'BEADGCF'.slice(0, -n).split('').forEach(L => out[L] = -1);
+  return out;
+}
