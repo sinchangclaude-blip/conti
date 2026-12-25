@@ -165,6 +165,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
           <button class="m-color" title="색 바꾸기"><span></span></button>
           <button class="m-undo" title="실행 취소"><i data-lucide="undo-2"></i></button>
           <button class="m-redo" title="다시 실행"><i data-lucide="redo-2"></i></button>
+          <button class="m-ext" title="여백 추가 — 악보 아래에 빈 종이 늘리기"><i data-lucide="file-plus-2"></i></button>
           <button class="m-expand" title="도구 펼치기"><i data-lucide="chevrons-up"></i></button>
         </div><div class="ed-loading"><span class="spinner"></span>악보를 불러오는 중…</div></div>
     </div>`);
@@ -179,7 +180,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     {
       const acts = el.querySelector('.tool-group.actions'), vg = document.createElement('div');
       vg.className = 'tool-group view-group';
-      vg.append(el.querySelector('.view-size'), el.querySelector('.bg-pick'));
+      vg.append(el.querySelector('.view-size:not(.ext-group)'), el.querySelector('.ext-group'), el.querySelector('.bg-pick'));
       acts.after(vg);
     }
     // ---- 폰용 빠른 막대: 자주 쓰는 것만 보이고, 색·도구·굵기·보기는 누르면 펼쳐짐 ----
@@ -197,9 +198,11 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
         <button class="qb q-open" data-pop="tools" title="모든 도구: 형광펜·글자·송폼 기호·코드·도형…"><i data-lucide="shapes"></i><span>도구</span></button>
         <button class="qb q-open" data-pop="colors" title="펜 색"><span class="q-dot"></span><span>색</span></button>
         <button class="qb q-open" data-pop="widths" title="펜 굵기"><span class="q-line"></span><span>굵기</span></button>
-        <button class="qb q-open" data-pop="view-group" title="보기 크기·배경색"><i data-lucide="zoom-in"></i><span>보기</span></button>
+        <button class="qb q-open" data-pop="view-group" title="보기 크기·여백 추가·배경색"><i data-lucide="zoom-in"></i><span>보기·여백</span></button>
+        <button class="qb q-ext" title="악보 아래에 여백(빈 종이) 늘리기"><i data-lucide="file-plus-2"></i><span>여백</span></button>
         <button class="qb q-open q-im" data-pop="input-mode" title="손가락으로 그리기 / 펜으로만 그리기"><span class="q-imt">☝</span></button>`;
       tbar.prepend(q);
+      q.querySelector('.q-ext').onclick = () => { const b = el.querySelector('.ext-add'); if (b) b.click(); };
       let openName = '';
       const closePop = () => { if (!openName) return; const g = tbar.querySelector('.tool-group.' + openName); if (g) { g.classList.remove('pop-open'); g.style.top = g.style.bottom = ''; } q.querySelectorAll('.q-open').forEach(b => b.classList.remove('open')); openName = ''; };
       const openPop = name => {
@@ -2335,6 +2338,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       else if (b.classList.contains('m-undo')) $('.undo', el).click();
       else if (b.classList.contains('m-redo')) $('.redo', el).click();
       else if (b.classList.contains('m-expand')) setUi('compact');
+      else if (b.classList.contains('m-ext')) $('.ext-add', el).click();
       else if (b.classList.contains('m-color')) {
         const list = tool === 'hl' ? HL_COLORS : PEN_COLORS;
         const cur = tool === 'hl' ? hlColor : color;
