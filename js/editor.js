@@ -1166,6 +1166,19 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       const name = spec.tab ? (spec.tab === 6 ? '일렉 TAB' : '베이스 TAB') : spec.drum ? '드럼 악보' : '5선지';
       toast(`${name} ${spec.bars}마디 — 악보에서 넣을 자리를 누르세요`);
     }
+    let staffDrop = null;   // 넣은 악보를 손을 뗄 때까지 끌고 다님
+    canvas.on('mouse:move', opt => {
+      if (!staffDrop) return;
+      const p = canvas.getPointer(opt.e), g = staffDrop.g, w = g.getScaledWidth();
+      g.setPositionByOrigin(new fabric.Point(Math.max(w / 2, Math.min(imgW - w / 2, p.x)), p.y), 'center', 'center');
+      g.setCoords(); canvas.requestRenderAll();
+    });
+    canvas.on('mouse:up', () => {
+      if (!staffDrop) return;
+      const { g, after } = staffDrop; staffDrop = null; canvas.selection = tool === 'select';
+      canvas.setActiveObject(g); canvas.requestRenderAll(); pushHist();
+      if (after) after(g);
+    });
     el._cancelStaffArm = () => { staffArm = null; el.classList.remove('staff-arming'); };
     function placeArmedStaff(p) {
       const a = staffArm; staffArm = null; el.classList.remove('staff-arming');
@@ -1763,7 +1776,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     canvas.on('mouse:down', opt => {
       if (navActive) return;
       const p = canvas.getPointer(opt.e);
-      if (staffArm) { placeArmedStaff(p); return; }
+      if (staffArm) { const after = staffArm.after; staffArm.after = null; const g = placeArmedStaff(p); if (g) { staffDrop = { g, after }; canvas.selection = false; } return; }
       if (tool === 'stamp') { if (armed) placeStamp(p); else toast('위에서 넣을 송폼 기호를 먼저 고르세요'); return; }
       if (tool === 'chord') { if (armedChord) { const before = new Set(canvas.getObjects()); placeChord(p); selectNew(before); } else toast('위에서 넣을 코드를 먼저 고르세요'); return; }
       if (tool === 'drum') { if (staffAt(p)) placeDrum(p); else toast('드럼 악보 줄 위를 눌러 주세요. 악보가 없으면 「＋ 4마디」로 먼저 넣으세요'); return; }
@@ -2345,17 +2358,25 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       const t = opt.target;
       if (!t || !t.staff || canvas.getActiveObjects().length > 1) return;
       const r = t.getBoundingRect(true, true), padY = (t.sGap || unit() * 8) * 3.2 * (t.scaleY || 1), padX = (t.sGap || unit() * 8) * 0.6;
+      const c0 = t.getCenterPoint();
       const members = canvas.getObjects().filter(o => o !== t && !o.staff && !o.sf && !o.isBg && o.visible !== false && (() => {
         const c = o.getCenterPoint();
         return c.x >= r.left - padX && c.x <= r.left + r.width + padX && c.y >= r.top - padY && c.y <= r.top + r.height + padY;
       })());
-      staffMove = { t, x: t.left, y: t.top, m: members.map(o => [o, o.left, o.top]) };
+      staffMove = { t, sx: t.scaleX || 1, sy: t.scaleY || 1, m: members.map(o => { const c = o.getCenterPoint(); return [o, c.x - c0.x, c.y - c0.y, o.scaleX || 1, o.scaleY || 1]; }) };
     });
-    canvas.on('object:moving', opt => {
+    // 옮기기·크기 바꾸기 모두: 악보 가운데를 기준으로 위치를 다시 계산하고, 크기는 악보 높이 비율만큼(음표 모양은 그대로)
+    const followStaff = opt => {
       if (!staffMove || opt.target !== staffMove.t) return;
-      const dx = staffMove.t.left - staffMove.x, dy = staffMove.t.top - staffMove.y;
-      staffMove.m.forEach(([o, x, y]) => { o.set({ left: x + dx, top: y + dy }); o.setCoords(); });
-    });
+      const t = staffMove.t, c = t.getCenterPoint(), rx = (t.scaleX || 1) / staffMove.sx, ry = (t.scaleY || 1) / staffMove.sy;
+      staffMove.m.forEach(([o, dx, dy, osx, osy]) => {
+        o.set({ scaleX: osx * ry, scaleY: osy * ry });
+        o.setPositionByOrigin(new fabric.Point(c.x + dx * rx, c.y + dy * ry), 'center', 'center');
+        o.setCoords();
+      });
+    };
+    canvas.on('object:moving', followStaff);
+    canvas.on('object:scaling', followStaff);
     canvas.on('mouse:up', () => { staffMove = null; });
     // 넣은 오선·드럼·TAB 악보를 누르면 그 악보에 맞는 입력 창(음표·드럼·일렉/베이스 숫자)을 아래에 띄움
     const openStaffPop = () => {
