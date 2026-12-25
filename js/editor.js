@@ -1188,7 +1188,8 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       return g;
     }
     // 악보 전체가 보이게(한 장 보기) — 넣을 자리를 고르기 쉽게
-    const fitWhole = () => { const z = $('.zoom-fit', el); if (z) z.click(); };
+    // 악보를 크게(크게 보기 = 폭 맞춤) + 폰은 도구 막대를 접어 바로 입력할 수 있게
+    const fitWhole = () => { const z = $('.zoom-width', el); if (z) z.click(); setTimeout(() => el._tbToScore && el._tbToScore(), 80); };
     $('.staff5-btn', el).onclick = () => {   // 오선지: 마디 수 고르기 + 음표 창
       fitWhole(); drumPop.hidden = true; tabPop.hidden = true; notePop.hidden = false; icons();
       if (!armedNote) armedNote = 'q';
