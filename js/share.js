@@ -454,5 +454,10 @@ async function start() {
   }
 }
 // 인터넷 없이 이 링크를 다시 열 수 있도록 페이지 파일도 저장
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {});
+  // 새 버전이 깔리면(카톡으로 다시 열 때 예전 화면이 남지 않게) 열자마자 한 번만 새로 고침
+  const had = !!navigator.serviceWorker.controller, t0 = Date.now();
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && Date.now() - t0 < 30000 && !sessionStorage.getItem('swReloaded')) { sessionStorage.setItem('swReloaded', '1'); location.reload(); } });
+}
 start();
