@@ -514,7 +514,7 @@ pre.code { background: #0f172a; color: #d8e1f3; padding: 14px; border-radius: 10
 .editor[data-ui="min"] .toggle-vis span, .editor[data-ui="min"] .back span { display: none; }
 .editor[data-ui="min"] .ed-top { padding-top: max(4px, env(safe-area-inset-top)); padding-bottom: 4px; }
 .editor[data-ui="compact"] .input-mode, .editor[data-ui="compact"] .tool span,
-.editor[data-ui="compact"] [data-tool="line"], .editor[data-ui="compact"] [data-tool="rect"], .editor[data-ui="compact"] [data-tool="hand"],
+.editor[data-ui="compact"] [data-tool="line"], .editor[data-ui="compact"] [data-tool="hand"],
 .editor[data-ui="compact"] .zoom-in, .editor[data-ui="compact"] .zoom-out,
 .editor[data-ui="compact"] .ed-ver, .editor[data-ui="compact"] .save-state, .editor[data-ui="compact"] .toggle-vis span { display: none; }
 .editor[data-ui="compact"] .tool { width: 40px; height: 40px; }
