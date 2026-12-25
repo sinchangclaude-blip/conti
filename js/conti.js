@@ -57,7 +57,19 @@ export function initConti(d) {
       const it = cur.items[i], s = await getSong(it.songId);
       if (!s || s.deleted) { toast('이 곡을 찾지 못했어요'); break; }
       const t = k => { const x = cur.items[k]; return x ? (songsById.get(x.songId) || {}).title || x.title || `${k + 1}번 곡` : ''; };
-      const r = await deps.openEditor(s, { annoId: it.annoId, nav: { prev: i > 0 ? `${i}. ${t(i - 1)}` : '', next: i < cur.items.length - 1 ? `${i + 2}. ${t(i + 1)}` : '', pos: `${i + 1} / ${cur.items.length}` } });
+      const r = await deps.openEditor(s, { annoId: it.annoId, nav: { prev: i > 0 ? `${i}. ${t(i - 1)}` : '', next: i < cur.items.length - 1 ? `${i + 2}. ${t(i + 1)}` : '', pos: `${i + 1} / ${cur.items.length}`, canAdd: !readOnly() } });
+      if (r && r.add) {   // 편집하다 떠오른 곡을 이 곡 다음에 추가하고 바로 그 곡 편집
+        const lib = await import('./library.js');
+        const songs = await listSongs();
+        const sg = await pickSong({ songs, songCard: lib.songCard, fillThumbs: lib.fillThumbs, filterBarFor: lib.filterBarFor, newFilter: lib.newFilter, applyFilter: lib.applyFilter, allThemes: await lib.allThemesOf(songs), gridClass: lib.gridClass, listHead: lib.listHead, setViewCtx: lib.setViewCtx });
+        if (sg) {
+          cur.items.splice(i + 1, 0, { id: uid(), songId: sg.id, title: sg.title, key: '', flow: '', memo: '', annoId: '', youtube: '' });
+          touch(); await refreshSongs(); renderItems();
+          toast(`${i + 2}번째에 「${sg.title}」을(를) 넣었어요`, 'ok');
+          i += 1;
+        }
+        continue;
+      }
       if (!r || !r.go) break;
       i += r.go;
     }
