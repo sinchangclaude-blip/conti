@@ -1984,3 +1984,5 @@ body.st-live main > :not(.song-tabs):not(.live-tab) { display: none !important; 
 .fill-pick .fill-play { color: var(--primary); }
 @media (max-width: 760px) { .drum-pop .dp-fills { height: 28px; font-size: 12px; padding: 0 8px; } }
 .tools-btn .tb-emoji { font-size: 17px; line-height: 1; margin-right: 2px; }
+/* 연주 도구 버튼: 좁은 화면에서 글자를 숨겨도 🧰 아이콘은 보이게 */
+.v-btn span.tb-emoji, .presenter .pr-btn span.tb-emoji, .tools-btn span.tb-emoji { display: inline-block !important; font-size: 18px; line-height: 1; }
