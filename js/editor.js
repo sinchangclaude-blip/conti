@@ -4,6 +4,7 @@ import { withTempo, tempoText, tempoObject } from './compose.js';
 import { setToolSong } from './tools.js';   // 🧰 도구 창
 import { ytButton } from './media.js';
 import { sfBuilder } from './sfbuilder.js';
+import { playMidi, playTab, playDrum, nameToMidi } from './notesound.js';
 import { DRUMS, DRUM_RHYTHMS, DRUM_MARKS, NOTE_TYPES, NOTE_GROUPS, buildNote, noteIconSVG, isRest, hasStem, FIGS, FIG_ORDER, figLayout } from './notes.js';
 import { $, $$, h, esc, icons, toast, modal, confirmDialog, promptDialog, keyName, isEraseButton, scribbleInfo } from './util.js';
 import { listAnnos, saveAnnoMeta, saveAnnoContent, getAnnoContent, deleteAnno, saveSong, getSong, pageAnno } from './store.js';
@@ -1225,7 +1226,9 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       const r = o.getBoundingRect(), cr = canvas.upperCanvasEl.getBoundingClientRect(), sr = stage.getBoundingClientRect();
       barBar.hidden = false; $('.bb-n', barBar).textContent = `${o.staff}마디`;
       barBar.style.left = Math.max(4, r.left + cr.x - sr.x) + 'px';
-      barBar.style.top = Math.max(4, r.top + cr.y - sr.y - 44) + 'px';
+      // 선택 메뉴(삭제·복사…)는 위에 뜨므로 마디 −/+는 악보 아래에(자리가 없으면 위로)
+      const below = r.top + r.height + cr.y - sr.y + 10;
+      barBar.style.top = (below + 40 < stage.clientHeight ? below : Math.max(4, r.top + cr.y - sr.y - 44)) + 'px';
     });
 
     // ---- 음표 넣기 ----
@@ -1400,7 +1403,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       const sp = tabGhost.sp;
       restoring = true; canvas.remove(tabGhost.grp); restoring = false;
       tabGhost = null; pitchTip.hidden = true; tabPop.classList.remove('ghosting');
-      if (commit && sp.k !== null) { const grp = buildTabNum(sp, false); prepObj(grp); canvas.add(grp); }   // TAB 줄 밖에 놓으면 넣지 않음
+      if (commit && sp.k !== null) { const grp = buildTabNum(sp, false); prepObj(grp); canvas.add(grp); playTab(sp.n, sp.k, tabVal); }   // TAB 줄 밖에 놓으면 넣지 않음
       canvas.requestRenderAll();
     }
 
@@ -1461,6 +1464,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       }
       const grp = noteGroup(objs, t, { g, down: hasStem(t) && down, head: headS }, p.x, y);
       prepObj(grp); canvas.add(grp); canvas.requestRenderAll();
+      if (!isRest(t) && t !== 'accent') playDrum(drumPart);   // 넣은 드럼 소리
     }
 
     // 이 위치를 덮는 5선지(내가 넣은 오선지) 찾기
@@ -1550,7 +1554,13 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       const sp = ghost.sp;
       restoring = true; canvas.remove(ghost.grp); restoring = false;
       ghost = null; pitchTip.hidden = true;
-      if (commit && sp) { const grp = buildPlaced(sp); prepObj(grp); canvas.add(grp); }
+      if (commit && sp) {
+        const grp = buildPlaced(sp); prepObj(grp); canvas.add(grp);
+        if (sp.k != null && !(sp.s && sp.s.drum) && !isRest(sp.t)) {   // 넣은 음 소리 들려주기
+          const k = sp.k, L = ['F', 'E', 'D', 'C', 'B', 'A', 'G'][((k % 7) + 7) % 7], oct = 5 - Math.floor((k + 3) / 7);
+          playMidi(nameToMidi(L, oct));
+        }
+      }
       canvas.requestRenderAll();
     }
     function buildPlaced({ t, s, g, x, y, down }) {
