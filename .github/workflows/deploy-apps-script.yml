@@ -1,0 +1,62 @@
+# Apps Script(서버) 자동 배포 — apps-script/Code.gs가 바뀌어 올라오면
+# 1) 지금 프로젝트 파일·설정(appsscript.json)을 받아 오고  2) Code.gs만 바꿔 올리고
+# 3) 앱이 쓰는 기존 배포를 새 버전으로 덮어써요(웹 앱 주소 그대로).
+# 필요한 것: 저장소 Secret CLASPRC_JSON (clasp login 후 생기는 ~/.clasprc.json 내용)
+name: Deploy Apps Script
+
+on:
+  push:
+    branches: [main]
+    paths: ['apps-script/**']
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-apps-script
+  cancel-in-progress: false
+
+env:
+  SCRIPT_ID: 1SYM_c5qbno6JvQd4ToP7TtSy_AebX7JEzPL80OrFaXyaIyWDO8E095vM
+  DEPLOYMENT_ID: AKfycbwHOLKGkWo_qeHH8pbK66S5bIkETsMD5_46DlpMZIKf9pD-9MO1ZjtZKrTpaxzfk8L3Lw
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Secret 확인
+        id: chk
+        env:
+          CLASPRC: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          if [ -z "$CLASPRC" ]; then
+            echo "CLASPRC_JSON Secret이 아직 없어서 배포를 건너뛰어요." >> "$GITHUB_STEP_SUMMARY"
+            echo "ok=0" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=1" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.chk.outputs.ok == '1'
+
+      - uses: actions/setup-node@v4
+        if: steps.chk.outputs.ok == '1'
+        with:
+          node-version: '20'
+
+      - name: 받아 오기 → Code.gs 바꾸기 → 올리기 → 같은 배포에 새 버전
+        if: steps.chk.outputs.ok == '1'
+        env:
+          CLASPRC: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          set -e
+          printf '%s' "$CLASPRC" > ~/.clasprc.json
+          npm i -g @google/clasp@2.4.2 >/dev/null
+          mkdir gas && cd gas
+          printf '{"scriptId":"%s","fileExtension":"gs"}' "$SCRIPT_ID" > .clasp.json
+          clasp pull
+          cp ../apps-script/Code.gs ./Code.gs
+          ls -la
+          clasp push --force
+          VER=$(grep -o "SERVER_VER = '[^']*'" Code.gs | cut -d"'" -f2 || true)
+          clasp deploy --deploymentId "$DEPLOYMENT_ID" --description "auto ${VER:-} ${GITHUB_SHA::7}"
+          echo "배포 완료: 서버 버전 ${VER:-?} (커밋 ${GITHUB_SHA::7})" >> "$GITHUB_STEP_SUMMARY"
+          rm -f ~/.clasprc.json
