@@ -21,8 +21,9 @@ export async function renderAnnoLayer(objects, w, h, scale) {
 }
 
 // 악보 + 주석 합성 (형광펜 곱하기 효과 포함)
-export const SF_DEFAULT = '#1c64f2';   // 송폼 글자 기본 색: 파란색
-export const sfColorOf = o => (o && o.sfColorSet && o.fill) || SF_DEFAULT;
+export const SF_DEFAULT = '#3b3790';   // 송폼 글자 기본 색: 템포(♩=) 표시와 같은 색
+// 색을 따로 고른 송폼만 그 색(잠깐 기본이던 파란색 #1c64f2는 기본으로 봄)
+export const sfColorOf = o => (o && o.sfColorSet && o.fill && o.fill.toLowerCase() !== '#1c64f2' && o.fill) || SF_DEFAULT;
 // 곡 믹스로 만든 곡의 「부분 이름」(C 등)은 송폼이 아님
 export const songFormOf = s => (!s ? '' : (s.mixOf && (s.songForm || '') === (s.mixPart || '')) ? '' : String(s.songForm || '').trim());
 // 송폼 한 가지 규칙(편집 화면·프레젠테이션·출력·인쇄·카톡 따라보기 모두 같게):
@@ -59,7 +60,7 @@ export async function renderComposite(img, objects, w, h, scale, opts = {}) {
     sfo.sf = true; placeSf(sfo, w, h, want.pos || 'top'); objs.push(sfo);
   } else if (want && sfo) {   // 콘티에서 진행을 따로 적었으면 그 글자로 · 기본색은 지금 기본(파란색)으로
     if (want.text !== sfo.text) sfo.set('text', want.text);
-    if (!sfo.sfColorSet) sfo.set('fill', SF_DEFAULT);
+    sfo.set('fill', sfColorOf(sfo));
     placeSf(sfo, w, h, sfo.sfPos || (sfo.top > h / 2 ? 'bottom' : 'top'));
   }
   // 그릴 범위: 악보 + 위·아래로 나간 주석(최대 40%)

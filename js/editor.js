@@ -464,7 +464,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
         objs.forEach(o => { if (baseLayer && !(o.tempo && !raw0.some(x => x.tempo))) o._old = true; prepObj(o); canvas.add(o); });   // 저장돼 있던 기본 주석 표시
         canvas.getObjects().filter(o => o.sf).forEach(o => canvas.sendToBack(o));   // 송폼은 맨 아래
         // 예전 송폼(악보 그림 위에 겹쳐 있던 것)은 위·아래 여백 칸으로 옮기고, 색을 고른 적 없으면 파란 굵은 글씨로
-        canvas.getObjects().forEach(o => { if (!o.sf) return; if (!o.sfColorSet) o.set({ fill: SF_DEFAULT, fontWeight: '900' }); placeSongForm(o, o.sfPos || (o.top > imgH / 2 ? 'bottom' : 'top')); });
+        canvas.getObjects().forEach(o => { if (!o.sf) return; if (!o.sfColorSet || String(o.fill).toLowerCase() === '#1c64f2') { o.sfColorSet = false; o.set({ fill: SF_DEFAULT, fontWeight: '900' }); } placeSongForm(o, o.sfPos || (o.top > imgH / 2 ? 'bottom' : 'top')); });
         restoring = false;
         if (viewMode === 'free') viewMode = 'width';
         canvas.setViewportTransform(modeVpt()); paintView();
@@ -1061,7 +1061,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       const fresh = await getSong(song.id);
       const cur = existing ? existing.text : songFormOf(fresh);
       let pos = existing ? (existing.sfPos || (existing.top > imgH / 2 ? 'bottom' : 'top')) : (localStorage.getItem('sfPos') || 'top');
-      let sfColor = existing ? (existing.sfColorSet ? existing.fill : SF_DEFAULT) : (localStorage.getItem('sfColor3') || SF_DEFAULT);
+      let sfColor = existing ? (existing.sfColorSet ? existing.fill : SF_DEFAULT) : (localStorage.getItem('sfColor4') || SF_DEFAULT);
       const body = h(`<div class="sf-dialog">
         <p class="muted small" style="margin:0 0 8px">곡의 진행 순서를 적으면 악보 위나 아래에 글자로 들어가요. 넣은 뒤에도 <b>선택·이동</b> 도구로 옮기거나 크기를 바꿀 수 있어요.</p>
         <textarea class="input sf-text" rows="2" placeholder="예) Intro - V1 - C - V2 - C - B - C ×2 - Outro">${esc(cur)}</textarea>
@@ -1069,7 +1069,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
           <button type="button" class="btn ghost sm sf-video" ${fresh && fresh.youtube ? '' : 'disabled'}><i data-lucide="clapperboard"></i>영상에서 송폼 가져오기</button></div>
         <div class="sf-builder-slot" style="margin:8px 0 12px"></div>
         <div class="field"><span>위치</span><div class="seg sf-pos"><button type="button" data-v="top">악보 위(상단)</button><button type="button" data-v="bottom">악보 아래(하단)</button></div></div>
-        <div class="field" style="margin-top:10px"><span>글자 색</span><div class="chips sf-color">${['#1c64f2', '#3b3790', '#e03131', '#2b8a3e', '#1d1b4f'].map(c => `<button type="button" class="swatch" data-c="${c}" style="--c:${c}"></button>`).join('')}</div></div>
+        <div class="field" style="margin-top:10px"><span>글자 색</span><div class="chips sf-color">${['#3b3790', '#1c64f2', '#e03131', '#2b8a3e', '#1d1b4f'].map(c => `<button type="button" class="swatch" data-c="${c}" style="--c:${c}"></button>`).join('')}</div></div>
         <div class="field" style="margin-top:10px"><span>글자 크기</span><select class="input sf-size">${FONT_SIZES.map((v, i) => `<option value="${i}">${['아주 작게', '작게', '보통', '크게', '아주 크게', '제목'][i]}</option>`).join('')}</select></div>
         <input type="checkbox" class="sf-save" checked hidden>
         <div class="sf-ai-box">
@@ -1134,7 +1134,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
           const s2 = await getSong(song.id);
           if (s2 && (s2.songForm !== text || s2.songFormPos !== pos)) { s2.songForm = text; s2.songFormPos = pos; await saveSong(s2); song.songForm = text; song.songFormPos = pos; }
         }
-        localStorage.setItem('sfAi', $('.sf-ai', body).checked ? '1' : '0'); localStorage.setItem('sfColor3', sfColor);
+        localStorage.setItem('sfAi', $('.sf-ai', body).checked ? '1' : '0'); localStorage.setItem('sfColor4', sfColor);
         if ($('.sf-ai', body).checked) aiSectionMarks(text, sfColor);
         else toast('송폼을 넣었어요. 저장을 눌러 주세요', 'ok');
       } });
@@ -2237,8 +2237,8 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
         if (sfo) { if (sfo.text !== form) { sfo.set({ text: form, styles: {} }); placeSongForm(sfo, sfo.sfPos || 'top'); changed = true; } }
         else {
           const o = new fabric.Textbox(form, { fontFamily: 'Pretendard Variable, Pretendard, sans-serif', fontWeight: '900', textAlign: 'center', backgroundColor: 'rgba(255,255,255,0.9)', erasable: false,
-            fill: localStorage.getItem('sfColor3') || SF_DEFAULT, fontSize: unit() * FONT_SIZES[3] });
-          o.sfColorSet = (localStorage.getItem('sfColor3') || SF_DEFAULT) !== SF_DEFAULT;
+            fill: localStorage.getItem('sfColor4') || SF_DEFAULT, fontSize: unit() * FONT_SIZES[3] });
+          o.sfColorSet = (localStorage.getItem('sfColor4') || SF_DEFAULT) !== SF_DEFAULT;
           o.sf = true; prepObj(o); canvas.add(o); placeSongForm(o, localStorage.getItem('sfPos') || 'top'); canvas.sendToBack(o); changed = true;
         }
       }

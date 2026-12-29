@@ -25,7 +25,7 @@ function boxStamp(text, x, y, col, fs) {
 }
 function songFormBox(text, w, hh) {
   const o = new fabric.Textbox(text, { fontFamily: SF_FONT, fontWeight: '900', textAlign: 'center', backgroundColor: 'rgba(255,255,255,0.9)', erasable: false,
-    fill: localStorage.getItem('sfColor3') || '#1c64f2', fontSize: w / 1000 * 40, width: w * 0.92, left: w * 0.04 });
+    fill: localStorage.getItem('sfColor4') || '#3b3790', fontSize: w / 1000 * 40, width: w * 0.92, left: w * 0.04 });
   o.initDimensions();
   const pos = localStorage.getItem('sfPos') || 'top', margin = hh * 0.01;
   o.set('top', pos === 'bottom' ? hh + margin : -(o.height + margin));
