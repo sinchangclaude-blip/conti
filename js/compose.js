@@ -33,7 +33,7 @@ export function songFormInfo(item, song, objs, { mix = false, pi = 0 } = {}) {
   let sfo = (objs || []).find(o => o.sf);
   if (sfo && song && song.mixOf && String(sfo.text || '').trim() === (song.mixPart || '')) sfo = null;   // 예전에 자동으로 들어간 믹스 부분 이름
   const text = pi !== 0 ? '' : String((mix ? '' : (item && item.flow) || '') || songFormOf(song) || (sfo && sfo.text) || '').trim();
-  // 믹스 곡은 첫 쪽 맨 위에 「원래 곡 제목(믹스)」 줄(송폼과 따로, 송폼이 없어도)
+  // 믹스 곡은 첫 쪽 악보 바로 위에 「원래 곡 제목(믹스)」 줄(송폼과 따로, 송폼이 없어도 · 송폼은 그 위)
   const head = mix && pi === 0 && song ? String(song.title || '').trim() : '';
   return { text, head, pos: (sfo && sfo.sfPos) || (song && song.songFormPos) || 'top', color: sfColorOf(sfo) };
 }
@@ -48,7 +48,7 @@ export function bandOnTop(cv, text, color = SF_DEFAULT) {
   lines.forEach((l, i) => x.fillText(l, out.width / 2, fs * 0.25 + lh * (i + 0.5), out.width * 0.96));
   x.drawImage(cv, 0, bh); return out;
 }
-export const sfBandText = sf => [sf && sf.head, sf && sf.text].filter(Boolean).join('\n');
+export const sfBandText = sf => [sf && sf.text, sf && sf.head].filter(Boolean).join('\n');   // 송폼(위) → 믹스 곡 제목(아래)
 // 편집기와 똑같이: 송폼(sf) 글자상자와 악보 밖(위·아래)에 넣은 주석까지 모두 담아,
 // 같은 크기(w×h 비율) 안에 들어오도록 조금 줄여서 그림.
 //  opts.sf: undefined=주석에 있는 그대로 · false=송폼 빼기 · { text, pos, color }=이 글자로(없으면 편집기 기본 모양으로 새로 만듦)
@@ -78,11 +78,11 @@ export async function renderComposite(img, objects, w, h, scale, opts = {}) {
     sfo.set('fill', sfColorOf(sfo));
     placeSf(sfo, w, h, sfo.sfPos || (sfo.top > h / 2 ? 'bottom' : 'top'));
   }
-  if (headT) {   // 믹스 곡 제목 줄: 맨 위(위쪽 송폼이 있으면 그 위)
+  if (headT) {   // 믹스 곡 제목 줄: 악보 바로 위(위쪽 송폼은 그 위로)
     const hb = new fabric.Textbox(headT, { fontFamily: SF_FONT, fontWeight: '900', textAlign: 'center', backgroundColor: 'rgba(255,255,255,0.9)', fill: (opts.sf && opts.sf.color) || SF_DEFAULT, fontSize: w / 1000 * 34, objectCaching: false, width: w * 0.92, left: w * 0.04 });
     hb.initDimensions && hb.initDimensions();
-    const topOf = sfo && (sfo.sfPos || 'top') === 'top' ? sfo.top : 0;
-    hb.set('top', Math.min(0, topOf) - hb.height - h * 0.006); hb.mixHead = true; objs.push(hb);
+    hb.set('top', -hb.height - h * 0.006); hb.mixHead = true; objs.push(hb);   // 악보 바로 위
+    if (sfo && (sfo.sfPos || 'top') === 'top') { sfo.set('top', hb.top - sfo.height * (sfo.scaleY || 1) - h * 0.006); sfo.setCoords(); }   // 송폼은 그 위(맨 위)
   }
   // 그릴 범위: 악보 + 위·아래로 나간 주석(최대 40%)
   let x0 = 0, y0 = 0, x1 = w, y1 = h;

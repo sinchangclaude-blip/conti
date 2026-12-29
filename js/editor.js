@@ -1052,6 +1052,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       o.set('top', pos === 'bottom' ? imgH + margin : -(o.height * (o.scaleY || 1) + margin));
       o.sfPos = pos;
       o.setCoords();
+      if (song.mixOf && page === 0 && !o._temp) setTimeout(placeMixHead, 0);   // 믹스 곡: 송폼 아래·악보 위에 곡 제목 줄
     }
     el.querySelectorAll('.sf-ai-run').forEach(b => b.onclick = async () => {
       if (b.disabled) return;
@@ -2226,9 +2227,10 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       const hb = new fabric.Textbox(String(song.title || ''), { fontFamily: 'Pretendard Variable, Pretendard, sans-serif', fontWeight: '900', textAlign: 'center', backgroundColor: 'rgba(255,255,255,0.9)', fill: col,
         fontSize: unit() * 34, width: imgW * 0.92, left: imgW * 0.04, selectable: false, evented: false, erasable: false });
       hb.initDimensions && hb.initDimensions();
-      const topOf = sfo && (sfo.sfPos || 'top') === 'top' ? sfo.top : 0;
-      hb.set('top', Math.min(0, topOf) - hb.height - imgH * 0.006); hb._temp = true; hb.mixHead = true;
-      canvas.add(hb); canvas.requestRenderAll();
+      hb.set('top', -hb.height - imgH * 0.006); hb._temp = true; hb.mixHead = true;   // 악보 바로 위
+      canvas.add(hb);
+      if (sfo && (sfo.sfPos || 'top') === 'top') { sfo.set('top', hb.top - sfo.height * (sfo.scaleY || 1) - imgH * 0.006); sfo.setCoords(); }   // 송폼은 그 위(맨 위)
+      canvas.requestRenderAll();
       return true;
     }
     // ---- 곡의 송폼·템포를 첫 페이지 주석에 바로 반영 ----
