@@ -268,7 +268,7 @@ async function start() {
     const key = `P${a}:${b}:${mi}:${showAnno}`;
     if (!presCache.has(key)) presCache.set(key, (async () => {
       const mx = mi != null ? items[a].mix[mi] : null;
-      const it = mx ? { ...mx, flow: mx.part ? `${mx.part} · ${songsById.get(mx.songId).title}` : songsById.get(mx.songId).title } : items[a], s = songsById.get(it.songId), p = s.pages[b];
+      const it = mx ? { ...mx, flow: songsById.get(mx.songId).title } : items[a], s = songsById.get(it.songId), p = s.pages[b];
       const crop = mx && mx.crop && mx.crop.w < 0.999 ? mx.crop : null;
       const img = await blobToImage(await getFile(p.id));
       const w = p.w || img.naturalWidth, hh = p.h || img.naturalHeight;

@@ -43,7 +43,7 @@ export function flatPages(items) {
     (it.mix || []).forEach((m, k) => {
       const pi = (m.crop && m.crop.pi) || 0, p = m.song.pages[pi];
       if (!p) return;
-      const mit = { ...m, song: m.song, flow: m.part ? `${m.part} · ${m.song.title}` : m.song.title, memo: '', youtube: m.youtube || '' };
+      const mit = { ...m, song: m.song, flow: m.song.title,   // 믹스 곡 위 파란 제목: 어느 곡인지만(부분 이름 C·V 등은 빼고) memo: '', youtube: m.youtube || '' };
       pages.push({ it: mit, idx, p, pi, mx: k + 2, crop: m.crop && m.crop.w < 0.999 ? m.crop : null, parent: it });
     });
   });
