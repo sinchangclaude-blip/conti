@@ -246,7 +246,7 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
   };
   $('.v-list', el).onclick = () => {
     const units = pages.map((x, k) => ({ x, k })).filter(({ x }) => x.mx || x.pi === 0);
-    const box = h(`<div class="v-songlist">${units.map(({ x, k }) => `<button data-k="${k}" class="${(pages[i].idx === x.idx && pages[i].mx === x.mx) ? 'on' : ''} ${x.mx ? 'is-mix' : ''}"><span class="v-num">${pageNo(x)}</span><b>${esc(x.it.song.title)}${x.mx && x.it.part ? ` · ${esc(x.it.part)}` : ''}</b><small>${esc(keyName(x.it.key || x.it.song.key, x.it.song.mode))}</small></button>`).join('')}</div>`);
+    const box = h(`<div class="v-songlist">${units.map(({ x, k }) => `<button data-k="${k}" class="${(pages[i].idx === x.idx && pages[i].mx === x.mx) ? 'on' : ''} ${x.mx ? 'is-mix' : ''}"><span class="v-num">${pageNo(x)}</span><b>${esc(x.it.song.title)}</b><small>${esc(keyName(x.it.key || x.it.song.key, x.it.song.mode))}</small></button>`).join('')}</div>`);
     el.appendChild(box);
     const off = ev => { if (!box.contains(ev.target)) { box.remove(); document.removeEventListener('pointerdown', off, true); } };
     setTimeout(() => document.addEventListener('pointerdown', off, true));

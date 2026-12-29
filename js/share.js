@@ -122,7 +122,7 @@ async function start() {
               <div class="badges"><span class="badge key">${esc(it.key ? keyName(it.key, s.mode) : keyName(s.key, s.mode))}</span>${s.bpm ? `<span class="badge">${esc(s.bpm)} BPM</span>` : ''}${s.tempo ? `<span class="badge tempo-${esc(s.tempo)}">${tempoLabel(s.tempo)}</span>` : ''}</div>
               ${flow ? `<div class="so-flow">${esc(flow)}</div>` : ''}
               ${it.memo ? `<div class="so-memo">💬 ${esc(it.memo)}</div>` : ''}
-              ${(it.mix || []).map((m, mi) => { const ms = songsById.get(m.songId); return ms ? `<div class="so-mix"><span class="mix-no">${i + 1}-${mi + 2}</span><b>${esc(ms.title)}</b>${m.part ? ` <span class="badge mix-part">${esc(m.part)}</span>` : ''} <span class="badge key">${esc(keyName(m.key || ms.key, ms.mode))}</span></div>` : ''; }).join('')}
+              ${(it.mix || []).map((m, mi) => { const ms = songsById.get(m.songId); return ms ? `<div class="so-mix"><span class="mix-no">${i + 1}-${mi + 2}</span><b>${esc(ms.title)}</b> <span class="badge key">${esc(keyName(m.key || ms.key, ms.mode))}</span></div>` : ''; }).join('')}
             </div>
             ${itemVideo(it, s) ? `<button class="btn ghost sm so-play" data-i="${i}"><i data-lucide="play"></i>듣기</button>` : ''}
           </li>`;
@@ -138,14 +138,14 @@ async function start() {
           <h3><span class="num">${(it.mix || []).length ? `${i + 1}-1` : i + 1}</span>${esc(s.title)} <span class="badge key">${esc(it.key ? keyName(it.key, s.mode) : keyName(s.key, s.mode))}</span></h3>
           ${s.pages.map((p, pi) => `<div class="ss-page" data-i="${i}" data-pi="${pi}"><div class="ss-ph" style="aspect-ratio:${p.w || 1000}/${p.h || 1400}"><span class="spinner"></span></div></div>`).join('')}
           ${(it.mix || []).map((m, mi) => { const ms = songsById.get(m.songId); if (!ms) return ''; const mpi = (m.crop && m.crop.pi) || 0, mp = ms.pages[mpi]; if (!mp) return ''; const cr = m.crop && m.crop.w < 0.999 ? m.crop : { w: 1, h: 1 };
-            return `<h3 class="ss-mix"><span class="num mix">${i + 1}-${mi + 2}</span>${esc(ms.title)}${m.part ? ` <span class="badge mix-part">${esc(m.part)}</span>` : ''} <span class="badge key">${esc(keyName(m.key || ms.key, ms.mode))}</span></h3>
+            return `<h3 class="ss-mix"><span class="num mix">${i + 1}-${mi + 2}</span>${esc(ms.title)} <span class="badge key">${esc(keyName(m.key || ms.key, ms.mode))}</span></h3>
               <div class="ss-page" data-i="${i}" data-pi="${mpi}" data-m="${mi}"><div class="ss-ph" style="aspect-ratio:${(mp.w || 1000) * cr.w}/${(mp.h || 1400) * cr.h}"><span class="spinner"></span></div></div>`; }).join('')}
         </article>`;
       }).join('')}
     </section>
     <section class="card join-guide">
       ${isSong ? '' : `<h2><i data-lucide="list-ordered"></i>오늘 찬양 한눈에</h2>
-      <ol class="jg-order">${items.map((it, i) => { const s = songsById.get(it.songId); return `<li><b>${esc(s.title)}</b> <span class="badge key">${esc(it.key ? keyName(it.key, s.mode) : keyName(s.key, s.mode))}</span>${(it.mix || []).map((m, mi) => { const ms = songsById.get(m.songId); return ms ? `<div class="so-mix"><span class="mix-no">${i + 1}-${mi + 2}</span>${esc(ms.title)}${m.part ? ` · ${esc(m.part)}` : ''} <span class="badge key">${esc(keyName(m.key || ms.key, ms.mode))}</span></div>` : ''; }).join('')}</li>`; }).join('')}</ol>
+      <ol class="jg-order">${items.map((it, i) => { const s = songsById.get(it.songId); return `<li><b>${esc(s.title)}</b> <span class="badge key">${esc(it.key ? keyName(it.key, s.mode) : keyName(s.key, s.mode))}</span>${(it.mix || []).map((m, mi) => { const ms = songsById.get(m.songId); return ms ? `<div class="so-mix"><span class="mix-no">${i + 1}-${mi + 2}</span>${esc(ms.title)} <span class="badge key">${esc(keyName(m.key || ms.key, ms.mode))}</span></div>` : ''; }).join('')}</li>`; }).join('')}</ol>
       <h2 class="jg-live-h"><span class="lv-dot"></span>실시간 예배로 함께 보기</h2>
       <p class="muted">예배가 시작되면 위의 <b>「실시간 따라가기」</b>만 누르세요. 앱 설치나 로그인 없이 이 링크로 바로 돼요.</p>
       <ul class="jg-merits">
@@ -327,7 +327,7 @@ async function start() {
     const show = async () => {
       const step = twoNow() ? 2 : 1;
       const [a, , mi] = all[k], it = mi != null ? items[a].mix[mi] : items[a], s = songAt(a, mi);
-      const flow = mi != null ? (it.part || '') : (it.flow || s.songForm);
+      const flow = mi != null ? '' : (it.flow || s.songForm);   // 믹스 곡은 부분 이름(C 등) 안 보여 줌
       $('.pr-info', pv).innerHTML = `<b>${noOf(a, mi)}. ${esc(s.title)}</b><span class="badge key">${esc(keyAt(a, mi))}</span>${flow ? `<span class="flow">${esc(flow)}</span>` : ''}`;
       const ks = [k]; if (step === 2 && all[k + 1]) ks.push(k + 1);
       $('.pr-count', pv).textContent = `${ks.map(x => x + 1).join('–')} / ${all.length}`;

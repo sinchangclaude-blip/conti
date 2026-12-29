@@ -103,7 +103,7 @@ export function initConti(d) {
       let ms;
       try { ms = await saveMixSong(sg, r); } catch (er) { return toast('믹스 곡 저장 실패: ' + er.message, 'error'); }
       (it.mix = it.mix || []).push(newMix(ms, { ...r, crop: null })); touch(); await refreshSongs(); renderItems();
-      toast(`${mixNo(i, it.mix.length - 1)} ${ms.title}${r.part ? ' · ' + r.part : ''} — 라이브러리에도 「${ms.title}」로 저장했어요`, 'ok');
+      toast(`${mixNo(i, it.mix.length - 1)} ${ms.title} — 라이브러리에도 「${ms.title}」로 저장했어요`, 'ok');
       return;
     }
     const mr = e.target.closest('.mix-row');
@@ -253,7 +253,7 @@ async function renderItems() {
         <input class="memo" name="memo" ${dis} value="${esc(it.memo || '')}" placeholder="곡 사이 멘트 / 전환 메모">
         ${(it.mix || []).map((m, k) => { const ms = songsById.get(m.songId); return `<div class="mix-row ${ms ? '' : 'gone'}" data-k="${k}">
           <span class="mix-no">${mixNo(i, k)}</span>
-          <div class="mix-body"><b>${esc((ms && ms.title) || m.title || '삭제된 곡')}</b> ${m.part ? `<span class="badge mix-part">${esc(m.part)}</span>` : ''}<span class="badge key">${esc(ms ? keyName(m.key || ms.key, ms.mode) : (m.key || ''))}</span>${m.crop && m.crop.w < 0.999 ? '<small class="muted"> · 일부 잘라 씀</small>' : ''}${ms ? '' : '<small class="warn-t"> ⚠ 라이브러리에서 삭제된 곡이라 보이지 않아요 — 「자르기」로 다시 골라 주세요</small>'}</div>
+          <div class="mix-body"><b>${esc((ms && ms.title) || m.title || '삭제된 곡')}</b> <span class="badge key">${esc(ms ? keyName(m.key || ms.key, ms.mode) : (m.key || ''))}</span>${m.crop && m.crop.w < 0.999 ? '<small class="muted"> · 일부 잘라 씀</small>' : ''}${ms ? '' : '<small class="warn-t"> ⚠ 라이브러리에서 삭제된 곡이라 보이지 않아요 — 「자르기」로 다시 골라 주세요</small>'}</div>
           ${ms ? `<button type="button" class="icon-btn mix-anno" title="이 믹스 곡에 주석 넣기"><i data-lucide="pen-line"></i></button>` : ''}
           ${ro ? '' : `<button type="button" class="btn ghost sm mix-edit" title="부를 부분·키 다시 고르기"><i data-lucide="crop"></i>자르기</button><button type="button" class="icon-btn mix-rm" title="믹스에서 빼기"><i data-lucide="x"></i></button>`}
         </div>`; }).join('')}

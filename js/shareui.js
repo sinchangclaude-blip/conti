@@ -103,7 +103,7 @@ export async function shareDialog(c, { kind = 'conti', annoId = '' } = {}) {
       const k = sg ? keyName(it.key || sg.key, sg.mode) : (it.key || '');
       const hasMix = (it.mix || []).length;
       lines.push(`${hasMix ? `${n + 1}-1` : n + 1}. ${title}${k ? ` (${k})` : ''}`);
-      for (const [mi, m] of (it.mix || []).entries()) { const ms = await getSong(m.songId).catch(() => null); if (ms) lines.push(`   ${n + 1}-${mi + 2}. ${ms.title}${m.part ? ' · ' + m.part : ''} (${keyName(m.key || ms.key, ms.mode)})`); }
+      for (const [mi, m] of (it.mix || []).entries()) { const ms = await getSong(m.songId).catch(() => null); if (ms) lines.push(`   ${n + 1}-${mi + 2}. ${ms.title} (${keyName(m.key || ms.key, ms.mode)})`); }
     }
     order = lines.join('\n');
   }
@@ -153,7 +153,7 @@ ${appBase}
         const sg = await getSong(it.songId).catch(() => null);
         const t = (sg && sg.title) || it.title || '';
         if (t) list.push({ n: (it.mix || []).length ? `${n + 1}-1` : n + 1, t, k: sg ? keyName(it.key || sg.key, sg.mode) : (it.key || '') });
-        for (const [mi, m] of (it.mix || []).entries()) { const ms = await getSong(m.songId).catch(() => null); if (ms) list.push({ n: `${n + 1}-${mi + 2}`, t: ms.title + (m.part ? ' · ' + m.part : ''), k: keyName(m.key || ms.key, ms.mode), mix: true }); }
+        for (const [mi, m] of (it.mix || []).entries()) { const ms = await getSong(m.songId).catch(() => null); if (ms) list.push({ n: `${n + 1}-${mi + 2}`, t: ms.title, k: keyName(m.key || ms.key, ms.mode), mix: true }); }
       }
       toast('카카오톡 카드를 만드는 중…');
       let imageUrl = new URL('icons/kakao-banner.png', appBase).href, imageWidth = 800, imageHeight = 400;
