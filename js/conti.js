@@ -52,26 +52,33 @@ export function initConti(d) {
     onEnd: ev => { if (ev.oldIndex === ev.newIndex) return; const [m] = cur.items.splice(ev.oldIndex, 1); cur.items.splice(ev.newIndex, 0, m); touch(); renderItems(); }
   });
   // 콘티 곡을 차례로 편집: 편집기 아래 ‹ › 로 이전·다음 곡
-  async function editFromConti(i) {
-    while (i >= 0 && i < cur.items.length) {
-      const it = cur.items[i], s = await getSong(it.songId);
-      if (!s || s.deleted) { toast('이 곡을 찾지 못했어요'); break; }
-      const t = k => { const x = cur.items[k]; return x ? (songsById.get(x.songId) || {}).title || x.title || `${k + 1}번 곡` : ''; };
-      const r = await deps.openEditor(s, { annoId: it.annoId, nav: { prev: i > 0 ? `${i}. ${t(i - 1)}` : '', next: i < cur.items.length - 1 ? `${i + 2}. ${t(i + 1)}` : '', pos: `${i + 1} / ${cur.items.length}`, canAdd: !readOnly() } });
-      if (r && r.add) {   // 편집하다 떠오른 곡을 이 곡 다음에 추가하고 바로 그 곡 편집
+  // 악보 수정: 콘티 곡과 그 곡에 붙인 믹스 곡(1-1, 1-2 …)을 순서대로 이어서 편집
+  async function editFromConti(i, k0 = null) {
+    const seq = () => cur.items.flatMap((it, ii) => [{ i: ii, k: null }, ...(it.mix || []).map((_, kk) => ({ i: ii, k: kk }))]);
+    let p = seq().findIndex(x => x.i === i && x.k === k0); if (p < 0) p = 0;
+    while (true) {
+      const L = seq(); if (p < 0 || p >= L.length) break;
+      const { i: ii, k } = L[p], it = cur.items[ii], m = k == null ? null : (it.mix || [])[k];
+      const songId = m ? m.songId : it.songId, s = await getSong(songId);
+      if (!s || (s.deleted && !(m && s.mixOf))) { toast(m ? '이 믹스 곡을 찾지 못했어요 — 「자르기」로 다시 골라 주세요' : '이 곡을 찾지 못했어요'); break; }
+      const lab = q => { const x = L[q]; if (!x) return ''; const it2 = cur.items[x.i], m2 = x.k == null ? null : (it2.mix || [])[x.k];
+        const sid = m2 ? m2.songId : it2.songId, tt = (songsById.get(sid) || {}).title || (m2 ? m2.title : it2.title) || '곡';
+        return `${m2 ? mixNo(x.i, x.k) : x.i + 1 + '.'} ${tt}`; };
+      const r = await deps.openEditor(s, { annoId: m ? m.annoId : it.annoId, nav: { prev: p > 0 ? lab(p - 1) : '', next: p < L.length - 1 ? lab(p + 1) : '', pos: `${m ? mixNo(ii, k) : ii + 1} · ${p + 1} / ${L.length}`, canAdd: !readOnly() } });
+      if (r && r.add) {   // 편집하다 떠오른 곡을 지금 곡(믹스면 그 원래 곡) 다음에 추가하고 바로 그 곡 편집
         const lib = await import('./library.js');
         const songs = await listSongs();
         const sg = await pickSong({ songs, songCard: lib.songCard, fillThumbs: lib.fillThumbs, filterBarFor: lib.filterBarFor, newFilter: lib.newFilter, applyFilter: lib.applyFilter, allThemes: await lib.allThemesOf(songs), gridClass: lib.gridClass, listHead: lib.listHead, setViewCtx: lib.setViewCtx });
         if (sg) {
-          cur.items.splice(i + 1, 0, { id: uid(), songId: sg.id, title: sg.title, key: '', flow: '', memo: '', annoId: '', youtube: '' });
+          cur.items.splice(ii + 1, 0, { id: uid(), songId: sg.id, title: sg.title, key: '', flow: '', memo: '', annoId: '', youtube: '' });
           touch(); await refreshSongs(); renderItems();
-          toast(`${i + 2}번째에 「${sg.title}」을(를) 넣었어요`, 'ok');
-          i += 1;
+          toast(`${ii + 2}번째에 「${sg.title}」을(를) 넣었어요`, 'ok');
+          p = seq().findIndex(x => x.i === ii + 1 && x.k == null);
         }
         continue;
       }
       if (!r || !r.go) break;
-      i += r.go;
+      p += r.go;
     }
     await refreshSongs(); renderItems();
   }
@@ -82,6 +89,7 @@ export function initConti(d) {
     const i = +li.dataset.i, it = cur.items[i];
     if (e.target.closest('.play')) { const v = itemVideo(it, songsById.get(it.songId)); if (v) { refPanel.play(v, it.title); $('#contiRef').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } return; }
     if (e.target.closest('.anno')) { await editFromConti(i); return; }
+    { const mr0 = e.target.closest('.mix-anno') && e.target.closest('.mix-row'); if (mr0) { await editFromConti(i, +mr0.dataset.k); return; } }
     if (readOnly()) return;
     // ---- 곡 믹스 ----
     if (e.target.closest('.mix-add')) {
@@ -102,7 +110,7 @@ export function initConti(d) {
     if (mr) {
       const k = +mr.dataset.k, m = (it.mix || [])[k]; if (!m) return;
       if (e.target.closest('.mix-rm')) { it.mix.splice(k, 1); if (!it.mix.length) delete it.mix; touch(); renderItems(); return; }
-      if (e.target.closest('.mix-anno')) { const ms = await getSong(m.songId); if (ms && !ms.deleted) { await deps.openEditor(ms, { annoId: m.annoId }); await refreshSongs(); renderItems(); } return; }
+      if (e.target.closest('.mix-anno')) { await editFromConti(i, k); return; }
       if (e.target.closest('.mix-edit')) {
         let ms = await getSong(m.songId);
         if (ms && ms.deleted && !ms.mixOf) ms = null;
