@@ -21,8 +21,19 @@ export async function renderAnnoLayer(objects, w, h, scale) {
 }
 
 // 악보 + 주석 합성 (형광펜 곱하기 효과 포함)
-export const SF_DEFAULT = '#3b3790';
+export const SF_DEFAULT = '#1c64f2';   // 송폼 글자 기본 색: 파란색
 export const sfColorOf = o => (o && o.sfColorSet && o.fill) || SF_DEFAULT;
+// 곡 믹스로 만든 곡의 「부분 이름」(C 등)은 송폼이 아님
+export const songFormOf = s => (!s ? '' : (s.mixOf && (s.songForm || '') === (s.mixPart || '')) ? '' : String(s.songForm || '').trim());
+// 송폼 한 가지 규칙(편집 화면·프레젠테이션·출력·인쇄·카톡 따라보기 모두 같게):
+//  · 곡의 첫 쪽에만 · 글자: 콘티에 따로 적은 진행 → 곡 정보 송폼 → 악보에 넣은 송폼 글자 (믹스 곡은 그 곡 자체 송폼만)
+//  · 자리·색: 악보에 넣은 송폼 글자를 따르고, 없으면 곡 정보 자리 · 기본 파란색
+export function songFormInfo(item, song, objs, { mix = false, pi = 0 } = {}) {
+  let sfo = (objs || []).find(o => o.sf);
+  if (sfo && song && song.mixOf && String(sfo.text || '').trim() === (song.mixPart || '')) sfo = null;   // 예전에 자동으로 들어간 믹스 부분 이름
+  const text = pi !== 0 ? '' : String((mix ? '' : (item && item.flow) || '') || songFormOf(song) || (sfo && sfo.text) || '').trim();
+  return { text, pos: (sfo && sfo.sfPos) || (song && song.songFormPos) || 'top', color: sfColorOf(sfo) };
+}
 // 편집기와 똑같이: 송폼(sf) 글자상자와 악보 밖(위·아래)에 넣은 주석까지 모두 담아,
 // 같은 크기(w×h 비율) 안에 들어오도록 조금 줄여서 그림.
 //  opts.sf: undefined=주석에 있는 그대로 · false=송폼 빼기 · { text, pos, color }=이 글자로(없으면 편집기 기본 모양으로 새로 만듦)
@@ -38,7 +49,7 @@ function placeSf(o, w, h, pos) {
 export async function renderComposite(img, objects, w, h, scale, opts = {}) {
   const el = document.createElement('canvas');
   const W = Math.round(w * scale), H = Math.round(h * scale);
-  let list = (objects || []).filter(o => !(o.sf && (opts.plain || opts.sf === false)));
+  let list = (objects || []).filter(o => !(o.sf && (opts.plain || opts.sf === false || (opts.sf && !opts.sf.text))));
   const objs = await enliven(list);
   objs.forEach(o => { if (o.pageExt) o.set({ stroke: null, strokeWidth: 0, strokeDashArray: null }); });   // 늘린 여백: 점선 없이 흰 종이로
   let sfo = objs.find(o => o.sf);
@@ -46,8 +57,10 @@ export async function renderComposite(img, objects, w, h, scale, opts = {}) {
   if (want && !sfo) {   // 주석엔 없고 곡 송폼만 있을 때: 편집기에서 「송폼 넣기」 한 것과 같은 모양
     sfo = new fabric.Textbox(want.text, { fontFamily: SF_FONT, fontWeight: '900', textAlign: 'center', backgroundColor: 'rgba(255,255,255,0.9)', fill: want.color || SF_DEFAULT, fontSize: w / 1000 * 40, objectCaching: false });
     sfo.sf = true; placeSf(sfo, w, h, want.pos || 'top'); objs.push(sfo);
-  } else if (want && sfo && want.text !== sfo.text) {   // 콘티에서 진행을 따로 적었으면 그 글자로
-    sfo.set('text', want.text); placeSf(sfo, w, h, sfo.sfPos || (sfo.top > h / 2 ? 'bottom' : 'top'));
+  } else if (want && sfo) {   // 콘티에서 진행을 따로 적었으면 그 글자로 · 기본색은 지금 기본(파란색)으로
+    if (want.text !== sfo.text) sfo.set('text', want.text);
+    if (!sfo.sfColorSet) sfo.set('fill', SF_DEFAULT);
+    placeSf(sfo, w, h, sfo.sfPos || (sfo.top > h / 2 ? 'bottom' : 'top'));
   }
   // 그릴 범위: 악보 + 위·아래로 나간 주석(최대 40%)
   let x0 = 0, y0 = 0, x1 = w, y1 = h;
@@ -59,7 +72,9 @@ export async function renderComposite(img, objects, w, h, scale, opts = {}) {
   }
   const pad = (y0 < 0 || y1 > h) ? h * 0.006 : 0;
   x0 = 0; x1 = w;
-  for (const o of objs) if (o.pageExt) { x0 = Math.min(x0, o.left); x1 = Math.max(x1, o.left + o.width * (o.scaleX || 1)); }   // 왼쪽·오른쪽으로 늘린 여백   // 좌우는 편집기 화면처럼 악보 폭 그대로(밖으로 나간 주석 때문에 한쪽 여백이 늘지 않게) y0 = Math.max(y0 - (y0 < 0 ? pad : 0), -h * 0.4); y1 = Math.min(y1 + (y1 > h ? pad : 0), h * 1.4);
+  for (const o of objs) if (o.pageExt) { x0 = Math.min(x0, o.left); x1 = Math.max(x1, o.left + o.width * (o.scaleX || 1)); }   // 왼쪽·오른쪽으로 늘린 여백(좌우는 편집기 화면처럼 악보 폭 그대로)
+  const extT = Math.max(0, ...objs.filter(o => o.pageExt && o.top < 0).map(o => -o.top)), extB = Math.max(0, ...objs.filter(o => o.pageExt && o.top >= h - 1).map(o => o.height * (o.scaleY || 1)));
+  y0 = Math.max(y0 - (y0 < 0 ? pad : 0), -Math.max(h * 0.4, extT)); y1 = Math.min(y1 + (y1 > h ? pad : 0), h + Math.max(h * 0.4, extB));
   const k = Math.min(w / (x1 - x0), h / (y1 - y0)), z = scale * k;
   const ox = (W - (x1 - x0) * z) / 2 - x0 * z, oy = -y0 * z;
   const sc = new fabric.StaticCanvas(el, { width: W, height: H, enableRetinaScaling: false, renderOnAddRemove: false, imageSmoothingEnabled: true });

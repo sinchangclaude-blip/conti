@@ -1,7 +1,7 @@
 // 공유 링크 보기 페이지: 앱 설치·비밀번호 없이 콘티 하나를 보기 전용으로 보여 줌
 import { closeTools } from './tools.js';   // 🧰 도구 창
 import { $, $$, h, esc, icons, toast, keyName, tempoLabel, fmtDate, base64ToBlob, blobToImage, canvasToBlob } from './util.js';
-import { renderComposite, sfColorOf, withTempo } from './compose.js';
+import { renderComposite, sfColorOf, withTempo, songFormInfo, songFormOf } from './compose.js';
 import { createRefPanel, itemVideo, playVideo, closeVideo } from './media.js';
 import './tooltip.js';
 import { startFollower, liveActive, memoSender } from './live.js';
@@ -114,7 +114,7 @@ async function start() {
         <h2><i data-lucide="list-music"></i>찬양 순서 <small>${items.length}곡</small></h2>
         <ol>${items.map((it, i) => {
           const s = songsById.get(it.songId);
-          const flow = it.flow || s.songForm;
+          const flow = it.flow || songFormOf(s);
           return `<li>
             <span class="num">${i + 1}</span>
             <div class="so-body">
@@ -197,10 +197,9 @@ async function start() {
         const w = p.w || img.naturalWidth, hh = p.h || img.naturalHeight;
         const objs = showAnno ? withTempo(((await annoContent(annoFor(it))).pages || {})[p.id] || [], mi != null ? null : s, pi, w) : [];
         const target = Math.min(2400, Math.max(1200, innerWidth * (devicePixelRatio || 1)));
-        const sfo = objs.find(o => o.sf);
-        const sfT = mi != null ? '' : it.flow || s.songForm || (sfo && sfo.text) || '';
+        const sfI = songFormInfo(it, s, ((await annoContent(annoFor(it))).pages || {})[p.id] || [], { mix: mi != null, pi });
         let c = await renderComposite(img, objs, w, hh, Math.min(crop ? 1.6 : 1, target / (crop ? w * crop.w : w)),
-          crop ? { plain: true } : { sf: showAnno && sfT ? { text: sfT, pos: (sfo && sfo.sfPos) || s.songFormPos || 'top', color: sfColorOf(sfo) } : false });
+          crop ? { plain: true } : { sf: sfI.text ? sfI : false });
         if (crop) c = cropCanvas(c, crop);
         urls.set(key, URL.createObjectURL(await canvasToBlob(c, 'image/jpeg', 0.9)));
       }
@@ -276,8 +275,7 @@ async function start() {
       const sfo = all0.find(o => o.sf);
       const objs = showAnno ? all0.filter(o => !o.sf) : [];
       if (sfo && !crop) objs.push(sfo);
-      const sfText = mx ? it.flow : it.flow || s.songForm || (sfo && sfo.text) || '';
-      const sfInfo = { text: sfText, pos: (sfo && sfo.sfPos) || s.songFormPos || 'top', color: sfColorOf(sfo) };
+      const sfInfo = songFormInfo(it, s, all0, { mix: !!mx, pi: b }), sfText = sfInfo.text;
       const target = Math.min(2600, Math.max(1200, Math.max(innerWidth, innerHeight) * (devicePixelRatio || 1)));
       // 편집기와 똑같이: 송폼 글자상자·악보 밖 주석까지 한 그림으로 (곡 믹스 부분만 띠로 따로)
       let c = await renderComposite(img, objs, w, hh, Math.min(crop ? 1.6 : 1, target / Math.max(crop ? w * crop.w : w, crop ? hh * crop.h : hh)), crop ? { plain: true } : { sf: sfText ? sfInfo : false });
@@ -327,7 +325,7 @@ async function start() {
     const show = async () => {
       const step = twoNow() ? 2 : 1;
       const [a, , mi] = all[k], it = mi != null ? items[a].mix[mi] : items[a], s = songAt(a, mi);
-      const flow = mi != null ? '' : (it.flow || s.songForm);   // 믹스 곡은 부분 이름(C 등) 안 보여 줌
+      const flow = mi != null ? songFormOf(s) : (it.flow || songFormOf(s));   // 믹스 곡은 그 곡 자체 송폼만(부분 이름 C 등은 빼고)
       $('.pr-info', pv).innerHTML = `<b>${noOf(a, mi)}. ${esc(s.title)}</b><span class="badge key">${esc(keyAt(a, mi))}</span>${flow ? `<span class="flow">${esc(flow)}</span>` : ''}`;
       const ks = [k]; if (step === 2 && all[k + 1]) ks.push(k + 1);
       $('.pr-count', pv).textContent = `${ks.map(x => x + 1).join('–')} / ${all.length}`;
@@ -431,7 +429,7 @@ async function start() {
     document.body.appendChild(lb); document.body.classList.add('no-scroll'); icons();
     const show = async () => {
       const [a, b, mi] = all[k], it = mi != null ? items[a].mix[mi] : items[a], s = songAt(a, mi);
-      $('.v-info', lb).innerHTML = `<b>${noOf(a, mi)}. ${esc(s.title)}</b><span class="badge key">${esc(it.key ? keyName(it.key, s.mode) : keyName(s.key, s.mode))}</span>${(it.flow || s.songForm) ? `<span class="flow">${esc(it.flow || s.songForm)}</span>` : ''}`;
+      $('.v-info', lb).innerHTML = `<b>${noOf(a, mi)}. ${esc(s.title)}</b><span class="badge key">${esc(it.key ? keyName(it.key, s.mode) : keyName(s.key, s.mode))}</span>${(mi != null ? songFormOf(s) : (it.flow || songFormOf(s))) ? `<span class="flow">${esc(mi != null ? songFormOf(s) : (it.flow || songFormOf(s)))}</span>` : ''}`;
       $('.v-dots', lb).textContent = `${k + 1} / ${all.length}`;
       $('.prev', lb).style.visibility = k > 0 ? 'visible' : 'hidden';
       $('.next', lb).style.visibility = k < all.length - 1 ? 'visible' : 'hidden';

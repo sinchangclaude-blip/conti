@@ -1,6 +1,6 @@
 // 주석 편집기: 원본 악보 위 투명 레이어에 필기·형광펜·텍스트·도형 (Fabric.js)
 // 좌표는 '원본 사진 픽셀' 기준으로 저장 → 어떤 화면·인쇄 크기에서도 위치가 정확히 맞음
-import { withTempo, tempoText, tempoObject } from './compose.js';
+import { withTempo, tempoText, tempoObject, SF_DEFAULT, songFormOf } from './compose.js';
 import { setToolSong } from './tools.js';   // 🧰 도구 창
 import { ytButton } from './media.js';
 import { sfBuilder } from './sfbuilder.js';
@@ -464,13 +464,13 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
         objs.forEach(o => { if (baseLayer && !(o.tempo && !raw0.some(x => x.tempo))) o._old = true; prepObj(o); canvas.add(o); });   // 저장돼 있던 기본 주석 표시
         canvas.getObjects().filter(o => o.sf).forEach(o => canvas.sendToBack(o));   // 송폼은 맨 아래
         // 예전 송폼(악보 그림 위에 겹쳐 있던 것)은 위·아래 여백 칸으로 옮기고, 색을 고른 적 없으면 파란 굵은 글씨로
-        canvas.getObjects().forEach(o => { if (!o.sf) return; if (!o.sfColorSet) o.set({ fill: '#3b3790', fontWeight: '900' }); placeSongForm(o, o.sfPos || (o.top > imgH / 2 ? 'bottom' : 'top')); });
+        canvas.getObjects().forEach(o => { if (!o.sf) return; if (!o.sfColorSet) o.set({ fill: SF_DEFAULT, fontWeight: '900' }); placeSongForm(o, o.sfPos || (o.top > imgH / 2 ? 'bottom' : 'top')); });
         restoring = false;
         if (viewMode === 'free') viewMode = 'width';
         canvas.setViewportTransform(modeVpt()); paintView();
         canvas.requestRenderAll();
         pageLoaded = true;
-        if (i === 0 && applySongMeta(false)) { /* 곡 정보에 맞춰 송폼·템포를 넣음 */ }
+        if (i === 0 && applySongMeta(false)) { canvas.setViewportTransform(modeVpt()); canvas.requestRenderAll(); }   // 송폼·템포를 넣었으면 위쪽 송폼까지 보이게 다시 맞춤
         hist = [JSON.stringify(snapshot())]; histPos = 0; updateBtns();
       } catch (e) {
         restoring = false;
@@ -1054,14 +1054,14 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     el.querySelectorAll('.sf-ai-run').forEach(b => b.onclick = async () => {
       if (b.disabled) return;
       b.disabled = true;
-      try { const s2 = await getSong(song.id); await aiSectionMarks((s2 && s2.songForm) || song.songForm || ''); } finally { b.disabled = false; }
+      try { const s2 = await getSong(song.id); await aiSectionMarks(songFormOf(s2) || songFormOf(song)); } finally { b.disabled = false; }
     });
     $('.songform-btn', el).onclick = async () => {
       const existing = canvas.getObjects().find(o => o.sf);
       const fresh = await getSong(song.id);
-      const cur = existing ? existing.text : (fresh && fresh.songForm) || '';
+      const cur = existing ? existing.text : songFormOf(fresh);
       let pos = existing ? (existing.sfPos || (existing.top > imgH / 2 ? 'bottom' : 'top')) : (localStorage.getItem('sfPos') || 'top');
-      let sfColor = existing ? (existing.sfColorSet ? existing.fill : '#3b3790') : (localStorage.getItem('sfColor2') || '#3b3790');
+      let sfColor = existing ? (existing.sfColorSet ? existing.fill : SF_DEFAULT) : (localStorage.getItem('sfColor3') || SF_DEFAULT);
       const body = h(`<div class="sf-dialog">
         <p class="muted small" style="margin:0 0 8px">곡의 진행 순서를 적으면 악보 위나 아래에 글자로 들어가요. 넣은 뒤에도 <b>선택·이동</b> 도구로 옮기거나 크기를 바꿀 수 있어요.</p>
         <textarea class="input sf-text" rows="2" placeholder="예) Intro - V1 - C - V2 - C - B - C ×2 - Outro">${esc(cur)}</textarea>
@@ -1069,7 +1069,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
           <button type="button" class="btn ghost sm sf-video" ${fresh && fresh.youtube ? '' : 'disabled'}><i data-lucide="clapperboard"></i>영상에서 송폼 가져오기</button></div>
         <div class="sf-builder-slot" style="margin:8px 0 12px"></div>
         <div class="field"><span>위치</span><div class="seg sf-pos"><button type="button" data-v="top">악보 위(상단)</button><button type="button" data-v="bottom">악보 아래(하단)</button></div></div>
-        <div class="field" style="margin-top:10px"><span>글자 색</span><div class="chips sf-color">${['#3b3790', '#e03131', '#1c64f2', '#2b8a3e', '#1d1b4f'].map(c => `<button type="button" class="swatch" data-c="${c}" style="--c:${c}"></button>`).join('')}</div></div>
+        <div class="field" style="margin-top:10px"><span>글자 색</span><div class="chips sf-color">${['#1c64f2', '#3b3790', '#e03131', '#2b8a3e', '#1d1b4f'].map(c => `<button type="button" class="swatch" data-c="${c}" style="--c:${c}"></button>`).join('')}</div></div>
         <div class="field" style="margin-top:10px"><span>글자 크기</span><select class="input sf-size">${FONT_SIZES.map((v, i) => `<option value="${i}">${['아주 작게', '작게', '보통', '크게', '아주 크게', '제목'][i]}</option>`).join('')}</select></div>
         <input type="checkbox" class="sf-save" checked hidden>
         <div class="sf-ai-box">
@@ -1113,7 +1113,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
         song.songForm = '';
         toast('송폼을 뺐어요(곡 정보의 송폼도 비웠어요). 저장을 눌러 주세요', 'ok');
       };
-      if (existing || (fresh && fresh.songForm)) actions.push({ label: '송폼 빼기', cls: 'danger ghost left', onClick: removeSf });
+      if (existing || songFormOf(fresh)) actions.push({ label: '송폼 빼기', cls: 'danger ghost left', onClick: removeSf });
       actions.push({ label: '취소', cls: 'ghost' });
       actions.push({ label: existing ? '바꾸기' : '넣기', cls: 'primary', icon: 'check', onClick: async () => {
         const text = ta.value.trim();
@@ -1125,7 +1125,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
           o = new fabric.Textbox(text, { fontFamily: 'Pretendard Variable, Pretendard, sans-serif', fontWeight: '900', textAlign: 'center', backgroundColor: 'rgba(255,255,255,0.9)', erasable: false });
           o.sf = true;
         }
-        o.set({ text, fontSize: fs, fill: sfColor, fontWeight: '900', scaleX: 1, scaleY: 1 }); o.sfColorSet = sfColor !== '#3b3790';
+        o.set({ text, fontSize: fs, fill: sfColor, fontWeight: '900', scaleX: 1, scaleY: 1 }); o.sfColorSet = sfColor !== SF_DEFAULT;
         placeSongForm(o, pos);
         if (!existing) { prepObj(o); canvas.add(o); } else { canvas.requestRenderAll(); pushHist(); }
         canvas.sendToBack(o);   // 송폼은 맨 아래 레이어(위에 적은 주석이 가려지지 않게)
@@ -1134,7 +1134,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
           const s2 = await getSong(song.id);
           if (s2 && (s2.songForm !== text || s2.songFormPos !== pos)) { s2.songForm = text; s2.songFormPos = pos; await saveSong(s2); song.songForm = text; song.songFormPos = pos; }
         }
-        localStorage.setItem('sfAi', $('.sf-ai', body).checked ? '1' : '0'); localStorage.setItem('sfColor2', sfColor);
+        localStorage.setItem('sfAi', $('.sf-ai', body).checked ? '1' : '0'); localStorage.setItem('sfColor3', sfColor);
         if ($('.sf-ai', body).checked) aiSectionMarks(text, sfColor);
         else toast('송폼을 넣었어요. 저장을 눌러 주세요', 'ok');
       } });
@@ -2231,12 +2231,14 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
         }
       }
       // 송폼
-      const sfo = canvas.getObjects().find(o => o.sf), form = (song.songForm || '').trim();
+      let sfo = canvas.getObjects().find(o => o.sf); const form = songFormOf(song);
+      if (sfo && song.mixOf && String(sfo.text || '').trim() === (song.mixPart || '')) { canvas.remove(sfo); sfo = null; changed = true; }   // 믹스 부분 이름(C 등)이 송폼으로 들어가 있던 것 정리
       if (form) {
         if (sfo) { if (sfo.text !== form) { sfo.set({ text: form, styles: {} }); placeSongForm(sfo, sfo.sfPos || 'top'); changed = true; } }
         else {
           const o = new fabric.Textbox(form, { fontFamily: 'Pretendard Variable, Pretendard, sans-serif', fontWeight: '900', textAlign: 'center', backgroundColor: 'rgba(255,255,255,0.9)', erasable: false,
-            fill: localStorage.getItem('sfColor2') || '#3b3790', fontSize: unit() * FONT_SIZES[3] });
+            fill: localStorage.getItem('sfColor3') || SF_DEFAULT, fontSize: unit() * FONT_SIZES[3] });
+          o.sfColorSet = (localStorage.getItem('sfColor3') || SF_DEFAULT) !== SF_DEFAULT;
           o.sf = true; prepObj(o); canvas.add(o); placeSongForm(o, localStorage.getItem('sfPos') || 'top'); canvas.sendToBack(o); changed = true;
         }
       }

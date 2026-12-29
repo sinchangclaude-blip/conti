@@ -3,6 +3,7 @@
 // - PDF: 원본 악보 사진을 다시 압축하지 않고 넣고, 주석은 300dpi로 새로 그려 위에 겹침
 import { $, $$, h, esc, toast, modal, keyName, fmtDate, canvasToBlob, download, safeName } from './util.js';
 import { pageObjects, loadPageImage, renderAnnoLayer, renderComposite } from './render.js';
+import { songFormInfo, songFormOf } from './compose.js';
 import { resolveItems, flatPages, pageNo } from './viewer.js';
 import { cropCanvas } from './mix.js';
 import { getLayers, viewLabel } from './parts.js';
@@ -170,7 +171,7 @@ function captionCanvas(c, opt) {
     x = r * 2 + H * 0.22;
   }
   ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-  const title = c.mx ? `${s.title}${c.it.part ? ' · ' + c.it.part : ''}` : s.title + (s.pages.length > 1 ? ` (${c.pi + 1}/${s.pages.length})` : '');
+  const title = c.mx ? s.title : s.title + (s.pages.length > 1 ? ` (${c.pi + 1}/${s.pages.length})` : '');
   const avail = W - x;
   let size = H * 0.5;
   ctx.font = `800 ${size}px ${FONT}`;
@@ -179,7 +180,7 @@ function captionCanvas(c, opt) {
   while (tw > limit && size > H * 0.3) { size -= 2; ctx.font = `800 ${size}px ${FONT}`; tw = ctx.measureText(title).width; }
   ctx.fillStyle = '#1b1a2e'; ctx.fillText(title, x, mid, limit);
   if (opt.header) {
-    const info = [`Key ${songKey(c.it, s)}`, s.bpm ? `${s.bpm} BPM` : '', c.it.flow || s.songForm || ''].filter(Boolean).join('  ·  ');
+    const info = [`Key ${songKey(c.it, s)}`, s.bpm ? `${s.bpm} BPM` : '', c.mx ? songFormOf(s) : (c.it.flow || songFormOf(s))].filter(Boolean).join('  ·  ');
     let isz = H * 0.36;
     ctx.font = `600 ${isz}px ${FONT}`;
     const ix = x + Math.min(tw, limit) + H * 0.35, room = W - ix;
@@ -212,7 +213,7 @@ function coverCanvas(conti, items, pw, ph) {
     ctx.fillStyle = '#4b45a6'; ctx.font = `700 ${5.2 * u}px ${FONT}`; ctx.textAlign = 'right';
     ctx.fillText(songKey(it, s) + (s.bpm ? `  ·  ${s.bpm}` : ''), x + W, y + 0.6 * u);
     ctx.textAlign = 'left'; y += 8.5 * u;
-    const sub = [it.flow || s.songForm, it.memo].filter(Boolean).join('   |   ');
+    const sub = [it.flow || songFormOf(s), it.memo].filter(Boolean).join('   |   ');
     if (sub) { ctx.fillStyle = '#6b7280'; ctx.font = `400 ${4 * u}px ${FONT}`; ctx.fillText(sub, x + 16 * u, y, W - 16 * u); y += 7 * u; }
     y += 4 * u;
   });
@@ -257,17 +258,18 @@ async function runExport(conti, items, opt) {
           const w = c.p.w || img.naturalWidth, hh = c.p.h || img.naturalHeight;
           const objs0 = opt.anno ? await pageObjects(c.it.song, c.it.annoId, c.pi, { layers: opt.layered ? getLayers() : null }) : [];
           const outside = o => o.sf || (o.top != null && (o.top < 0 || o.top > hh || o.left < 0 || o.left > w));   // 악보 밖에 넣은 주석
-          if (c.crop || objs0.some(outside)) {
-            // 송폼 띠·곡 믹스(잘라 낸 부분)는 합쳐서 한 장 그림으로
+          const sfI = songFormInfo(c.it, c.it.song, await pageObjects(c.it.song, c.it.annoId, c.pi, {}), { mix: !!c.mx, pi: c.pi });
+          if (c.crop || objs0.some(outside) || sfI.text) {
+            // 송폼·곡 믹스(잘라 낸 부분)·악보 밖 주석은 합쳐서 한 장 그림으로(화면과 같은 송폼)
             const scale = Math.min(mm2px(c.dw) / (c.crop ? w * c.crop.w : w), Math.sqrt(16e6 / (w * hh)));
-            let comp = await renderComposite(img, objs0, w, hh, scale, c.crop ? { plain: true } : {});
+            let comp = await renderComposite(img, objs0, w, hh, scale, c.crop ? { plain: true } : { sf: sfI.text ? sfI : false });
             if (c.crop) comp = cropCanvas(comp, c.crop);
             doc.addImage(comp.toDataURL('image/jpeg', 0.92), 'JPEG', c.ix, c.iy, c.dw, c.dh, undefined, 'FAST');
           } else {
           const bytes = new Uint8Array(await blob.arrayBuffer());
           doc.addImage(bytes, blob.type === 'image/png' ? 'PNG' : 'JPEG', c.ix, c.iy, c.dw, c.dh, 'img_' + c.p.id, 'NONE');
           }
-          if (opt.anno && !(c.crop || objs0.some(outside))) {
+          if (opt.anno && !(c.crop || objs0.some(outside) || sfI.text)) {
             const objs = await pageObjects(c.it.song, c.it.annoId, c.pi, { layers: opt.layered ? getLayers() : null });
             if (objs.length) {
               const scale = Math.min(mm2px(c.dw) / w, Math.sqrt(16e6 / (w * hh)));
@@ -298,7 +300,8 @@ async function runExport(conti, items, opt) {
           const { img } = await loadPageImage(c.p);
           const w = c.p.w || img.naturalWidth, hh = c.p.h || img.naturalHeight;
           const objs = opt.anno ? await pageObjects(c.it.song, c.it.annoId, c.pi, { layers: opt.layered ? getLayers() : null }) : [];
-          let comp = await renderComposite(img, objs, w, hh, mm2px(c.dw) / (c.crop ? w * c.crop.w : w), c.crop ? { plain: true } : {});
+          const sfI = songFormInfo(c.it, c.it.song, await pageObjects(c.it.song, c.it.annoId, c.pi, {}), { mix: !!c.mx, pi: c.pi });
+          let comp = await renderComposite(img, objs, w, hh, mm2px(c.dw) / (c.crop ? w * c.crop.w : w), c.crop ? { plain: true } : { sf: sfI.text ? sfI : false });
           if (c.crop) comp = cropCanvas(comp, c.crop);
           ctx.drawImage(comp, mm2px(c.ix), mm2px(c.iy), mm2px(c.dw), mm2px(c.dh));
           if (c.cap) ctx.drawImage(captionCanvas(c, opt), mm2px(c.x), mm2px(c.y));

@@ -147,14 +147,14 @@ export async function saveMixSong(src, r, existing = null) {
   const title = `${(base.title || '').replace(/\s*\(믹스\)$/, '')}(믹스)`;
   if (existing) {
     const old = [...(existing.pages || []).map(p => p.id), existing.thumbId].filter(Boolean);
-    Object.assign(existing, { pages: [{ id: pid, w: cv.width, h: cv.height }], thumbId, mixPart: r.part || '', mixCrop: r.crop || null, songForm: r.part || existing.songForm || '' });
+    Object.assign(existing, { pages: [{ id: pid, w: cv.width, h: cv.height }], thumbId, mixPart: r.part || '', mixCrop: r.crop || null, songForm: existing.songForm === existing.mixPart ? '' : (existing.songForm || '') });
     await saveSong(existing);
     trashFiles(old).catch(() => {});
     return existing;
   }
   const song = {
     title, artist: src.artist || '', key: src.key || '', mode: src.mode || 'major', bpm: src.bpm || null, tempo: src.tempo || '',
-    themes: [...(src.themes || [])], folders: [], lyrics: '', songForm: r.part || '', youtube: src.youtube || '',
+    themes: [...(src.themes || [])], folders: [], lyrics: '', songForm: '', youtube: src.youtube || '',
     pages: [{ id: pid, w: cv.width, h: cv.height }], thumbId, af: 'done',
     mixOf: src.id, mixPart: r.part || '', mixCrop: r.crop || null, createdAt: Date.now()
   };

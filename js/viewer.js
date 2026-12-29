@@ -10,7 +10,7 @@ import { getLayers, layerPicker, viewLabel } from './parts.js';
 import { listAnnos, api } from './store.js';
 import { startLeader, startFollower, memoSender } from './live.js';
 import { quickMemo } from './quickmemo.js';
-import { sfColorOf } from './compose.js';
+import { songFormInfo, songFormOf } from './compose.js';
 import { cropCanvas } from './mix.js';
 
 // 지워진 (믹스) 곡 대신 쓸 수 있는, 같은 원곡에서 만든 다른 (믹스) 곡
@@ -131,7 +131,7 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
       // 송폼 넣기로 들어간 글자는 악보 그림에서 빼고, 화면 위/아래 띠로 크게 따로 보여줌
       const all = await pageObjects(pg.it.song, pg.it.annoId, pg.pi, { layers: { mode: 'all', base: true, parts: [] } });
       const sfo = all.find(o => o.sf);
-      const sf = { text: pg.mx ? pg.it.flow : pg.it.flow || pg.it.song.songForm || (sfo && sfo.text) || '', pos: (sfo && sfo.sfPos) || pg.it.song.songFormPos || 'top', color: sfColorOf(sfo) };
+      const sf = songFormInfo(pg.it, pg.it.song, all, { mix: !!pg.mx, pi: pg.pi });   // 송폼 규칙은 모든 화면이 같게
       // 편집기와 똑같이: 송폼 글자상자·악보 밖 주석까지 한 그림으로 (곡 믹스 부분만 띠로 따로)
       const objs2 = objs.filter(o => !o.sf);
       if (!pg.crop && prefs.sfBand && sfo) objs2.push(sfo);
@@ -151,7 +151,7 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
     lastPos = { i: pg.idx, p: pg.mx ? -pg.mx : pg.pi, sid: s.id };   // 믹스 쪽은 p 를 -2, -3 … 으로
     if (leader) leader.update({ ...lastPos });
     const pk = keyName(it.key || s.key, s.mode);
-    const flow = it.flow || s.songForm;
+    const flow = pg.mx ? songFormOf(s) : (it.flow || songFormOf(s));
     $('.v-info', el).innerHTML = `<b><span class="v-num">${pageNo(pg)}</span>${esc(s.title)}</b><span class="badge key">${esc(pk)}</span>${it.key && it.key !== s.key ? `<small>원키 ${esc(keyName(s.key, s.mode))}</small>` : ''}${flow ? `<span class="flow">${esc(flow)}</span>` : ''}${!pg.mx && s.pages.length > 1 ? `<small>${pg.pi + 1}/${s.pages.length}쪽</small>` : ''}${it.memo ? `<span class="v-memo">💬 ${esc(it.memo)}</span>` : ''}`;
     const show2 = twoUp() && i + 1 < pages.length;
     $('.v-dots', el).textContent = `${i + 1}${show2 ? '–' + (i + 2) : ''} / ${pages.length}`;
