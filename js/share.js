@@ -162,7 +162,7 @@ async function start() {
     </section>`;
   icons();
   const setupLink = new URL(`./#setup=${DEP}`, location.href).href;
-  $('#openApp').href = setupLink;
+  { const oa = $('#openApp'); if (oa) oa.href = setupLink; }
 
   const ref = createRefPanel($('#shareRef'));
   ref.update(conti, songsById);
@@ -376,7 +376,7 @@ async function start() {
     if (lb) lb.onclick = e => { e.stopPropagation(); const [a, , mi] = all[k], it = mi != null ? items[a].mix[mi] : items[a], s = songAt(a, mi), v = itemVideo(it, s); if (v) playVideo(v, `${noOf(a, mi)}. ${s.title}`); else toast('이 곡에는 레퍼런스 영상이 없어요'); };
     $('.pr-list', pv).onclick = () => { const d = $('.pr-drawer', pv); d.hidden = !d.hidden; showBars(); };
     $('.pr-drawer', pv).onclick = e => { const b = e.target.closest('[data-song]'); if (!b) return; userNav(); k = all.findIndex(([a]) => a === +b.dataset.song); $('.pr-drawer', pv).hidden = true; show(); showBars(1500); };
-    $('.pr-anno', pv).onclick = () => { showAnno = !showAnno; $('#toggleAnno span').textContent = showAnno ? '주석 끄기' : '주석 켜기'; show(); showBars(); };
+    $('.pr-anno', pv).onclick = () => { showAnno = !showAnno; paintAnnoBtn(); show(); showBars(); };
     $('.pr-two', pv).onclick = () => { two = !two; localStorage.setItem('shPresTwo', two ? '1' : '0'); if (two && innerWidth <= innerHeight * 1.15) toast('두 쪽 보기는 화면을 가로로 돌렸을 때 적용돼요'); show(); showBars(); };
     $('.pr-full', pv).onclick = () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else pv.requestFullscreen?.().catch(() => toast('이 기기에서는 전체 화면을 지원하지 않아요')); };
     let sx = null, sy = null;
@@ -414,10 +414,12 @@ async function start() {
     setTimeout(() => $('.pr-hint', pv)?.remove(), 4500);
   }
 
+  // 주석 보이기/숨기기(악보에 적어 둔 코드·메모·표시) — 버튼 모양으로 지금 상태를 알 수 있게
+  const paintAnnoBtn = () => { const b = $('#toggleAnno'); b.classList.toggle('on', showAnno); b.innerHTML = `<i data-lucide="${showAnno ? 'eye' : 'eye-off'}"></i><span>${showAnno ? '주석 켜짐' : '주석 꺼짐'}</span>`; icons(); };
   $('#toggleAnno').onclick = () => {
-    showAnno = !showAnno;
-    $('#toggleAnno span').textContent = showAnno ? '주석 끄기' : '주석 켜기';
+    showAnno = !showAnno; paintAnnoBtn();
     $$('.ss-page').forEach(el => { if (el.dataset.loading) queue = queue.then(() => draw(el)); });
+    toast(showAnno ? '주석을 다시 보여 줘요' : '주석을 숨기고 악보만 보여 줘요');
   };
 
   // 크게 보기(좌우로 넘기기)
