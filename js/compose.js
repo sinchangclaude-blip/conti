@@ -33,8 +33,22 @@ export function songFormInfo(item, song, objs, { mix = false, pi = 0 } = {}) {
   let sfo = (objs || []).find(o => o.sf);
   if (sfo && song && song.mixOf && String(sfo.text || '').trim() === (song.mixPart || '')) sfo = null;   // 예전에 자동으로 들어간 믹스 부분 이름
   const text = pi !== 0 ? '' : String((mix ? '' : (item && item.flow) || '') || songFormOf(song) || (sfo && sfo.text) || '').trim();
-  return { text, pos: (sfo && sfo.sfPos) || (song && song.songFormPos) || 'top', color: sfColorOf(sfo) };
+  // 믹스 곡은 첫 쪽 맨 위에 「원래 곡 제목(믹스)」 줄(송폼과 따로, 송폼이 없어도)
+  const head = mix && pi === 0 && song ? String(song.title || '').trim() : '';
+  return { text, head, pos: (sfo && sfo.sfPos) || (song && song.songFormPos) || 'top', color: sfColorOf(sfo) };
 }
+// 잘라 낸 믹스 부분처럼 그림 밖 띠로 보여 줄 때: 제목 줄 + 송폼 줄
+// 그림 위에 띠(믹스 제목·송폼) 붙이기 — 출력에서 잘라 낸 믹스 부분용
+export function bandOnTop(cv, text, color = SF_DEFAULT) {
+  if (!text) return cv;
+  const lines = String(text).split('\n'), fs = Math.max(14, cv.width * 0.034), lh = fs * 1.3, bh = Math.round(lines.length * lh + fs * 0.5);
+  const out = document.createElement('canvas'); out.width = cv.width; out.height = cv.height + bh;
+  const x = out.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, out.width, out.height);
+  x.fillStyle = color; x.font = `900 ${fs}px Pretendard Variable, Pretendard, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
+  lines.forEach((l, i) => x.fillText(l, out.width / 2, fs * 0.25 + lh * (i + 0.5), out.width * 0.96));
+  x.drawImage(cv, 0, bh); return out;
+}
+export const sfBandText = sf => [sf && sf.head, sf && sf.text].filter(Boolean).join('\n');
 // 편집기와 똑같이: 송폼(sf) 글자상자와 악보 밖(위·아래)에 넣은 주석까지 모두 담아,
 // 같은 크기(w×h 비율) 안에 들어오도록 조금 줄여서 그림.
 //  opts.sf: undefined=주석에 있는 그대로 · false=송폼 빼기 · { text, pos, color }=이 글자로(없으면 편집기 기본 모양으로 새로 만듦)
@@ -55,6 +69,7 @@ export async function renderComposite(img, objects, w, h, scale, opts = {}) {
   objs.forEach(o => { if (o.pageExt) o.set({ stroke: null, strokeWidth: 0, strokeDashArray: null }); });   // 늘린 여백: 점선 없이 흰 종이로
   let sfo = objs.find(o => o.sf);
   const want = !opts.plain && opts.sf && opts.sf.text ? opts.sf : null;
+  const headT = !opts.plain && opts.sf && opts.sf.head ? opts.sf.head : '';
   if (want && !sfo) {   // 주석엔 없고 곡 송폼만 있을 때: 편집기에서 「송폼 넣기」 한 것과 같은 모양
     sfo = new fabric.Textbox(want.text, { fontFamily: SF_FONT, fontWeight: '900', textAlign: 'center', backgroundColor: 'rgba(255,255,255,0.9)', fill: want.color || SF_DEFAULT, fontSize: w / 1000 * 40, objectCaching: false });
     sfo.sf = true; placeSf(sfo, w, h, want.pos || 'top'); objs.push(sfo);
@@ -62,6 +77,12 @@ export async function renderComposite(img, objects, w, h, scale, opts = {}) {
     if (want.text !== sfo.text) sfo.set('text', want.text);
     sfo.set('fill', sfColorOf(sfo));
     placeSf(sfo, w, h, sfo.sfPos || (sfo.top > h / 2 ? 'bottom' : 'top'));
+  }
+  if (headT) {   // 믹스 곡 제목 줄: 맨 위(위쪽 송폼이 있으면 그 위)
+    const hb = new fabric.Textbox(headT, { fontFamily: SF_FONT, fontWeight: '900', textAlign: 'center', backgroundColor: 'rgba(255,255,255,0.9)', fill: (opts.sf && opts.sf.color) || SF_DEFAULT, fontSize: w / 1000 * 34, objectCaching: false, width: w * 0.92, left: w * 0.04 });
+    hb.initDimensions && hb.initDimensions();
+    const topOf = sfo && (sfo.sfPos || 'top') === 'top' ? sfo.top : 0;
+    hb.set('top', Math.min(0, topOf) - hb.height - h * 0.006); hb.mixHead = true; objs.push(hb);
   }
   // 그릴 범위: 악보 + 위·아래로 나간 주석(최대 40%)
   let x0 = 0, y0 = 0, x1 = w, y1 = h;

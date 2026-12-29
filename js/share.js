@@ -1,7 +1,7 @@
 // 공유 링크 보기 페이지: 앱 설치·비밀번호 없이 콘티 하나를 보기 전용으로 보여 줌
 import { closeTools } from './tools.js';   // 🧰 도구 창
 import { $, $$, h, esc, icons, toast, keyName, tempoLabel, fmtDate, base64ToBlob, blobToImage, canvasToBlob } from './util.js';
-import { renderComposite, sfColorOf, withTempo, songFormInfo, songFormOf } from './compose.js';
+import { renderComposite, sfColorOf, withTempo, songFormInfo, songFormOf, sfBandText } from './compose.js';
 import { createRefPanel, itemVideo, playVideo, closeVideo } from './media.js';
 import './tooltip.js';
 import { startFollower, liveActive, memoSender } from './live.js';
@@ -199,7 +199,7 @@ async function start() {
         const target = Math.min(2400, Math.max(1200, innerWidth * (devicePixelRatio || 1)));
         const sfI = songFormInfo(it, s, ((await annoContent(annoFor(it))).pages || {})[p.id] || [], { mix: mi != null, pi });
         let c = await renderComposite(img, objs, w, hh, Math.min(crop ? 1.6 : 1, target / (crop ? w * crop.w : w)),
-          crop ? { plain: true } : { sf: sfI.text ? sfI : false });
+          crop ? { plain: true } : { sf: sfI.text || sfI.head ? sfI : false });
         if (crop) c = cropCanvas(c, crop);
         urls.set(key, URL.createObjectURL(await canvasToBlob(c, 'image/jpeg', 0.9)));
       }
@@ -278,9 +278,9 @@ async function start() {
       const sfInfo = songFormInfo(it, s, all0, { mix: !!mx, pi: b }), sfText = sfInfo.text;
       const target = Math.min(2600, Math.max(1200, Math.max(innerWidth, innerHeight) * (devicePixelRatio || 1)));
       // 편집기와 똑같이: 송폼 글자상자·악보 밖 주석까지 한 그림으로 (곡 믹스 부분만 띠로 따로)
-      let c = await renderComposite(img, objs, w, hh, Math.min(crop ? 1.6 : 1, target / Math.max(crop ? w * crop.w : w, crop ? hh * crop.h : hh)), crop ? { plain: true } : { sf: sfText ? sfInfo : false });
+      let c = await renderComposite(img, objs, w, hh, Math.min(crop ? 1.6 : 1, target / Math.max(crop ? w * crop.w : w, crop ? hh * crop.h : hh)), crop ? { plain: true } : { sf: sfText || sfInfo.head ? sfInfo : false });
       if (crop) c = cropCanvas(c, crop);
-      return { url: URL.createObjectURL(await canvasToBlob(c, 'image/jpeg', 0.9)), sf: crop ? sfText : '', pos: sfInfo.pos, color: sfInfo.color };
+      return { url: URL.createObjectURL(await canvasToBlob(c, 'image/jpeg', 0.9)), sf: crop ? sfBandText(sfInfo) : '', pos: sfInfo.pos, color: sfInfo.color };
     })());
     const pr = presCache.get(key); pr.catch(() => presCache.delete(key)); return pr;
   }

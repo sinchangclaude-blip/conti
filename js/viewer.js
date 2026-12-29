@@ -10,7 +10,7 @@ import { getLayers, layerPicker, viewLabel } from './parts.js';
 import { listAnnos, api } from './store.js';
 import { startLeader, startFollower, memoSender } from './live.js';
 import { quickMemo } from './quickmemo.js';
-import { songFormInfo, songFormOf } from './compose.js';
+import { songFormInfo, songFormOf, sfBandText } from './compose.js';
 import { cropCanvas } from './mix.js';
 
 // 지워진 (믹스) 곡 대신 쓸 수 있는, 같은 원곡에서 만든 다른 (믹스) 곡
@@ -135,9 +135,9 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
       // 편집기와 똑같이: 송폼 글자상자·악보 밖 주석까지 한 그림으로 (곡 믹스 부분만 띠로 따로)
       const objs2 = objs.filter(o => !o.sf);
       if (!pg.crop && prefs.sfBand && sfo) objs2.push(sfo);
-      let c = await renderComposite(im, objs2, w, hh, scale, pg.crop ? { plain: true } : { sf: prefs.sfBand && sf.text ? sf : false });
+      let c = await renderComposite(im, objs2, w, hh, scale, pg.crop ? { plain: true } : { sf: prefs.sfBand && (sf.text || sf.head) ? sf : false });
       if (pg.crop) c = cropCanvas(c, pg.crop);
-      return { url: URL.createObjectURL(await canvasToBlob(c, 'image/jpeg', 0.9)), sf: pg.crop ? sf : { ...sf, text: '' } };
+      return { url: URL.createObjectURL(await canvasToBlob(c, 'image/jpeg', 0.9)), sf: pg.crop ? sf : { ...sf, text: '', head: '' } };
     })();
     cache.set(key, pr);
     pr.catch(() => cache.delete(key));
@@ -166,7 +166,7 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
       const urls = await Promise.all([render(i), show2 ? render(i + 1) : null]);
       if (pages[i] !== pg) return;
       pagesEl.innerHTML = urls.filter(Boolean).map(r => {
-        const band = prefs.sfBand && r.sf.text ? `<div class="v-sf" style="color:${esc(r.sf.color)}">${esc(r.sf.text)}</div>` : '';
+        const band = prefs.sfBand && sfBandText(r.sf) ? `<div class="v-sf" style="color:${esc(r.sf.color)}">${esc(sfBandText(r.sf))}</div>` : '';
         return `<div class="v-page ${r.sf.pos === 'bottom' ? 'sf-bottom' : ''}">${band}<img src="${r.url}" alt="" draggable="false"></div>`;
       }).join('');
       $('.v-loading', el).style.display = 'none';

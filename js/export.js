@@ -3,7 +3,7 @@
 // - PDF: 원본 악보 사진을 다시 압축하지 않고 넣고, 주석은 300dpi로 새로 그려 위에 겹침
 import { $, $$, h, esc, toast, modal, keyName, fmtDate, canvasToBlob, download, safeName } from './util.js';
 import { pageObjects, loadPageImage, renderAnnoLayer, renderComposite } from './render.js';
-import { songFormInfo, songFormOf } from './compose.js';
+import { songFormInfo, songFormOf, sfBandText, bandOnTop } from './compose.js';
 import { resolveItems, flatPages, pageNo } from './viewer.js';
 import { cropCanvas } from './mix.js';
 import { getLayers, viewLabel } from './parts.js';
@@ -232,6 +232,11 @@ function wrap(ctx, text, x, y, w, lh, max) {
   ctx._lines = out.length;
 }
 
+// 그림 비율을 지키며 칸(c.ix, c.iy, c.dw, c.dh) 안에 가운데로(믹스 제목 띠가 붙어 비율이 달라질 때)
+function fitIn(cv, c) {
+  const k = Math.min(c.dw / cv.width, c.dh / cv.height), w = cv.width * k, h = cv.height * k;
+  return Math.abs(w - c.dw) < 0.01 && Math.abs(h - c.dh) < 0.01 ? { x: c.ix, y: c.iy, w: c.dw, h: c.dh } : { x: c.ix + (c.dw - w) / 2, y: c.iy, w, h };
+}
 /* ---------- 만들기 ---------- */
 async function runExport(conti, items, opt) {
   const sheets = planSheets(items, opt);
@@ -259,17 +264,17 @@ async function runExport(conti, items, opt) {
           const objs0 = opt.anno ? await pageObjects(c.it.song, c.it.annoId, c.pi, { layers: opt.layered ? getLayers() : null }) : [];
           const outside = o => o.sf || (o.top != null && (o.top < 0 || o.top > hh || o.left < 0 || o.left > w));   // 악보 밖에 넣은 주석
           const sfI = songFormInfo(c.it, c.it.song, await pageObjects(c.it.song, c.it.annoId, c.pi, {}), { mix: !!c.mx, pi: c.pi });
-          if (c.crop || objs0.some(outside) || sfI.text) {
+          if (c.crop || objs0.some(outside) || sfI.text || sfI.head) {
             // 송폼·곡 믹스(잘라 낸 부분)·악보 밖 주석은 합쳐서 한 장 그림으로(화면과 같은 송폼)
             const scale = Math.min(mm2px(c.dw) / (c.crop ? w * c.crop.w : w), Math.sqrt(16e6 / (w * hh)));
-            let comp = await renderComposite(img, objs0, w, hh, scale, c.crop ? { plain: true } : { sf: sfI.text ? sfI : false });
-            if (c.crop) comp = cropCanvas(comp, c.crop);
-            doc.addImage(comp.toDataURL('image/jpeg', 0.92), 'JPEG', c.ix, c.iy, c.dw, c.dh, undefined, 'FAST');
+            let comp = await renderComposite(img, objs0, w, hh, scale, c.crop ? { plain: true } : { sf: sfI.text || sfI.head ? sfI : false });
+            if (c.crop) comp = bandOnTop(cropCanvas(comp, c.crop), sfBandText(sfI), sfI.color);
+            { const f = fitIn(comp, c); doc.addImage(comp.toDataURL('image/jpeg', 0.92), 'JPEG', f.x, f.y, f.w, f.h, undefined, 'FAST'); }
           } else {
           const bytes = new Uint8Array(await blob.arrayBuffer());
           doc.addImage(bytes, blob.type === 'image/png' ? 'PNG' : 'JPEG', c.ix, c.iy, c.dw, c.dh, 'img_' + c.p.id, 'NONE');
           }
-          if (opt.anno && !(c.crop || objs0.some(outside) || sfI.text)) {
+          if (opt.anno && !(c.crop || objs0.some(outside) || sfI.text || sfI.head)) {
             const objs = await pageObjects(c.it.song, c.it.annoId, c.pi, { layers: opt.layered ? getLayers() : null });
             if (objs.length) {
               const scale = Math.min(mm2px(c.dw) / w, Math.sqrt(16e6 / (w * hh)));
@@ -301,9 +306,9 @@ async function runExport(conti, items, opt) {
           const w = c.p.w || img.naturalWidth, hh = c.p.h || img.naturalHeight;
           const objs = opt.anno ? await pageObjects(c.it.song, c.it.annoId, c.pi, { layers: opt.layered ? getLayers() : null }) : [];
           const sfI = songFormInfo(c.it, c.it.song, await pageObjects(c.it.song, c.it.annoId, c.pi, {}), { mix: !!c.mx, pi: c.pi });
-          let comp = await renderComposite(img, objs, w, hh, mm2px(c.dw) / (c.crop ? w * c.crop.w : w), c.crop ? { plain: true } : { sf: sfI.text ? sfI : false });
-          if (c.crop) comp = cropCanvas(comp, c.crop);
-          ctx.drawImage(comp, mm2px(c.ix), mm2px(c.iy), mm2px(c.dw), mm2px(c.dh));
+          let comp = await renderComposite(img, objs, w, hh, mm2px(c.dw) / (c.crop ? w * c.crop.w : w), c.crop ? { plain: true } : { sf: sfI.text || sfI.head ? sfI : false });
+          if (c.crop) comp = bandOnTop(cropCanvas(comp, c.crop), sfBandText(sfI), sfI.color);
+          { const f = fitIn(comp, c); ctx.drawImage(comp, mm2px(f.x), mm2px(f.y), mm2px(f.w), mm2px(f.h)); }
           if (c.cap) ctx.drawImage(captionCanvas(c, opt), mm2px(c.x), mm2px(c.y));
           prog(++n);
         }

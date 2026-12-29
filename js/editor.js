@@ -287,7 +287,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
     const contentY = () => {
       let t = 0, b = imgH;
       canvas.getObjects().forEach(o => { if (o.pageExt) { t = Math.min(t, o.top); b = Math.max(b, o.top + o.height * (o.scaleY || 1)); } });
-      canvas.getObjects().forEach(o => { if (o.sf && o.visible !== false) { const hh = o.height * (o.scaleY || 1); t = Math.min(t, o.top); b = Math.max(b, o.top + hh); } });
+      canvas.getObjects().forEach(o => { if ((o.sf || o.mixHead) && o.visible !== false) { const hh = o.height * (o.scaleY || 1); t = Math.min(t, o.top); b = Math.max(b, o.top + hh); } });
       return [t, b];
     };
     // 좌우 범위: 악보 + 왼쪽·오른쪽으로 늘린 여백
@@ -388,6 +388,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       canvas.getObjects().filter(o => !o._ref).forEach(o => canvas.remove(o));
       const objs = await new Promise(r => fabric.util.enlivenObjects(JSON.parse(json), r));
       objs.forEach(o => { prepObj(o); canvas.add(o); });
+      placeMixHead();
       canvas.requestRenderAll();
       restoring = false;
       markDirty(); updateBtns();
@@ -470,7 +471,8 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
         canvas.setViewportTransform(modeVpt()); paintView();
         canvas.requestRenderAll();
         pageLoaded = true;
-        if (i === 0 && applySongMeta(false)) { canvas.setViewportTransform(modeVpt()); canvas.requestRenderAll(); }   // 송폼·템포를 넣었으면 위쪽 송폼까지 보이게 다시 맞춤
+        if (i === 0 && applySongMeta(false)) { canvas.setViewportTransform(modeVpt()); canvas.requestRenderAll(); }
+        if (i === 0 && placeMixHead()) { canvas.setViewportTransform(modeVpt()); canvas.requestRenderAll(); }   // 송폼·템포를 넣었으면 위쪽 송폼까지 보이게 다시 맞춤
         hist = [JSON.stringify(snapshot())]; histPos = 0; updateBtns();
       } catch (e) {
         restoring = false;
@@ -1110,7 +1112,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
         canvas.getObjects().filter(o => o.sf).forEach(o => canvas.remove(o)); canvas.requestRenderAll(); pushHist(); markDirty();
         const s2 = await getSong(song.id);
         if (s2 && s2.songForm) { s2.songForm = ''; await saveSong(s2); }
-        song.songForm = '';
+        song.songForm = ''; placeMixHead();
         toast('송폼을 뺐어요(곡 정보의 송폼도 비웠어요). 저장을 눌러 주세요', 'ok');
       };
       if (existing || songFormOf(fresh)) actions.push({ label: '송폼 빼기', cls: 'danger ghost left', onClick: removeSf });
@@ -1126,7 +1128,7 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
           o.sf = true;
         }
         o.set({ text, fontSize: fs, fill: sfColor, fontWeight: '900', scaleX: 1, scaleY: 1 }); o.sfColorSet = sfColor !== SF_DEFAULT;
-        placeSongForm(o, pos);
+        placeSongForm(o, pos); setTimeout(placeMixHead, 0);
         if (!existing) { prepObj(o); canvas.add(o); } else { canvas.requestRenderAll(); pushHist(); }
         canvas.sendToBack(o);   // 송폼은 맨 아래 레이어(위에 적은 주석이 가려지지 않게)
         canvas.requestRenderAll();
@@ -2215,6 +2217,20 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       prepObj(grp); canvas.add(grp); canvas.requestRenderAll();
     }
 
+    // ---- 믹스 곡: 첫 쪽 맨 위 「원래 곡 제목(믹스)」 줄(보여 주기만, 저장 안 함 — 프레젠테이션·출력·공유도 같은 줄) ----
+    function placeMixHead() {
+      canvas.getObjects().filter(o => o.mixHead).forEach(o => canvas.remove(o));
+      if (!song.mixOf || page !== 0) return false;
+      const sfo = canvas.getObjects().find(o => o.sf);
+      const col = sfo && sfo.sfColorSet ? sfo.fill : SF_DEFAULT;
+      const hb = new fabric.Textbox(String(song.title || ''), { fontFamily: 'Pretendard Variable, Pretendard, sans-serif', fontWeight: '900', textAlign: 'center', backgroundColor: 'rgba(255,255,255,0.9)', fill: col,
+        fontSize: unit() * 34, width: imgW * 0.92, left: imgW * 0.04, selectable: false, evented: false, erasable: false });
+      hb.initDimensions && hb.initDimensions();
+      const topOf = sfo && (sfo.sfPos || 'top') === 'top' ? sfo.top : 0;
+      hb.set('top', Math.min(0, topOf) - hb.height - imgH * 0.006); hb._temp = true; hb.mixHead = true;
+      canvas.add(hb); canvas.requestRenderAll();
+      return true;
+    }
     // ---- 곡의 송폼·템포를 첫 페이지 주석에 바로 반영 ----
     // 송폼 글자상자 · ♩=템포 표시를 곡 정보와 같게(없으면 새로 넣음). autosave면 바로 저장
     function applySongMeta(autosave) {
