@@ -1105,11 +1105,19 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       });
       paint();
       const actions = [];
-      if (existing) actions.push({ label: '송폼 빼기', cls: 'danger ghost left', onClick: () => { canvas.remove(existing); canvas.requestRenderAll(); } });
+      // 송폼 빼기: 악보에서 지우고 곡 정보의 송폼도 비워야, 쪽을 옮기거나 다시 열어도 되살아나지 않아요
+      const removeSf = async () => {
+        canvas.getObjects().filter(o => o.sf).forEach(o => canvas.remove(o)); canvas.requestRenderAll(); pushHist(); markDirty();
+        const s2 = await getSong(song.id);
+        if (s2 && s2.songForm) { s2.songForm = ''; await saveSong(s2); }
+        song.songForm = '';
+        toast('송폼을 뺐어요(곡 정보의 송폼도 비웠어요). 저장을 눌러 주세요', 'ok');
+      };
+      if (existing || (fresh && fresh.songForm)) actions.push({ label: '송폼 빼기', cls: 'danger ghost left', onClick: removeSf });
       actions.push({ label: '취소', cls: 'ghost' });
       actions.push({ label: existing ? '바꾸기' : '넣기', cls: 'primary', icon: 'check', onClick: async () => {
         const text = ta.value.trim();
-        if (!text) { toast('송폼을 입력해 주세요', 'error'); return false; }
+        if (!text) { if (existing || (fresh && fresh.songForm)) { await removeSf(); return; } toast('송폼을 입력해 주세요', 'error'); return false; }   // 글자를 다 지우고 누르면 = 송폼 빼기
         localStorage.setItem('sfPos', pos);
         const fs = unit() * FONT_SIZES[+$('.sf-size', body).value];
         let o = existing;
