@@ -2224,11 +2224,11 @@ export function openEditor(song, { annoId, nav: contiNav } = {}) {
       if (!song.mixOf || page !== 0) return false;
       const sfo = canvas.getObjects().find(o => o.sf);
       const col = sfo && sfo.sfColorSet ? sfo.fill : SF_DEFAULT;
-      const hb = new fabric.Textbox(String(song.title || ''), { fontFamily: 'Pretendard Variable, Pretendard, sans-serif', fontWeight: '900', textAlign: 'center', backgroundColor: 'rgba(255,255,255,0.9)', fill: col,
+      const hb = new fabric.Textbox(String(song.title || ''), { fontFamily: 'Pretendard Variable, Pretendard, sans-serif', fontWeight: '900', textAlign: 'center', fill: col,   // 배경 없이(옆 템포 표시를 가리지 않게)
         fontSize: unit() * 34, width: imgW * 0.92, left: imgW * 0.04, selectable: false, evented: false, erasable: false });
       hb.initDimensions && hb.initDimensions();
       hb.set('top', -hb.height - imgH * 0.006); hb._temp = true; hb.mixHead = true;   // 악보 바로 위
-      canvas.add(hb);
+      canvas.add(hb); canvas.moveTo(hb, canvas.getObjects().filter(o => o.pageExt).length);   // 늘린 여백 바로 위(템포·주석은 그 위에)
       if (sfo && (sfo.sfPos || 'top') === 'top') { sfo.set('top', hb.top - sfo.height * (sfo.scaleY || 1) - imgH * 0.006); sfo.setCoords(); }   // 송폼은 그 위(맨 위)
       canvas.requestRenderAll();
       return true;

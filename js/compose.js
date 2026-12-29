@@ -79,7 +79,7 @@ export async function renderComposite(img, objects, w, h, scale, opts = {}) {
     placeSf(sfo, w, h, sfo.sfPos || (sfo.top > h / 2 ? 'bottom' : 'top'));
   }
   if (headT) {   // 믹스 곡 제목 줄: 악보 바로 위(위쪽 송폼은 그 위로)
-    const hb = new fabric.Textbox(headT, { fontFamily: SF_FONT, fontWeight: '900', textAlign: 'center', backgroundColor: 'rgba(255,255,255,0.9)', fill: (opts.sf && opts.sf.color) || SF_DEFAULT, fontSize: w / 1000 * 34, objectCaching: false, width: w * 0.92, left: w * 0.04 });
+    const hb = new fabric.Textbox(headT, { fontFamily: SF_FONT, fontWeight: '900', textAlign: 'center', fill: (opts.sf && opts.sf.color) || SF_DEFAULT, fontSize: w / 1000 * 34, objectCaching: false, width: w * 0.92, left: w * 0.04 });
     hb.initDimensions && hb.initDimensions();
     hb.set('top', -hb.height - h * 0.006); hb.mixHead = true; objs.push(hb);   // 악보 바로 위
     if (sfo && (sfo.sfPos || 'top') === 'top') { sfo.set('top', hb.top - sfo.height * (sfo.scaleY || 1) - h * 0.006); sfo.setCoords(); }   // 송폼은 그 위(맨 위)
@@ -106,7 +106,7 @@ export async function renderComposite(img, objects, w, h, scale, opts = {}) {
   sc.backgroundColor = '#ffffff';
   sc.setBackgroundImage(new fabric.Image(img, { left: 0, top: 0, scaleX: w / img.naturalWidth, scaleY: h / img.naturalHeight, objectCaching: false }), () => {});
   // 송폼은 맨 아래 레이어: 그 위에 적은 주석이 가려지지 않게
-  [...objs.filter(o => o.sf), ...objs.filter(o => !o.sf)].forEach(o => sc.add(o));
+  [...objs.filter(o => o.sf || o.mixHead), ...objs.filter(o => !o.sf && !o.mixHead)].forEach(o => sc.add(o));   // 송폼·믹스 제목은 맨 아래 레이어
   sc.renderAll();
   const out = document.createElement('canvas');
   out.width = W; out.height = H;
