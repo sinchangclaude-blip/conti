@@ -25,14 +25,16 @@ export const SF_DEFAULT = '#3b3790';   // 송폼 글자 기본 색: 템포(♩=)
 // 색을 따로 고른 송폼만 그 색(잠깐 기본이던 파란색 #1c64f2는 기본으로 봄)
 export const sfColorOf = o => (o && o.sfColorSet && o.fill && o.fill.toLowerCase() !== '#1c64f2' && o.fill) || SF_DEFAULT;
 // 곡 믹스로 만든 곡의 「부분 이름」(C 등)은 송폼이 아님
-export const songFormOf = s => (!s ? '' : (s.mixOf && (s.songForm || '') === (s.mixPart || '')) ? '' : String(s.songForm || '').trim());
+// part: 콘티에서 그 믹스에 고른 부분 이름(예전 믹스 곡은 곡에 mixPart가 없어서 이것으로도 걸러 냄)
+export const songFormOf = (s, part) => { if (!s) return ''; const f = String(s.songForm || '').trim(); if (s.mixOf && (f === String(s.mixPart || '').trim() || (part && f === String(part).trim()))) return ''; return f; };
 // 송폼 한 가지 규칙(편집 화면·프레젠테이션·출력·인쇄·카톡 따라보기 모두 같게):
 //  · 곡의 첫 쪽에만 · 글자: 콘티에 따로 적은 진행 → 곡 정보 송폼 → 악보에 넣은 송폼 글자 (믹스 곡은 그 곡 자체 송폼만)
 //  · 자리·색: 악보에 넣은 송폼 글자를 따르고, 없으면 곡 정보 자리 · 기본 파란색
 export function songFormInfo(item, song, objs, { mix = false, pi = 0 } = {}) {
   let sfo = (objs || []).find(o => o.sf);
-  if (sfo && song && song.mixOf && String(sfo.text || '').trim() === (song.mixPart || '')) sfo = null;   // 예전에 자동으로 들어간 믹스 부분 이름
-  const text = pi !== 0 ? '' : String((mix ? '' : (item && item.flow) || '') || songFormOf(song) || (sfo && sfo.text) || '').trim();
+  const part = mix && item ? item.part : '';
+  if (sfo && song && song.mixOf && [String(song.mixPart || ''), String(part || '')].filter(Boolean).includes(String(sfo.text || '').trim())) sfo = null;   // 예전에 자동으로 들어간 믹스 부분 이름
+  const text = pi !== 0 ? '' : String((mix ? '' : (item && item.flow) || '') || songFormOf(song, part) || (sfo && sfo.text) || '').trim();
   // 믹스 곡은 첫 쪽 악보 바로 위에 「원래 곡 제목(믹스)」 줄(송폼과 따로, 송폼이 없어도 · 송폼은 그 위)
   const head = mix && pi === 0 && song ? String(song.title || '').trim() : '';
   return { text, head, pos: (sfo && sfo.sfPos) || (song && song.songFormPos) || 'top', color: sfColorOf(sfo) };

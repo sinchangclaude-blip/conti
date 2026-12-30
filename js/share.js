@@ -325,7 +325,7 @@ async function start() {
     const show = async () => {
       const step = twoNow() ? 2 : 1;
       const [a, , mi] = all[k], it = mi != null ? items[a].mix[mi] : items[a], s = songAt(a, mi);
-      const flow = mi != null ? songFormOf(s) : (it.flow || songFormOf(s));   // 믹스 곡은 그 곡 자체 송폼만(부분 이름 C 등은 빼고)
+      const flow = mi != null ? songFormOf(s, it.part) : (it.flow || songFormOf(s));   // 믹스 곡은 그 곡 자체 송폼만(부분 이름 C 등은 빼고)
       $('.pr-info', pv).innerHTML = `<b>${noOf(a, mi)}. ${esc(s.title)}</b><span class="badge key">${esc(keyAt(a, mi))}</span>${flow ? `<span class="flow">${esc(flow)}</span>` : ''}`;
       const ks = [k]; if (step === 2 && all[k + 1]) ks.push(k + 1);
       $('.pr-count', pv).textContent = `${ks.map(x => x + 1).join('–')} / ${all.length}`;
@@ -431,7 +431,7 @@ async function start() {
     document.body.appendChild(lb); document.body.classList.add('no-scroll'); icons();
     const show = async () => {
       const [a, b, mi] = all[k], it = mi != null ? items[a].mix[mi] : items[a], s = songAt(a, mi);
-      $('.v-info', lb).innerHTML = `<b>${noOf(a, mi)}. ${esc(s.title)}</b><span class="badge key">${esc(it.key ? keyName(it.key, s.mode) : keyName(s.key, s.mode))}</span>${(mi != null ? songFormOf(s) : (it.flow || songFormOf(s))) ? `<span class="flow">${esc(mi != null ? songFormOf(s) : (it.flow || songFormOf(s)))}</span>` : ''}`;
+      $('.v-info', lb).innerHTML = `<b>${noOf(a, mi)}. ${esc(s.title)}</b><span class="badge key">${esc(it.key ? keyName(it.key, s.mode) : keyName(s.key, s.mode))}</span>${(mi != null ? songFormOf(s, it.part) : (it.flow || songFormOf(s))) ? `<span class="flow">${esc(mi != null ? songFormOf(s, it.part) : (it.flow || songFormOf(s)))}</span>` : ''}`;
       $('.v-dots', lb).textContent = `${k + 1} / ${all.length}`;
       $('.prev', lb).style.visibility = k > 0 ? 'visible' : 'hidden';
       $('.next', lb).style.visibility = k < all.length - 1 ? 'visible' : 'hidden';

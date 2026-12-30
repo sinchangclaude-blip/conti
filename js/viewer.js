@@ -151,7 +151,7 @@ export async function openViewer(conti, { onExport, start = 0, live = '' } = {})
     lastPos = { i: pg.idx, p: pg.mx ? -pg.mx : pg.pi, sid: s.id };   // 믹스 쪽은 p 를 -2, -3 … 으로
     if (leader) leader.update({ ...lastPos });
     const pk = keyName(it.key || s.key, s.mode);
-    const flow = pg.mx ? songFormOf(s) : (it.flow || songFormOf(s));
+    const flow = pg.mx ? songFormOf(s, it.part) : (it.flow || songFormOf(s));
     $('.v-info', el).innerHTML = `<b><span class="v-num">${pageNo(pg)}</span>${esc(s.title)}</b><span class="badge key">${esc(pk)}</span>${it.key && it.key !== s.key ? `<small>원키 ${esc(keyName(s.key, s.mode))}</small>` : ''}${flow ? `<span class="flow">${esc(flow)}</span>` : ''}${!pg.mx && s.pages.length > 1 ? `<small>${pg.pi + 1}/${s.pages.length}쪽</small>` : ''}${it.memo ? `<span class="v-memo">💬 ${esc(it.memo)}</span>` : ''}`;
     const show2 = twoUp() && i + 1 < pages.length;
     $('.v-dots', el).textContent = `${i + 1}${show2 ? '–' + (i + 2) : ''} / ${pages.length}`;

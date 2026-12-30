@@ -180,7 +180,7 @@ function captionCanvas(c, opt) {
   while (tw > limit && size > H * 0.3) { size -= 2; ctx.font = `800 ${size}px ${FONT}`; tw = ctx.measureText(title).width; }
   ctx.fillStyle = '#1b1a2e'; ctx.fillText(title, x, mid, limit);
   if (opt.header) {
-    const info = [`Key ${songKey(c.it, s)}`, s.bpm ? `${s.bpm} BPM` : '', c.mx ? songFormOf(s) : (c.it.flow || songFormOf(s))].filter(Boolean).join('  ·  ');
+    const info = [`Key ${songKey(c.it, s)}`, s.bpm ? `${s.bpm} BPM` : '', c.mx ? songFormOf(s, c.it.part) : (c.it.flow || songFormOf(s))].filter(Boolean).join('  ·  ');
     let isz = H * 0.36;
     ctx.font = `600 ${isz}px ${FONT}`;
     const ix = x + Math.min(tw, limit) + H * 0.35, room = W - ix;
