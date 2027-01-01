@@ -411,7 +411,7 @@ export async function renderSaved() {
   saved = (await listContis()).sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.updatedAt - a.updatedAt);
   await refreshSongs();
   const q = $('#savedSearch').value.trim();
-  const list = saved.filter(c => !q || textMatch([c.title, c.date, fmtDate(c.date), c.service, c.leader, ...(c.items || []).map(i => i.title)].join(' '), q));
+  const list = saved.filter(c => !q || textMatch([c.title, c.date, fmtDate(c.date), c.service, c.leader, ...(c.items || []).map(i => i.title), ...(c.items || []).flatMap(i => (i.mix || []).map(m => (songsById.get(m.songId) || m).title || ''))].join(' '), q));
   const el = $('#savedList');
   if (!saved.length) { el.innerHTML = `<div class="empty"><i data-lucide="folder-open"></i><h3>저장된 콘티가 없어요</h3><p>콘티 만들기에서 곡을 고르고 <b>저장</b>을 누르면 여기에 모여요.</p></div>`; icons(); return; }
   el.innerHTML = list.length ? list.map(c => {
@@ -420,7 +420,7 @@ export async function renderSaved() {
     return `<div class="saved-card card" data-id="${esc(c.id)}">
     <div class="sc-head"><div><div class="sc-date">${esc(fmtDate(c.date))}${c.service ? ' · ' + esc(c.service) : ''}</div><h3>${esc(c.title)}</h3>${c.leader ? `<div class="sc-leader">인도 ${esc(c.leader)}</div>` : ''}</div>
       <div class="sc-badges"><span class="badge">${(c.items || []).length}곡</span>${c.locked ? `<span class="badge lock ${mine ? 'mine' : ''}" title="${mine ? '이 기기에서 수정 가능' : '보기 전용'}"><i data-lucide="${mine ? 'unlock' : 'lock'}"></i></span>` : ''}</div></div>
-    <ol class="sc-songs">${(c.items || []).map(it => `<li>${esc(it.title || '')}${it.key ? ` <small>(${esc(it.key)})</small>` : ''}</li>`).join('')}</ol>
+    <ol class="sc-songs">${(c.items || []).map((it, ii) => `<li>${esc(it.title || '')}${it.key ? ` <small>(${esc(it.key)})</small>` : ''}${(it.mix || []).length ? `<ul class="sc-mixes">${it.mix.map((m, k) => { const ms = songsById.get(m.songId); return `<li><b>${mixNo(ii, k)}</b> ${esc((ms && ms.title) || m.title || '믹스 곡')}</li>`; }).join('')}</ul>` : ''}</li>`).join('')}</ol>
     <div class="sc-actions">
       <button class="btn primary sm" data-a="open"><i data-lucide="${mine ? 'pencil' : 'eye'}"></i>${mine ? '열기·수정' : '열기'}</button>
       <button class="btn ghost sm" data-a="view"><i data-lucide="presentation"></i>프리젠테이션</button>

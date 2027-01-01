@@ -2060,3 +2060,7 @@ body.st-live main > :not(.song-tabs):not(.live-tab) { display: none !important; 
 @media (max-width: 560px) { .share-top-btns #toggleAnno span { display: inline; font-size: 12.5px; } .share-top-btns #toggleAnno { padding-left: 9px; padding-right: 10px; } }
 .share-top-btns #toggleAnno.on { color: var(--primary); border-color: color-mix(in srgb, var(--primary) 40%, var(--line2)); }
 .share-top-btns #toggleAnno:not(.on) { color: var(--muted); }
+/* 저장된 콘티 카드: 믹스 곡(1-2 …) */
+.sc-songs .sc-mixes { list-style: none; margin: 2px 0 2px 2px; padding: 0 0 0 10px; border-left: 2px solid color-mix(in srgb, var(--primary) 35%, transparent); }
+.sc-songs .sc-mixes li { font-size: .92em; color: var(--muted); }
+.sc-songs .sc-mixes b { color: var(--primary); font-weight: 800; margin-right: 3px; font-size: .9em; }
